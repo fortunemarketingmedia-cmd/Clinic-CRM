@@ -1,4 +1,5 @@
-// Source: Rate list updated 25.pdf. Kept separate from demo seed data so production can sync it safely.
+// Source: Rate list updated 25.pdf, checked against the Revive rate card scan of 02-12-2026 (Ageless Drip repriced by hand,
+// RF ablation and the Full Body laser treatment added). Kept separate from demo seed data so production can sync it safely.
 export const rateCardServices = [
   {
     "name": "MNRF (Microneedling RF) / Co2 Fractional",
@@ -381,7 +382,7 @@ export const rateCardServices = [
     "category": "Glow Drip",
     "durationMinutes": 45,
     "bufferMinutes": 15,
-    "basePrice": 2500,
+    "basePrice": 6500,
     "resourceType": "TREATMENT_ROOM"
   },
   {
@@ -398,6 +399,14 @@ export const rateCardServices = [
     "durationMinutes": 75,
     "bufferMinutes": 20,
     "basePrice": 5000,
+    "resourceType": "TREATMENT_ROOM"
+  },
+  {
+    "name": "RF (Radio Frequency Ablation) - depending on lesions",
+    "category": "Surgery",
+    "durationMinutes": 45,
+    "bufferMinutes": 15,
+    "basePrice": null,
     "resourceType": "TREATMENT_ROOM"
   },
   {
@@ -646,6 +655,14 @@ export const rateCardServices = [
     "durationMinutes": 30,
     "bufferMinutes": 10,
     "basePrice": 2000,
+    "resourceType": "TREATMENT_ROOM"
+  },
+  {
+    "name": "Laser Hair Reduction - Full Body (Five Parts)",
+    "category": "Permanant Laser Hair Reduction (Body)",
+    "durationMinutes": 150,
+    "bufferMinutes": 30,
+    "basePrice": null,
     "resourceType": "TREATMENT_ROOM"
   }
 ] as const;
@@ -928,7 +945,7 @@ export const rateCardPackages = [
       "Ageless Drip"
     ],
     "totalSessions": 4,
-    "price": 9000
+    "price": 23400
   },
   {
     "name": "Laser Upper Lip - 6 Sessions",
@@ -1150,6 +1167,7 @@ export const rateCardPackages = [
     "name": "Laser Full Body (Five Parts) - 6 Sessions",
     "category": "Permanant Laser Hair Reduction (Body)",
     "includedServices": [
+      "Laser Hair Reduction - Full Body (Five Parts)",
       "Laser Hair Reduction - Lower Face",
       "Laser Hair Reduction - Underams",
       "Laser Hair Reduction - Hands (Full)",

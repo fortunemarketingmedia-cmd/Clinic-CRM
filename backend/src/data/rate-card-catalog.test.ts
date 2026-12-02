@@ -10,9 +10,12 @@ test('rate-card packages reference valid treatment services', () => {
       .map((serviceName) => `${packageMaster.name}: ${serviceName}`),
   );
 
-  assert.equal(rateCardServices.length, 81);
+  assert.equal(rateCardServices.length, 83);
   assert.equal(rateCardPackages.length, 56);
   assert.deepEqual(missingLinks, []);
-  assert.ok(rateCardServices.every((service) => service.basePrice >= 0));
+  // Only treatments the rate card prices on assessment (RF ablation, Full Body laser sold as a package) have no per-sitting price.
+  const unpriced = rateCardServices.filter((service) => service.basePrice === null).map((service) => service.name);
+  assert.deepEqual(unpriced, ['RF (Radio Frequency Ablation) - depending on lesions', 'Laser Hair Reduction - Full Body (Five Parts)']);
+  assert.ok(rateCardServices.every((service) => service.basePrice === null || service.basePrice >= 0));
   assert.ok(rateCardPackages.every((packageMaster) => packageMaster.price > 0 && packageMaster.totalSessions > 0));
 });
