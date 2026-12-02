@@ -9,7 +9,7 @@ export default function SettingsPage() {
   return (
     <AuthGate>
       <AppShell>
-        <RoleGate allowed={['ADMIN']}>
+        <RoleGate allowed={['ADMIN', 'RECEPTIONIST']}>
           <SettingsView />
         </RoleGate>
       </AppShell>

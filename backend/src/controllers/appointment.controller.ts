@@ -14,7 +14,7 @@ function assertStatusPermission(role: Role, status?: AppointmentStatus, resource
   if (!status) return;
   const receptionStatuses: AppointmentStatus[] = [AppointmentStatus.CHECKED_IN, AppointmentStatus.WAITING];
   const doctorStatuses: AppointmentStatus[] = [AppointmentStatus.IN_CONSULTATION, AppointmentStatus.TREATMENT_IN_PROGRESS, AppointmentStatus.BILLING_PENDING, AppointmentStatus.COMPLETED];
-  const doctorRoles: Role[] = [Role.ADMIN];
+  const doctorRoles: Role[] = [Role.ADMIN, Role.RECEPTIONIST];
   if (receptionStatuses.includes(status) && role !== Role.RECEPTIONIST) {
     throw new HttpError(403, 'Only reception can mark arrival and check in a client');
   }

@@ -115,7 +115,9 @@ function patientRowsFromCsv(text: string): ImportPatient[] {
 
 export function SettingsView() {
   const queryClient = useQueryClient();
-  const { selectedBranchId } = useSessionStore();
+  const { selectedBranchId, session } = useSessionStore();
+  // Team & access stays administrator-only: managing roles would let anyone grant themselves Finance access.
+  const isAdmin = session?.user.role === 'ADMIN';
   const [fieldModes, setFieldModes] = useState<Record<string, FieldMode>>(defaultFieldModes);
   const [activeSection, setActiveSection] = useState<SettingsSection>('OVERVIEW');
   const [importRows, setImportRows] = useState<ImportPatient[]>([]);
@@ -227,7 +229,7 @@ export function SettingsView() {
 
       {activeSection === 'OVERVIEW' ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <SettingsTile icon={ClipboardList} title="Patient intake" description="QR registration and patient form visibility" onClick={() => setActiveSection('INTAKE')} />
-        <SettingsTile icon={UserCog} title="Team & access" description="Users, roles and branch access" onClick={() => setActiveSection('TEAM')} />
+        {isAdmin ? <SettingsTile icon={UserCog} title="Team & access" description="Users, roles and branch access" onClick={() => setActiveSection('TEAM')} /> : null}
         <SettingsTile icon={Database} title="Data & exports" description="Export patient and lead records with governance logs" onClick={() => setActiveSection('DATA')} />
       </div> : null}
 
@@ -243,7 +245,7 @@ export function SettingsView() {
             <Field label="Mobile Number"><Input {...form.register('businessPhone')} /></Field>
             <Field label="Website"><Input placeholder="https://" {...form.register('website')} /></Field>
             <Field label="Clinic Registration Number"><Input {...form.register('registrationNumber')} /></Field>
-            <Field label="GST Number"><Input {...form.register('gstNumber')} /></Field>
+            {isAdmin ? <Field label="GST Number"><Input {...form.register('gstNumber')} /></Field> : null}
             <Field label="Clinic Address"><Input {...form.register('businessAddress')} /></Field>
             <Field label="City"><Input {...form.register('city')} /></Field>
             <Field label="State"><Input {...form.register('state')} /></Field>
@@ -310,7 +312,7 @@ export function SettingsView() {
         </Button>
       </form> : null}
 
-      {activeSection === 'TEAM' ? <UsersView /> : null}
+      {activeSection === 'TEAM' && isAdmin ? <UsersView /> : null}
 
       {activeSection === 'DATA' ? (
       <div className="space-y-5">

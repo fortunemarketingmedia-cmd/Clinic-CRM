@@ -36,6 +36,18 @@ export const followUpRepository = {
       data: { status: 'COMPLETED', completedAt: new Date(), outcome },
     });
   },
+  async rescheduleOpenLeadFollowUp(leadId: string, dueAt: Date, notes?: string) {
+    const open = await prisma.followUp.findFirst({
+      where: { leadId, source: 'LEAD_NEXT_FOLLOW_UP', status: { in: ['OPEN', 'IN_PROGRESS', 'OVERDUE'] } },
+      orderBy: { dueAt: 'desc' },
+      select: { id: true },
+    });
+    if (!open) return null;
+    return prisma.followUp.update({
+      where: { id: open.id },
+      data: { dueAt, reminderAt: new Date(Math.max(Date.now(), dueAt.getTime() - 15 * 60_000)), status: 'OPEN', ...(notes ? { notes } : {}) },
+    });
+  },
   findPatient(id: string) { return prisma.patient.findUnique({ where: { id }, select: { id: true, branchId: true, personId: true, leadId: true, fullName: true, mobile: true, email: true } }); },
   findById(id: string) { return prisma.followUp.findUnique({ where: { id }, include: { lead: true, person: true } }); },
   create(data: { personId: string; leadId?: string; patientId?: string; assignedUserId: string; branchId: string;

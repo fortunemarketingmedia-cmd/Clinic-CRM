@@ -64,7 +64,7 @@ export const navigationSections = [
     items: [
       { label: 'Master Records', icon: ClipboardCheck, href: '/clients', roles: allOperational },
       { label: 'Medicines', icon: Pill, href: '/medicines', roles: allOperational },
-      { label: 'Settings', icon: Settings, href: '/settings', roles: doctorReviveRoles },
+      { label: 'Settings', icon: Settings, href: '/settings', roles: allOperational },
     ],
   },
 ] satisfies Array<{

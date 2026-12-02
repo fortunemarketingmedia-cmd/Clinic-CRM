@@ -114,6 +114,7 @@ export function LeadsView() {
   const [page, setPage] = useState(1);
 
   const isAdmin = session?.user.role === 'ADMIN';
+  const isStaff = isAdmin || session?.user.role === 'RECEPTIONIST';
 
   const branchesQuery = useQuery({
     queryKey: ['branches'],
@@ -222,7 +223,7 @@ export function LeadsView() {
   const adLeadsQuery = useQuery({
     queryKey: ['ad-leads-summary', activeBranchId],
     queryFn: () => apiRequest<{ data: AdLeadResponse }>(`/ad-leads${activeBranchId ? `?branchId=${activeBranchId}` : ''}`),
-    enabled: hasHydrated && Boolean(session) && isAdmin,
+    enabled: hasHydrated && Boolean(session) && isStaff,
   });
 
   const duplicateQuery = useQuery({
@@ -505,7 +506,7 @@ export function LeadsView() {
             </div>
           </Card>
 
-          {isAdmin ? (
+          {isStaff ? (
             <Card className="xl:col-span-2">
               <div className="flex items-center gap-3">
                 <div className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">

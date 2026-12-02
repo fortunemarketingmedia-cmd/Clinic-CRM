@@ -37,8 +37,8 @@ const tabs = ['Overview', 'Appointments', 'Care History', 'Billing', 'Prescripti
 type Tab = typeof tabs[number];
 type MedicineOption = { id: string; name: string; genericName?: string | null; strength?: string | null; form?: string | null };
 type PackageMasterOption = { id: string; branchId?: string | null; name: string; totalSessions: number; validityDays: number; price: string; taxPercent: string; active: boolean };
-const clinicalRoles = ['ADMIN'];
-const prescriberRoles = ['ADMIN'];
+const clinicalRoles = ['ADMIN', 'RECEPTIONIST'];
+const prescriberRoles = ['ADMIN', 'RECEPTIONIST'];
 const billingRoles = ['ADMIN', 'RECEPTIONIST'];
 const operationalRoles = ['ADMIN', 'RECEPTIONIST'];
 const format = (value?: string | null) => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
@@ -68,7 +68,7 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
   const patientQuery = useQuery({ queryKey: ['patient-360', patientId], queryFn: () => apiRequest<{ data: Patient360 }>(`/clinical/patients/${patientId}/360`) });
   const patient = patientQuery.data?.data;
   const canClinical = Boolean(session && clinicalRoles.includes(session.user.role));
-  const canStartConsultation = session?.user.role === 'ADMIN';
+  const canStartConsultation = Boolean(session && clinicalRoles.includes(session.user.role));
   const canPrescribe = Boolean(session && prescriberRoles.includes(session.user.role));
   const canBill = Boolean(session && billingRoles.includes(session.user.role));
   const canOperate = Boolean(session && operationalRoles.includes(session.user.role));

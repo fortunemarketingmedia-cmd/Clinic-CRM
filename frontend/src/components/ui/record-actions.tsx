@@ -22,6 +22,13 @@ export function useIsAdmin() {
   return session?.user.role === 'ADMIN';
 }
 
+/** Receptionists may delete everything an administrator can, except finance records. */
+function useCanDelete(kind: DeletableRecord) {
+  const { session } = useSessionStore();
+  const role = session?.user.role;
+  return role === 'ADMIN' || (role === 'RECEPTIONIST' && kind !== 'invoice' && kind !== 'package');
+}
+
 export const toDateInput = (value?: string | Date | null) => {
   if (!value) return '';
   const date = new Date(value);
@@ -68,17 +75,17 @@ export function LockedBadge({ label = 'Signed · locked' }: { label?: string }) 
   return <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground" title="Signed documents cannot be edited or deleted"><Lock className="size-3" />{label}</span>;
 }
 
-/** Admin-only Delete button with its own confirmation dialog. Renders nothing for other roles. */
+/** Staff Delete button (finance records admin-only) with its own confirmation dialog. Renders nothing for other roles. */
 export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, className, iconOnly = false }: {
   kind: DeletableRecord; id: string; name: string; what: string; warning?: string; onDeleted?: () => void; className?: string; iconOnly?: boolean;
 }) {
-  const isAdmin = useIsAdmin();
+  const canDelete = useCanDelete(kind);
   const [open, setOpen] = useState(false);
   const remove = useMutation({
     mutationFn: () => apiRequest(`/records/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSuccess: () => { setOpen(false); onDeleted?.(); },
   });
-  if (!isAdmin) return null;
+  if (!canDelete) return null;
   return <>
     <Button type="button" variant="secondary" className={cn('h-8 px-2.5 text-xs text-red-700 hover:bg-red-50 hover:text-red-800', className)} onClick={(event) => { event.stopPropagation(); remove.reset(); setOpen(true); }} aria-label={`Delete ${what}`} title={`Delete ${what}`}>
       <Trash2 className="size-3.5" />{iconOnly ? null : 'Delete'}

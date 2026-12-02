@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, Clock3, Phone, Search } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ClientPagination, usePagedList } from '@/components/ui/client-pagination';
 import { MetricCard } from '@/components/ui/metric-card';
@@ -44,9 +44,11 @@ export function NotificationsView() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ReminderRow | null>(null);
   const [actionTaken, setActionTaken] = useState('');
+  // Re-evaluate due/upcoming every 30s: a refetch with unchanged data does not re-render, so items would stay stuck in Upcoming.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
   const params = new URLSearchParams();
   if (selectedBranchId) params.set('branchId', selectedBranchId);
-  if (session?.user.role === 'RECEPTIONIST') params.set('assignedUserId', session.user.id);
   params.set('scope', 'ALL');
 
   const followUps = useQuery({
@@ -83,7 +85,6 @@ export function NotificationsView() {
     })),
   ].sort((a, b) => new Date(a.alertAt).getTime() - new Date(b.alertAt).getTime()), [followUps.data, tasks.data]);
 
-  const now = Date.now();
   const visibleForTab = rows.filter((row) => {
     const completed = ['COMPLETED', 'CANCELLED'].includes(row.status);
     const alertDue = new Date(row.alertAt).getTime() <= now;

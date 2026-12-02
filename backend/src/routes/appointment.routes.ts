@@ -28,6 +28,6 @@ appointmentRoutes.post('/:id/cancel', (req, res, next) => {
   appointmentController.cancel(req, res).catch(next);
 });
 
-appointmentRoutes.delete('/:id', requireRole(Role.ADMIN), (req, res, next) => {
+appointmentRoutes.delete('/:id', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   appointmentController.delete(req, res).catch(next);
 });

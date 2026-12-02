@@ -359,8 +359,13 @@ export const leadService = {
       });
     }
 
-    if (input.nextFollowupAt) {
-      if (audit?.userId) {
+    // Editing a lead resubmits its existing follow-up date, so only act when the date actually moved (to the minute).
+    const followUpMoved = input.nextFollowupAt
+      && Math.floor(input.nextFollowupAt.getTime() / 60_000) !== Math.floor((lead.nextFollowupAt?.getTime() ?? 0) / 60_000);
+    if (input.nextFollowupAt && followUpMoved) {
+      // Reschedule the lead's open follow-up instead of piling up a duplicate reminder.
+      const rescheduled = await followUpRepository.rescheduleOpenLeadFollowUp(id, input.nextFollowupAt, input.followupNotes);
+      if (!rescheduled && audit?.userId) {
         await createLeadFollowUp(updated, input.nextFollowupAt, audit.userId, input.followupNotes);
       }
       await timelineRepository.create({

@@ -12,6 +12,6 @@ branchRoutes.get('/', (req, res, next) => {
   branchController.list(req, res).catch(next);
 });
 
-branchRoutes.patch('/:id', requireRole(Role.ADMIN), (req, res, next) => {
+branchRoutes.patch('/:id', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   branchController.update(req, res).catch(next);
 });

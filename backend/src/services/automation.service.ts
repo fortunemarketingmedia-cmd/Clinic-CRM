@@ -27,7 +27,7 @@ const object = (value: Prisma.JsonValue | null | undefined) =>
 const array = <T>(value: Prisma.JsonValue | null | undefined) =>
   Array.isArray(value) ? (value as T[]) : [];
 function requireAdmin(actor: Actor) {
-  if (actor.role !== 'ADMIN') throw new HttpError(403, 'Administrator access is required');
+  if (actor.role !== 'ADMIN' && actor.role !== 'RECEPTIONIST') throw new HttpError(403, 'Clinic staff access is required');
 }
 function get(data: Record<string, unknown>, path: string) {
   return path

@@ -9,7 +9,7 @@ const handle =
   (req: Request, res: Response, next: NextFunction) => {
     fn(req, res).catch(next);
   };
-reportRoutes.use(requireAuth, requireRole(Role.ADMIN));
+reportRoutes.use(requireAuth, requireRole(Role.ADMIN, Role.RECEPTIONIST));
 reportRoutes.get('/dashboard', handle(c.dashboard));
 reportRoutes.get('/crm', handle(c.crm));
 reportRoutes.get('/appointments', handle(c.appointments));

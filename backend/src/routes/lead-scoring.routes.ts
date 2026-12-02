@@ -6,7 +6,7 @@ import { requireRole } from '../middleware/role.js';
 export const leadScoringRoutes = Router();
 leadScoringRoutes.use(
   requireAuth,
-  requireRole(Role.ADMIN),
+  requireRole(Role.ADMIN, Role.RECEPTIONIST),
 );
 leadScoringRoutes.get('/', (req, res, next) => leadScoringController.list(req, res).catch(next));
 leadScoringRoutes.post('/', (req, res, next) => leadScoringController.create(req, res).catch(next));

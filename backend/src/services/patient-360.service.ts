@@ -27,7 +27,7 @@ import path from 'node:path';
 type Actor = AuditContext & { id: string; role: Role };
 const clinicalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 const signingRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
-const prescribingRoles: Role[] = [RoleEnum.ADMIN];
+const prescribingRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 const logoPath = path.resolve(process.cwd(), '../frontend/public/revive-logo.png');
 
 async function requirePatient(patientId: string, actor: Actor) {

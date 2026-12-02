@@ -13,7 +13,7 @@ patientRoutes.get('/', (req, res, next) => {
   patientController.list(req, res).catch(next);
 });
 
-patientRoutes.post('/import', requireRole(Role.ADMIN), (req, res, next) => {
+patientRoutes.post('/import', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   patientController.import(req, res).catch(next);
 });
 
@@ -49,7 +49,7 @@ patientRoutes.patch('/:id/sessions/:sessionId', requireRole(Role.ADMIN, Role.REC
   clinicalController.updateSession(req, res).catch(next);
 });
 
-patientRoutes.delete('/:id/sessions/:sessionId', requireRole(Role.ADMIN), (req, res, next) => {
+patientRoutes.delete('/:id/sessions/:sessionId', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   clinicalController.deleteSession(req, res).catch(next);
 });
 

@@ -72,7 +72,7 @@ test('receptionist can call operational analytics and billing URLs', async (t) =
   }
 });
 
-test('receptionist can view prescription PDFs but cannot create or sign prescriptions', async (t) => {
+test('receptionist can view, create and sign prescriptions like an administrator', async (t) => {
   t.mock.method(patient360Controller, 'prescriptionPdf', async (_req: Request, res: Response) => res.type('application/pdf').send('pdf'));
   t.mock.method(patient360Controller, 'listPrescriptions', async (_req: Request, res: Response) => res.json({ data: [] }));
   t.mock.method(patient360Controller, 'createPrescription', async (_req: Request, res: Response) => res.status(201).json({ data: {} }));
@@ -80,13 +80,6 @@ test('receptionist can view prescription PDFs but cannot create or sign prescrip
 
   assert.equal((await request('RECEPTIONIST', '/api/clinical/patients/patient-1/prescriptions')).status, 200);
   assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/pdf')).status, 200);
-  assert.equal((await request('RECEPTIONIST', '/api/clinical/patients/patient-1/prescriptions', 'POST')).status, 403);
-  assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/sign', 'POST')).status, 403);
-});
-
-test('prescription service denies receptionist creation before repository access', async () => {
-  await assert.rejects(
-    patient360Service.createPrescription('patient-1', {} as never, { id: 'receptionist-1', role: 'RECEPTIONIST', correlationId: 'test-correlation' }),
-    (error: unknown) => Boolean(error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403),
-  );
+  assert.equal((await request('RECEPTIONIST', '/api/clinical/patients/patient-1/prescriptions', 'POST')).status, 201);
+  assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/sign', 'POST')).status, 200);
 });

@@ -8,7 +8,7 @@ const handle =
   (req: Request, res: Response, next: NextFunction) => {
     fn(req, res).catch(next);
   };
-automationRoutes.use(requireAuth, requireRole('ADMIN'));
+automationRoutes.use(requireAuth, requireRole('ADMIN', 'RECEPTIONIST'));
 automationRoutes.get('/', handle(c.list));
 automationRoutes.get('/executions', handle(c.executions));
 automationRoutes.get('/:id', handle(c.get));

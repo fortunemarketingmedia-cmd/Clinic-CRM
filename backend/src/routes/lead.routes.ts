@@ -40,6 +40,6 @@ leadRoutes.patch('/:id', (req, res, next) => {
   leadController.update(req, res).catch(next);
 });
 
-leadRoutes.delete('/:id', requireRole(Role.ADMIN), (req, res, next) => {
+leadRoutes.delete('/:id', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   leadController.delete(req, res).catch(next);
 });

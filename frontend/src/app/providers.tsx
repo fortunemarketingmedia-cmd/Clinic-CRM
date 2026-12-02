@@ -11,14 +11,16 @@ const leadQueries = [['leads'], ['master-leads'], ['lead-profile'], ['lead-timel
 const appointmentQueries = [['appointments'], ['waitlist'], ['schedule-appointments']];
 const patientQueries = [['patients'], ['clients-patients'], ['patient-360'], ['patient-sessions'], ['patient-visits']];
 const patientFileQueries = [['patient-files'], ['patient-gallery'], ['secure-patient-files'], ['patient-form-submissions'], ['patient-consents']];
+// Saving a lead's next follow-up date or booking an appointment creates/closes follow-ups, so the reminder bell and inbox must refresh too.
+const reminderQueries = [['follow-ups'], ['patient-follow-ups'], ['notification-follow-ups'], ['follow-up-worklist'], ['header-reminders']];
 
 function relatedQueries(path: string) {
   const resource = path.split('?')[0];
 
   if (resource.startsWith('/billing')) return [...patientQueries, ...dashboardQueries];
   if (resource.startsWith('/records/')) return [['patient-follow-ups'], ...leadQueries, ...appointmentQueries, ...patientQueries, ...patientFileQueries, ...dashboardQueries, ['follow-ups'], ['tasks'], ['notification-follow-ups'], ['notification-tasks'], ['follow-up-worklist'], ['header-reminders']];
-  if (resource.startsWith('/leads') || resource.startsWith('/ad-leads')) return [...leadQueries, ...dashboardQueries];
-  if (resource.startsWith('/appointments') || resource.startsWith('/waitlist') || resource.startsWith('/front-desk/')) return [...appointmentQueries, ...leadQueries, ...dashboardQueries];
+  if (resource.startsWith('/leads') || resource.startsWith('/ad-leads')) return [...leadQueries, ...dashboardQueries, ...reminderQueries];
+  if (resource.startsWith('/appointments') || resource.startsWith('/waitlist') || resource.startsWith('/front-desk/')) return [...appointmentQueries, ...leadQueries, ...dashboardQueries, ...reminderQueries];
   if (resource.startsWith('/files') || resource.startsWith('/forms/') || resource.startsWith('/consents/')) return [...patientFileQueries, ['patient-360']];
   if (resource.startsWith('/patients') || resource.startsWith('/clinical/')) return [...patientQueries, ...patientFileQueries, ...appointmentQueries, ...dashboardQueries];
   if (resource.startsWith('/follow-ups') || resource.startsWith('/tasks')) return [['follow-ups'], ['patient-follow-ups'], ['tasks'], ['notification-follow-ups'], ['notification-tasks'], ['follow-up-worklist'], ['header-reminders'], ['lead-profile'], ['lead-timeline'], ['dashboard-overview']];

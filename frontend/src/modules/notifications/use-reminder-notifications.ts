@@ -34,7 +34,6 @@ export function useReminderNotifications() {
     queryFn: async () => {
       const params = new URLSearchParams({ scope: 'ALL' });
       if (selectedBranchId) params.set('branchId', selectedBranchId);
-      if (session?.user.role === 'RECEPTIONIST') params.set('assignedUserId', session.user.id);
 
       const [followUps, tasks] = await Promise.all([
         apiRequest<{ data: FollowUp[] }>(`/follow-ups?${params}`),

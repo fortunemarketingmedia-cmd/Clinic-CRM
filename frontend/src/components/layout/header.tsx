@@ -48,6 +48,11 @@ function ProfileMenu() {
   );
 }
 
+// sessionStorage can throw (private mode, blocked storage); fall back to an in-memory record so popups still show once.
+const seenAlerts = new Set<string>();
+function wasSeen(key: string) { try { return seenAlerts.has(key) || window.sessionStorage.getItem(`revive-alert:${key}`) === 'seen'; } catch { return seenAlerts.has(key); } }
+function markSeen(key: string) { seenAlerts.add(key); try { window.sessionStorage.setItem(`revive-alert:${key}`, 'seen'); } catch { /* in-memory record is enough */ } }
+
 export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
   const [popup, setPopup] = useState<ReminderAlert | null>(null);
   const reminderQuery = useReminderNotifications();
@@ -56,7 +61,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
     const showPopup = (event: Event) => {
       const alert = (event as CustomEvent<ReminderAlert>).detail;
       if (!alert) return;
-      window.sessionStorage.setItem(`revive-alert:${alert.key}`, 'seen');
+      markSeen(alert.key);
       setPopup(alert);
     };
     window.addEventListener(REMINDER_POPUP_EVENT, showPopup);
@@ -65,9 +70,9 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
 
   useEffect(() => {
     if (popup || !reminderQuery.data?.alerts.length) return;
-    const next = reminderQuery.data.alerts.find((alert) => window.sessionStorage.getItem(`revive-alert:${alert.key}`) !== 'seen');
+    const next = reminderQuery.data.alerts.find((alert) => !wasSeen(alert.key));
     if (!next) return;
-    window.sessionStorage.setItem(`revive-alert:${next.key}`, 'seen');
+    markSeen(next.key);
     setPopup(next);
   }, [popup, reminderQuery.data]);
 

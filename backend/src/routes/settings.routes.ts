@@ -6,7 +6,7 @@ import { requireRole } from '../middleware/role.js';
 
 export const settingsRoutes = Router();
 
-settingsRoutes.use(requireAuth, requireRole(Role.ADMIN));
+settingsRoutes.use(requireAuth, requireRole(Role.ADMIN, Role.RECEPTIONIST));
 
 settingsRoutes.get('/', (req, res, next) => {
   settingsController.get(req, res).catch(next);

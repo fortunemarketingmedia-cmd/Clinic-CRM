@@ -41,8 +41,6 @@ export const taskService = {
     const existing = await taskRepository.findById(id);
     if (!existing) throw new HttpError(404, 'Task not found');
     await accessService.assertBranchAccess(userId, role, existing.branchId);
-    if (role === 'RECEPTIONIST' && existing.assignedUserId !== userId)
-      throw new HttpError(403, 'You can only update tasks assigned to you');
     if (input.assignedUserId) {
       const assignee = await taskRepository.findAssignableUser(input.assignedUserId, existing.branchId);
       if (!assignee) throw new HttpError(400, 'Select an active team member from this branch');
