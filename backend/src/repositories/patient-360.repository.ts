@@ -1,3 +1,4 @@
+import { latestIntakeAttestation } from '../services/client-profile.service.js';
 import { registrationSubmissionQuery } from './patient.repository.js';
 import type { Prisma } from '@prisma/client';
 import { HttpError } from '../utils/http-error.js';
@@ -25,6 +26,7 @@ export const patient360Repository = {
         branch: true,
         person: true,
         formSubmissions: registrationSubmissionQuery,
+        intakeAttestations: latestIntakeAttestation,
         assignedDoctor: { select: { id: true, name: true } },
         medicalProfile: { include: { versions: { include: { updatedBy: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' } } } },
         lead: true,

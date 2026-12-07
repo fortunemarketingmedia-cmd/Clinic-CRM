@@ -39,3 +39,13 @@ test('one sitting can record multiple distinct areas and update or clear them', 
   assert.deepEqual(procedureSessionUpdateSchema.parse({ treatmentAreas: [] }).treatmentAreas, []);
   assert.equal(procedureSessionUpdateSchema.safeParse({ treatmentAreas: ['UNKNOWN'] }).success, false);
 });
+
+test('sitting shading round-trips multiple chart keys and accepts legacy arrays', () => {
+  const face = [{ points: [[0.1, 0.2], [0.3, 0.4]] }];
+  const body = [{ points: [[0.5, 0.6]] }];
+  const all = { FACE: face, BODY: body, SCALP: [] };
+  assert.deepEqual(procedureSessionSchema.parse({ ...required, chartMarkings: all }).chartMarkings, all);
+  assert.deepEqual(procedureSessionUpdateSchema.parse({ chartMarkings: all }).chartMarkings, all);
+  assert.deepEqual(procedureSessionUpdateSchema.parse({ chartMarkings: face }).chartMarkings, face);
+  assert.equal(procedureSessionUpdateSchema.safeParse({ chartMarkings: { FACE: [{ points: [[2, 0]] }] } }).success, false);
+});

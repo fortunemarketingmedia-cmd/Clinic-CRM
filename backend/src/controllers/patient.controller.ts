@@ -1,3 +1,4 @@
+import { ZodError } from 'zod';
 import type { Request, Response } from 'express';
 import { patientService, registrationDigest } from '../services/patient.service.js';
 import { HttpError } from '../utils/http-error.js';
@@ -7,9 +8,10 @@ import {
   patientQuerySchema,
   importPatientsSchema,
   patientDetailsSchema,
+  clientProfileUpdateSchema,
   patientNoteSchema,
 } from '../validations/patient.validation.js';
-import { qrBatchSchema, qrRegistrationSchema } from '../validations/qr.validation.js';
+import { clientProfileRegistrationSchema, qrBatchSchema, qrRegistrationSchema } from '../validations/qr.validation.js';
 import { auditService } from '../services/audit.service.js';
 import { accessService } from '../services/access.service.js';
 import { leadService } from '../services/lead.service.js';
@@ -19,6 +21,39 @@ import { patientNotesService } from '../services/patient-notes.service.js';
 function staffActor(req: Request) {
   if (!req.user) throw new HttpError(401, 'Authentication required');
   return { userId: req.user.id, role: req.user.role, ipAddress: req.ip, device: req.header('user-agent'), correlationId: req.correlationId };
+}
+
+function isClientProfileRequest(body: unknown) {
+  return body !== null && typeof body === 'object' && Object.hasOwn(body, 'clientProfile');
+}
+
+function parseRegistration(body: unknown, standardized: boolean) {
+  if (standardized) {
+    const { branchId, clientProfile } = clientProfileRegistrationSchema.parse(body);
+    return { input: { branchId, fullName: clientProfile.fullName, mobile: clientProfile.mobile }, profile: clientProfile };
+  }
+  return { input: qrRegistrationSchema.parse(body), profile: undefined };
+}
+
+async function registerBatch(req: Request, res: Response, manual = false) {
+  const { registrations } = qrBatchSchema.parse(req.body);
+  const actor = manual ? staffActor(req) : undefined;
+  if (!manual) await patientService.assertClinicQrEnabled();
+  const results = [];
+  for (const { key, values } of registrations) {
+    try {
+      const { input, profile } = parseRegistration(values, manual || isClientProfileRequest(values));
+      const patient = await patientService.submitQrRegistration('clinic', input,
+        { ipAddress: req.ip, deviceMetadata: req.header('user-agent') }, { key, digest: registrationDigest(values) },
+        profile ? { profile, actor } : undefined);
+      results.push({ key, submitted: true, patientNo: patient.patientNo });
+    } catch (error) {
+      results.push({ key, submitted: false, message: error instanceof ZodError
+        ? error.issues.map((issue) => issue.message).join(' · ')
+        : error instanceof HttpError && error.statusCode < 500 ? error.message : 'Registration could not be saved. Please try again.' });
+    }
+  }
+  return res.json({ data: results });
 }
 
 export const patientController = {
@@ -69,8 +104,13 @@ export const patientController = {
     if (!req.user) throw new HttpError(401, 'Authentication required');
     const existing = await patientService.getPatient(req.params.id, req.user.role);
     await accessService.assertBranchAccess(req.user.id, req.user.role, existing.branchId);
-    const input = patientDetailsSchema.parse(req.body);
-    const patient = await patientService.updatePatient(req.params.id, input, staffActor(req));
+    const actor = staffActor(req);
+    if (isClientProfileRequest(req.body)) {
+      const { branchId, clientProfile } = clientProfileUpdateSchema.parse(req.body);
+      const patient = await patientService.updatePatient(req.params.id, { branchId }, actor, clientProfile);
+      return res.json({ data: patient });
+    }
+    const patient = await patientService.updatePatient(req.params.id, patientDetailsSchema.parse(req.body), actor);
     return res.json({ data: patient });
   },
 
@@ -94,26 +134,12 @@ export const patientController = {
     return res.status(req.params.noteId ? 200 : 201).json({ data: note });
   },
 
-  async submitQrBatch(req: Request, res: Response) {
-    const { registrations } = qrBatchSchema.parse(req.body);
-    await patientService.assertClinicQrEnabled();
-    const results = [];
-    for (const { key, values } of registrations) {
-      const parsed = qrRegistrationSchema.safeParse(values);
-      if (!parsed.success) {
-        results.push({ key, submitted: false, message: parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join(' · ') });
-        continue;
-      }
-      try {
-        const patient = await patientService.submitQrRegistration('clinic', parsed.data,
-          { ipAddress: req.ip, deviceMetadata: req.header('user-agent') }, { key, digest: registrationDigest(values) });
-        results.push({ key, submitted: true, patientNo: patient.patientNo });
-      } catch (error) {
-        results.push({ key, submitted: false, message: error instanceof HttpError && error.statusCode < 500
-          ? error.message : 'Registration could not be saved. Please try again.' });
-      }
-    }
-    return res.json({ data: results });
+  submitQrBatch(req: Request, res: Response) {
+    return registerBatch(req, res);
+  },
+
+  submitManualBatch(req: Request, res: Response) {
+    return registerBatch(req, res, true);
   },
 
   async getQrRegistration(req: Request, res: Response) {
@@ -123,8 +149,9 @@ export const patientController = {
   },
 
   async submitQrRegistration(req: Request, res: Response) {
-    const input = qrRegistrationSchema.parse(req.body);
-    const patient = await patientService.submitQrRegistration(req.params.token, input, { ipAddress: req.ip, deviceMetadata: req.header('user-agent') });
+    const { input, profile } = parseRegistration(req.body, isClientProfileRequest(req.body));
+    const patient = await patientService.submitQrRegistration(req.params.token, input,
+      { ipAddress: req.ip, deviceMetadata: req.header('user-agent') }, undefined, profile ? { profile } : undefined);
     return res.json({ data: { patientNo: patient.patientNo, submitted: true } });
   },
 };

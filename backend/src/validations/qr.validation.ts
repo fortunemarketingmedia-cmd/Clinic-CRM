@@ -1,3 +1,4 @@
+import { newClientProfileSchema } from '../shared/client-profile.js';
 import { z } from 'zod';
 import { birthDateSchema, createPatientSchema } from './patient.validation.js';
 import { normalizeMobile } from '../utils/identity.js';
@@ -11,6 +12,11 @@ export const qrRegistrationSchema = createPatientSchema.extend({
   sex: z.preprocess((value) => value === '' ? undefined : value, createPatientSchema.shape.sex),
 }).catchall(z.unknown());
 
+export const clientProfileRegistrationSchema = z.object({
+  branchId: z.string().min(1).optional(),
+  clientProfile: newClientProfileSchema,
+});
+
 export const qrBatchSchema = z.object({
-  registrations: z.array(z.object({ key: z.uuid(), values: z.unknown() })).min(1).max(5),
+  registrations: z.array(z.object({ key: z.uuid(), values: z.unknown() })).min(1).max(20),
 }).refine(({ registrations }) => new Set(registrations.map(({ key }) => key)).size === registrations.length, 'Each registration needs a different key');

@@ -13,6 +13,10 @@ patientRoutes.get('/', (req, res, next) => {
   patientController.list(req, res).catch(next);
 });
 
+patientRoutes.post('/registration', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
+  patientController.submitManualBatch(req, res).catch(next);
+});
+
 patientRoutes.post('/import', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   patientController.import(req, res).catch(next);
 });

@@ -46,6 +46,8 @@ export const treatmentPlanUpdateSchema = z.object({
   consentStatus: z.nativeEnum(ClinicalConsentStatus).optional(), reviewDate: clinicDate().optional(), outcome: optionalText, notes: optionalText,
 });
 
+const strokes = z.array(z.object({ points: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).min(1).max(1000) })).max(200);
+
 export const procedureSessionSchema = z.object({
   appointmentId: z.string().optional(), encounterId: z.string().optional(), treatmentPlanId: z.string().optional(),
   treatmentPlanItemId: z.string().optional(), packageId: z.string().optional(), branchId: z.string().min(1),
@@ -62,7 +64,7 @@ export const procedureSessionSchema = z.object({
   // Sitting record chart (clinic "Stages" sheets): named face/body chart, HIFU face & neck KJ boxes, or manual details.
   sittingName: z.string().trim().min(1).max(120).optional(),
   sittingNumber: z.number().int().min(1).max(500).optional(), chartType: z.enum(['FACE', 'BODY', 'HIFU', 'OTHER']).optional(),
-  chartMarkings: z.array(z.object({ points: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).min(1).max(1000) })).max(200).optional(),
+  chartMarkings: z.union([strokes, z.partialRecord(z.enum(['FACE', 'BODY', 'NECK', 'SCALP', 'OTHER']), strokes)]).optional(),
   // HIFU "Face & Neck Patient Record": KJ written in each box, keyed by box id (depth, side, number), e.g. "d45-R1".
   chartValues: z.record(z.string().regex(/^d(45|30|15)-[RLC]\d{1,2}$/), z.string().trim().min(1).max(12))
     .refine((values) => Object.keys(values).length <= 100, 'Too many chart values').optional(),

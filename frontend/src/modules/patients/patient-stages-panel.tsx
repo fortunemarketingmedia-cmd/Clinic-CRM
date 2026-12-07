@@ -17,14 +17,22 @@ import { HifuFaceNeckChart } from './hifu-face-neck-chart';
 
 // Digital version of the clinic's sitting sheets: drawable face/body charts, the HIFU face & neck KJ boxes, or a manual record.
 type ChartType = 'FACE' | 'BODY' | 'HIFU' | 'OTHER';
-type DiagramChartType = Exclude<ChartType, 'HIFU' | 'OTHER'>;
-const isDiagram = (chart: ChartType): chart is DiagramChartType => chart === 'FACE' || chart === 'BODY';
-const charts: Record<DiagramChartType, { src: string; ratio: number; label: string }> = {
-  FACE: { src: '/charts/face-chart.png', ratio: 425 / 410, label: 'Face' },
-  BODY: { src: '/charts/body-chart.png', ratio: 709 / 926, label: 'Body (front & back)' },
-};
+type Sheet = 'HIFU' | 'MANUAL' | TreatmentArea;
+type AreaMarkings = Partial<Record<TreatmentArea, ChartMarking[]>>;
+const isDiagram = (sheet: Sheet): sheet is TreatmentArea => sheet !== 'HIFU' && sheet !== 'MANUAL';
+const faceChart = { src: '/charts/face-chart.png', ratio: 425 / 410 };
+const bodyChart = { src: '/charts/body-chart.png', ratio: 709 / 926 };
+const charts: Record<TreatmentArea, typeof faceChart> = { FACE: faceChart, BODY: bodyChart, NECK: faceChart, SCALP: faceChart, OTHER: bodyChart };
 const chartLabels: Record<ChartType, string> = { FACE: 'Face', BODY: 'Body', HIFU: 'HIFU', OTHER: 'Other' };
-const chartTypes: ChartType[] = ['FACE', 'BODY', 'HIFU', 'OTHER'];
+const sheetLabels: Record<Sheet, string> = { ...treatmentAreaLabels, HIFU: 'HIFU KJ', MANUAL: 'Manual details' };
+const areaSheets = Object.keys(treatmentAreaLabels) as TreatmentArea[];
+
+function storedMarkings(record?: ProcedureSession, fallback?: ChartType): AreaMarkings {
+  const markings = record?.chartMarkings;
+  if (!Array.isArray(markings)) return markings ?? {};
+  const sheet = record?.chartType ?? fallback;
+  return sheet === 'FACE' || sheet === 'BODY' ? { [sheet]: markings } : {};
+}
 const faceAreas = /face|lip|chin|forehead|forhead|brow|side lock|beard|cheek|jaw|ear lobe|neck|eyes|facial|hifu - (eyes|lower|full face)/i;
 const defaultChartFor = (name: string): ChartType => /^hifu\b/i.test(name) && /face|neck|eyes/i.test(name) ? 'HIFU' : faceAreas.test(name) ? 'FACE' : 'BODY';
 const formatDay = (value?: string | null) => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
@@ -34,7 +42,7 @@ const sittingOrder = (a: ProcedureSession, b: ProcedureSession) => (a.sittingNum
 /** Sitting sheets for one treatment. Recording is unlocked only once the treatment's consent is signed. */
 export function CourseSittings({ patient, course, canRecord, hasConsent }: { patient: Patient360; course: string; canRecord: boolean; hasConsent: boolean }) {
   const sessions = useMemo(() => (patient.procedureSessions ?? []).filter((session) => session.status !== 'CANCELLED'), [patient.procedureSessions]);
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState<{ course: string; chart: ChartType; sitting: number } | null>(null);
   const [editing, setEditing] = useState<ProcedureSession | null>(null);
   const [page, setPage] = useState(1);
   const queryClient = useQueryClient();
@@ -53,12 +61,12 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
         <h3 className="text-[15px] font-semibold">Sittings</h3>
         <p className="text-[13px] text-muted-foreground">{chartLabels[chartType]} sitting sheet · {courseSessions.length} recorded{courseSessions.length ? ` · last on ${formatDay(courseSessions.at(-1)?.performedAt ?? courseSessions.at(-1)?.createdAt)}` : ''}</p>
       </div>
-      {canStart ? <Button type="button" onClick={() => setRecording(true)}><Plus className="size-4" />Record sitting {nextSitting}</Button> : null}
+      {canStart ? <Button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })}><Plus className="size-4" />Record sitting {nextSitting}</Button> : null}
     </div>
     {!hasConsent ? <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><p><b>Consent required.</b> Sittings can be recorded once the informed consent for this treatment is signed by the patient and the doctor.</p></div> : null}
     <div className="grid gap-4 md:grid-cols-2">
       {visible.map((session) => <SittingCard key={session.id} session={session} fallbackChart={chartType} canEdit={canRecord} onEdit={() => setEditing(session)} onDeleted={refresh} />)}
-      {canStart && page >= pages ? <button type="button" onClick={() => setRecording(true)} className="group flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border p-4 text-muted-foreground transition hover:border-primary/50 hover:text-primary">
+      {canStart && page >= pages ? <button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })} className="group flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border p-4 text-muted-foreground transition hover:border-primary/50 hover:text-primary">
         <span className="grid size-10 place-items-center rounded-full bg-muted transition group-hover:bg-primary-soft"><Plus className="size-5" /></span>
         <span className="text-sm font-medium">Record sitting {nextSitting}</span>
       </button> : null}
@@ -66,7 +74,7 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
     </div>
     {pages > 1 ? <div className="flex items-center justify-between text-[13px] text-muted-foreground"><span>Page {Math.min(page, pages)} of {pages}</span><div className="flex gap-2"><Button type="button" variant="secondary" className="h-8 px-3 text-xs" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</Button><Button type="button" variant="secondary" className="h-8 px-3 text-xs" disabled={page >= pages} onClick={() => setPage((current) => current + 1)}>Next</Button></div></div> : null}
 
-    {recording ? <RecordSittingDialog patient={patient} course={course} defaultChart={chartType} sittingNumber={nextSitting} hasConsent={hasConsent} onClose={() => setRecording(false)} /> : null}
+    {recording ? <RecordSittingDialog patient={patient} course={recording.course} defaultChart={recording.chart} sittingNumber={recording.sitting} hasConsent onClose={() => setRecording(null)} /> : null}
     {editing ? <RecordSittingDialog patient={patient} course={editing.procedureName} defaultChart={editing.chartType ?? chartType} sittingNumber={editing.sittingNumber ?? 1} hasConsent existing={editing} onClose={() => setEditing(null)} /> : null}
   </div>;
 }
@@ -76,15 +84,19 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
   const mode = session.deviceParameters?.mode;
   const energy = session.deviceParameters?.energyKj;
   const energyNotRequired = session.deviceParameters?.energyNotRequired;
-  const markings = session.chartMarkings ?? [];
+  const markings = storedMarkings(session, chart);
+  const markedAreas = areaSheets.filter((item) => markings[item]?.length);
   const hifuValues = session.chartValues ?? {};
   const areas = session.treatmentAreas ?? [];
-  const details = [chart === 'OTHER' ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
+  const details = [chart === 'OTHER' && !markedAreas.length ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
   return <article className={cn('rounded-xl border bg-white p-4 text-[#263743] shadow-sm', chart === 'HIFU' && 'md:col-span-2')}>
     <div className="flex items-center justify-between gap-2 text-sm"><span className="whitespace-nowrap"><span className="text-neutral-500">Date :- </span><b>{formatDay(session.performedAt ?? session.createdAt)}</b></span><span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Sitting {session.sittingNumber ?? '—'}</span></div>
     <h4 className="mt-2 font-semibold">{session.sittingName || `${chartLabels[chart]} sitting`}</h4>
-    {isDiagram(chart) ? <ChartDiagram chart={chart} markings={markings} className={cn('mx-auto mt-3', chart === 'FACE' ? 'max-w-[220px]' : 'max-w-[260px]')} /> : null}
-    {chart === 'HIFU' ? <div className="mt-3 overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className="min-w-[640px]" /></div> : null}
+    {markedAreas.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{markedAreas.map((item) => <figure key={item} className="rounded-lg border p-2">
+      <figcaption className="mb-1 text-xs font-medium">{treatmentAreaLabels[item]}</figcaption>
+      <ChartDiagram chart={item} markings={markings[item] ?? []} className="mx-auto max-w-[220px]" />
+    </figure>)}</div> : null}
+    {chart === 'HIFU' || Object.keys(hifuValues).length ? <div className="mt-3 overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className="min-w-[640px]" /></div> : null}
     {chart === 'OTHER' ? <div className="mt-3 rounded-lg border border-dashed bg-neutral-50 p-4 text-sm text-neutral-600"><b>Manual sitting</b><p className="mt-1">{session.treatmentArea || 'No manual details entered.'}</p></div> : null}
     <dl className="mt-3 space-y-1.5 text-sm">
       <div className="flex gap-2"><dt className="w-24 text-neutral-500">Type :-</dt><dd className="font-semibold">{chartLabels[chart]}</dd></div>
@@ -101,9 +113,9 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
 
 const strokePath = (points: Array<[number, number]>) => points.length === 1 ? `M${points[0][0]} ${points[0][1]}l0.0001 0` : points.map(([x, y], index) => `${index ? 'L' : 'M'}${x} ${y}`).join('');
 
-function ChartDiagram({ chart, markings, className, children }: { chart: DiagramChartType; markings: ChartMarking[]; className?: string; children?: React.ReactNode }) {
+function ChartDiagram({ chart, markings, className, children }: { chart: TreatmentArea; markings: ChartMarking[]; className?: string; children?: React.ReactNode }) {
   return <div className={cn('relative w-full select-none', className)} style={{ aspectRatio: charts[chart].ratio }}>
-    <img src={charts[chart].src} alt={`${charts[chart].label} chart`} draggable={false} className="absolute inset-0 size-full object-contain" />
+    <img src={charts[chart].src} alt={`${treatmentAreaLabels[chart]} chart`} draggable={false} className="absolute inset-0 size-full object-contain" />
     <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
       {markings.map((marking, index) => <path key={index} d={strokePath(marking.points)} fill="none" stroke="rgb(220 38 38 / 0.45)" strokeWidth={chart === 'FACE' ? 14 : 10} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
     </svg>
@@ -111,15 +123,33 @@ function ChartDiagram({ chart, markings, className, children }: { chart: Diagram
   </div>;
 }
 
-function MarkingCanvas({ chart, markings, onChange }: { chart: DiagramChartType; markings: ChartMarking[]; onChange: (markings: ChartMarking[]) => void }) {
+function MarkingCanvas({ chart, markings, onChange }: { chart: TreatmentArea; markings: ChartMarking[]; onChange: (markings: ChartMarking[]) => void }) {
   const [current, setCurrent] = useState<Array<[number, number]> | null>(null);
+  const points = useRef<Array<[number, number]> | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const point = (event: React.PointerEvent): [number, number] => {
     const rect = ref.current!.getBoundingClientRect();
     return [Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)), Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))].map((value) => Math.round(value * 1000) / 1000) as [number, number];
   };
-  const finish = () => { if (current?.length) onChange([...markings, { points: current }]); setCurrent(null); };
-  return <div ref={ref} className="touch-none cursor-crosshair" onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setCurrent([point(event)]); }} onPointerMove={(event) => { if (!current) return; const next = point(event); const last = current[current.length - 1]; if (Math.hypot(next[0] - last[0], next[1] - last[1]) > 0.004 && current.length < 1000) setCurrent([...current, next]); }} onPointerUp={finish} onPointerCancel={finish}>
+  const finish = () => {
+    if (points.current?.length && markings.length < 200) onChange([...markings, { points: points.current }]);
+    points.current = null;
+    setCurrent(null);
+  };
+  return <div ref={ref} className="touch-none cursor-crosshair" onPointerDown={(event) => {
+    if (markings.length >= 200) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    points.current = [point(event)];
+    setCurrent(points.current);
+  }} onPointerMove={(event) => {
+    const stroke = points.current;
+    if (!stroke || stroke.length >= 1000) return;
+    const next = point(event);
+    const last = stroke[stroke.length - 1];
+    if (Math.hypot(next[0] - last[0], next[1] - last[1]) <= 0.004) return;
+    points.current = [...stroke, next];
+    setCurrent(points.current);
+  }} onPointerUp={finish} onPointerCancel={finish}>
     <ChartDiagram chart={chart} markings={current ? [...markings, { points: current }] : markings} />
   </div>;
 }
@@ -127,9 +157,14 @@ function MarkingCanvas({ chart, markings, onChange }: { chart: DiagramChartType;
 function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, hasConsent, existing, onClose }: { patient: Patient360; course: string; defaultChart: ChartType; sittingNumber: number; hasConsent: boolean; existing?: ProcedureSession; onClose: () => void }) {
   const client = useQueryClient();
   const { session } = useSessionStore();
-  const [chart, setChart] = useState<ChartType>(defaultChart);
+  const [sheet, setSheet] = useState<Sheet>(defaultChart === 'OTHER' ? 'MANUAL' : defaultChart);
   const editingAt = existing ? new Date(existing.performedAt ?? existing.createdAt) : null;
-  const [markings, setMarkings] = useState<ChartMarking[]>(existing?.chartMarkings ?? []);
+  const [areaMarkings, setAreaMarkings] = useState(() => storedMarkings(existing, defaultChart));
+  const markedAreas = areaSheets.filter((item) => areaMarkings[item]?.length);
+  const markings = isDiagram(sheet) ? areaMarkings[sheet] ?? [] : [];
+  const setMarkings = (strokes: ChartMarking[]) => {
+    if (isDiagram(sheet)) setAreaMarkings((current) => ({ ...current, [sheet]: strokes }));
+  };
   const [hifuValues, setHifuValues] = useState<Record<string, string>>(existing?.chartValues ?? {});
   const [date, setDate] = useState(toDateInput(editingAt ?? new Date()));
   const [sittingName, setSittingName] = useState(existing?.sittingName ?? '');
@@ -159,15 +194,17 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
   const sittingValue = Number(sitting);
   const energyValue = energy.trim() === '' ? null : Number(energy);
   const filledHifuValues = Object.fromEntries(Object.entries(hifuValues).map(([id, value]) => [id, value.trim()]).filter(([, value]) => value));
+  const hasKj = Object.keys(filledHifuValues).length > 0;
+  const chart = defaultChart === 'HIFU' || hasKj ? 'HIFU'
+    : defaultChart === 'FACE' || defaultChart === 'BODY' ? defaultChart
+    : markedAreas.includes('FACE') ? 'FACE' : markedAreas.length ? 'BODY' : 'OTHER';
   const problems = [
     !date && 'Choose the sitting date',
     !sittingName.trim() && 'Give this sitting a name',
     !(Number.isInteger(sittingValue) && sittingValue >= 1) && 'Enter a valid sitting number',
     !mode && 'Choose the mode (Free or Fast)',
     !energyNotRequired && (energyValue == null || !Number.isFinite(energyValue) || energyValue <= 0) && 'Enter the energy in KJ or choose Not Required',
-    isDiagram(chart) && !markings.length && `Mark the treated area on the ${chartLabels[chart].toLowerCase()} chart`,
-    chart === 'HIFU' && !Object.keys(filledHifuValues).length && 'Enter the KJ in at least one HIFU box',
-    chart === 'OTHER' && !area.trim() && 'Describe the sitting in Manual sitting details',
+    !markedAreas.length && !hasKj && !area.trim() && 'Shade a treatment area, enter HIFU KJ or add manual details',
     !effectiveDoctorId && 'Select the treating doctor',
     !consentVerified && 'Confirm the consent before recording',
   ].filter(Boolean) as string[];
@@ -177,16 +214,16 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
       const now = editingAt ?? new Date(); const [year, month, day] = date.split('-').map(Number);
       const performedAt = new Date(year, month - 1, day, now.getHours(), now.getMinutes());
       if (existing) return apiRequest(`/clinical/procedure-sessions/${existing.id}`, { method: 'PATCH', body: JSON.stringify({
-        practitionerId: effectiveDoctorId, treatmentAreas: areas, treatmentArea: area.trim(), procedureNotes: notes.trim(), performedAt,
+        practitionerId: effectiveDoctorId, treatmentAreas: [...new Set([...areas, ...markedAreas])], treatmentArea: area.trim(), procedureNotes: notes.trim(), performedAt,
         sittingName: sittingName.trim(), sittingNumber: sittingValue, chartType: chart,
-        chartMarkings: isDiagram(chart) ? markings : [], chartValues: chart === 'HIFU' ? filledHifuValues : {},
+        chartMarkings: areaMarkings, chartValues: filledHifuValues,
         deviceParameters: { mode, energyKj: energyNotRequired ? null : energyValue, energyNotRequired },
       }) });
       return apiRequest(`/clinical/patients/${patient.id}/procedure-sessions`, { method: 'POST', body: JSON.stringify({
         branchId: patient.branchId, procedureName: course, practitionerId: effectiveDoctorId, packageId: packageId || undefined,
-        treatmentAreas: areas, treatmentArea: area.trim() || undefined, procedureNotes: notes.trim() || undefined, status: 'COMPLETED', performedAt, consentVerified,
+        treatmentAreas: [...new Set([...areas, ...markedAreas])], treatmentArea: area.trim() || undefined, procedureNotes: notes.trim() || undefined, status: 'COMPLETED', performedAt, consentVerified,
         sittingName: sittingName.trim(), sittingNumber: sittingValue, chartType: chart,
-        chartMarkings: isDiagram(chart) ? markings : [], chartValues: chart === 'HIFU' ? filledHifuValues : undefined,
+        chartMarkings: areaMarkings, chartValues: filledHifuValues,
         deviceParameters: { mode, energyKj: energyNotRequired ? null : energyValue, energyNotRequired },
       }) });
     },
@@ -195,28 +232,35 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
 
   return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`Record sitting for ${course}`}>
     <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40 animate-fade-in" onClick={onClose} />
-    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-2xl animate-fade-in', chart === 'HIFU' ? 'max-w-6xl' : 'max-w-5xl')}>
+    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-2xl animate-fade-in', sheet === 'HIFU' ? 'max-w-6xl' : 'max-w-5xl')}>
       <header className="flex items-start justify-between gap-3 border-b bg-surface px-5 py-4">
         <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{existing ? 'Edit sitting' : 'Record sitting'}</p><h2 className="text-lg font-semibold">{course}</h2></div>
         <Button type="button" variant="ghost" className="size-9 p-0" onClick={onClose} aria-label="Close"><X className="size-5" /></Button>
       </header>
-      <div className={cn('grid min-h-0 flex-1 gap-5 overflow-y-auto p-5', chart !== 'HIFU' && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]')}>
+      <div className={cn('grid min-h-0 flex-1 gap-5 overflow-y-auto p-5', sheet !== 'HIFU' && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]')}>
         <section>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg border bg-surface p-0.5" role="radiogroup" aria-label="Sitting type">{chartTypes.map((item) => <button key={item} type="button" role="radio" aria-checked={chart === item} onClick={() => { if (item !== chart) { setChart(item); setMarkings([]); } }} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold transition', chart === item ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>{chartLabels[item]}</button>)}</div>
-            {isDiagram(chart) ? <div className="flex gap-1">
+            <div className="flex flex-wrap gap-0.5 rounded-lg border bg-surface p-0.5" role="radiogroup" aria-label="Treatment charts">
+              {([...(/^hifu\b/i.test(course) || defaultChart === 'HIFU' ? ['HIFU' as const] : []), ...areaSheets, 'MANUAL'] as Sheet[]).map((item) => (
+                <button key={item} type="button" role="radio" aria-checked={sheet === item} onClick={() => setSheet(item)}
+                  className={cn('rounded-md px-2.5 py-1.5 text-xs font-semibold', sheet === item ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                  {sheetLabels[item]}{isDiagram(item) && areaMarkings[item]?.length ? ` (${areaMarkings[item]?.length})` : ''}
+                </button>
+              ))}
+            </div>
+            {isDiagram(sheet) ? <div className="flex gap-1">
               <Button type="button" variant="ghost" className="h-8 px-2 text-xs" disabled={!markings.length} onClick={() => setMarkings(markings.slice(0, -1))}><Undo2 className="size-3.5" />Undo</Button>
               <Button type="button" variant="ghost" className="h-8 px-2 text-xs" disabled={!markings.length} onClick={() => setMarkings([])}><Eraser className="size-3.5" />Clear</Button>
             </div> : null}
-            {chart === 'HIFU' ? <Button type="button" variant="ghost" className="h-8 px-2 text-xs" disabled={!Object.keys(filledHifuValues).length} onClick={() => setHifuValues({})}><Eraser className="size-3.5" />Clear boxes</Button> : null}
+            {sheet === 'HIFU' ? <Button type="button" variant="ghost" className="h-8 px-2 text-xs" disabled={!Object.keys(filledHifuValues).length} onClick={() => setHifuValues({})}><Eraser className="size-3.5" />Clear boxes</Button> : null}
           </div>
-          {isDiagram(chart) ? <div className="mt-3 rounded-xl border bg-white p-4"><div className={cn('mx-auto', chart === 'FACE' ? 'max-w-[360px]' : 'max-w-[380px]')}><MarkingCanvas chart={chart} markings={markings} onChange={setMarkings} /></div></div> : null}
-          {chart === 'HIFU' ? <div className="mt-3 overflow-x-auto rounded-xl border bg-white"><HifuFaceNeckChart values={hifuValues} onChange={(id, value) => setHifuValues((current) => ({ ...current, [id]: value }))} className="min-w-[760px]" /></div> : null}
-          {chart === 'OTHER' ? <div className="mt-3 grid min-h-64 place-items-center rounded-xl border border-dashed bg-muted/30 p-8 text-center"><div><CalendarDays className="mx-auto size-9 text-primary" /><h3 className="mt-3 font-semibold">Manual sitting</h3><p className="mt-1 max-w-sm text-sm text-muted-foreground">No chart or image is used. Add the sitting name and details in the form.</p></div></div> : null}
-          {isDiagram(chart) ? <p className="mt-2 text-xs text-muted-foreground">Shade the treated area on the original {chartLabels[chart].toLowerCase()} image with your finger, stylus or mouse.</p> : null}
-          {chart === 'HIFU' ? <p className="mt-2 text-xs text-muted-foreground">Type the KJ in each box of the Face &amp; Neck record that was treated · {Object.keys(filledHifuValues).length} filled. Leave untreated boxes empty.</p> : null}
+          {isDiagram(sheet) ? <div className="mt-3 rounded-xl border bg-white p-4"><div className={cn('mx-auto', sheet === 'FACE' ? 'max-w-[360px]' : 'max-w-[380px]')}><MarkingCanvas key={sheet} chart={sheet} markings={markings} onChange={setMarkings} /></div></div> : null}
+          {sheet === 'HIFU' ? <div className="mt-3 overflow-x-auto rounded-xl border bg-white"><HifuFaceNeckChart values={hifuValues} onChange={(id, value) => setHifuValues((current) => ({ ...current, [id]: value }))} className="min-w-[760px]" /></div> : null}
+          {sheet === 'MANUAL' ? <div className="mt-3 grid min-h-64 place-items-center rounded-xl border border-dashed bg-muted/30 p-8 text-center"><div><CalendarDays className="mx-auto size-9 text-primary" /><h3 className="mt-3 font-semibold">Manual sitting</h3><p className="mt-1 max-w-sm text-sm text-muted-foreground">No chart or image is used. Add the sitting name and details in the form.</p></div></div> : null}
+          {isDiagram(sheet) ? <p className="mt-2 text-xs text-muted-foreground">Shade the treated area on the original {sheetLabels[sheet].toLowerCase()} image with your finger, stylus or mouse.</p> : null}
+          {sheet === 'HIFU' ? <p className="mt-2 text-xs text-muted-foreground">Type the KJ in each box of the Face &amp; Neck record that was treated · {Object.keys(filledHifuValues).length} filled. Leave untreated boxes empty.</p> : null}
         </section>
-        <section className={cn('space-y-4', chart === 'HIFU' && 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5 lg:gap-y-4 lg:space-y-0')}>
+        <section className={cn('space-y-4', sheet === 'HIFU' && 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5 lg:gap-y-4 lg:space-y-0')}>
           <label className="grid gap-1 text-sm"><span className="font-medium">Sitting name</span><Input value={sittingName} maxLength={120} onChange={(event) => setSittingName(event.target.value)} placeholder="e.g. Full face HIFU – session 1" /></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1 text-sm"><span className="font-medium">Date</span><Input type="date" value={date} max={toDateInput(new Date())} onChange={(event) => setDate(event.target.value)} /></label>
@@ -230,7 +274,7 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {(Object.keys(treatmentAreaLabels) as TreatmentArea[]).map((item) => (
                 <label key={item} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={areas.includes(item)} onChange={(event) => {
+                  <input type="checkbox" checked={areas.includes(item) || markedAreas.includes(item)} disabled={markedAreas.includes(item)} onChange={(event) => {
                     const checked = event.target.checked;
                     setAreas((current) => checked ? [...current, item] : current.filter((area) => area !== item));
                   }} />{treatmentAreaLabels[item]}
@@ -238,7 +282,7 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
               ))}
             </div>
           </fieldset>
-          <label className="grid gap-1 text-sm"><span className="font-medium">{chart === 'OTHER' ? 'Manual sitting details' : 'Area details'} {chart !== 'OTHER' ? <span className="font-normal text-muted-foreground">(optional)</span> : null}</span><Input value={area} onChange={(event) => setArea(event.target.value)} placeholder={chart === 'OTHER' ? 'Describe the treatment area or sitting' : 'e.g. Upper lip, chin'} /></label>
+          <label className="grid gap-1 text-sm"><span className="font-medium">{sheet === 'MANUAL' ? 'Manual sitting details' : 'Area details'} {sheet !== 'MANUAL' ? <span className="font-normal text-muted-foreground">(optional)</span> : null}</span><Input value={area} onChange={(event) => setArea(event.target.value)} placeholder={sheet === 'MANUAL' ? 'Describe the treatment area or sitting' : 'e.g. Upper lip, chin'} /></label>
           {packages.length && !existing ? <label className="grid gap-1 text-sm"><span className="font-medium">Count against package <span className="font-normal text-muted-foreground">(optional)</span></span><Select value={packageId} onChange={(event) => setPackageId(event.target.value)}><option value="">Do not deduct a package session</option>{packages.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.totalSessions - item.completedSessions} left</option>)}</Select></label> : null}
           <label className="grid gap-1 text-sm"><span className="font-medium">Notes <span className="font-normal text-muted-foreground">(optional)</span></span><textarea className="min-h-20 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Skin reaction, patient tolerance, advice" /></label>
           {existing ? null : <label className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm', hasConsent ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')}><input type="checkbox" className="mt-0.5 size-4 accent-[hsl(var(--primary))]" checked={consentVerified} onChange={(event) => setConsentVerified(event.target.checked)} /><span>{hasConsent ? 'Signed consent for this treatment is on file.' : 'No digital consent is signed for this treatment. Tick only if a paper consent has been verified.'}</span></label>}

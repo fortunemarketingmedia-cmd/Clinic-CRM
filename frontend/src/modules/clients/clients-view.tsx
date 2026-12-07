@@ -145,7 +145,7 @@ export function ClientsView() {
             <Button type="button" variant="secondary" className="w-10 px-0" aria-label="Close patient registration" onClick={() => setShowCreatePatient(false)}><X className="size-4" /></Button>
           </div>
           <div className="mx-auto max-w-3xl">
-            <QrRegistrationForm token="clinic" initialBranchId={branchId || undefined} onSuccess={() => {
+            <QrRegistrationForm token="clinic" manual initialBranchId={branchId || undefined} onSuccess={() => {
               queryClient.invalidateQueries({ queryKey: ['clients-patients'] });
               queryClient.invalidateQueries({ queryKey: ['patients'] });
               queryClient.invalidateQueries({ queryKey: ['clients-analytics'] });

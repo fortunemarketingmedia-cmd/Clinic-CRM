@@ -45,7 +45,7 @@ export const fromLocalInput = (value: string) => (value ? new Date(value).toISOS
 /** Drops empty strings so optional fields are not sent as "". */
 export const withoutEmpty = <T extends Record<string, unknown>>(values: T) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== '' && value !== undefined)) as Partial<T>;
 
-function Modal({ title, subtitle, onClose, children, footer, wide = false }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; wide?: boolean }) {
+export function RecordDialog({ title, subtitle, onClose, children, footer, wide = false }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
@@ -90,14 +90,14 @@ export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, c
     <Button type="button" variant="secondary" className={cn('h-8 px-2.5 text-xs text-red-700 hover:bg-red-50 hover:text-red-800', className)} onClick={(event) => { event.stopPropagation(); remove.reset(); setOpen(true); }} aria-label={`Delete ${what}`} title={`Delete ${what}`}>
       <Trash2 className="size-3.5" />{iconOnly ? null : 'Delete'}
     </Button>
-    {open ? <Modal title={`Delete ${what}?`} subtitle={name} onClose={() => setOpen(false)} footer={<>
+    {open ? <RecordDialog title={`Delete ${what}?`} subtitle={name} onClose={() => setOpen(false)} footer={<>
       <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
       <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}><Trash2 className="size-4" />{remove.isPending ? 'Deleting…' : 'Delete'}</Button>
     </>}>
       <p className="text-sm">This removes the {what} from every list and screen. A copy is kept in the audit log, so it can be recovered by an administrator if needed.</p>
       {warning ? <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{warning}</p> : null}
       {remove.isError ? <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{remove.error.message}</p> : null}
-    </Modal> : null}
+    </RecordDialog> : null}
   </>;
 }
 
@@ -124,7 +124,7 @@ export function EditRecordDialog({ title, subtitle, fields, initial, onSubmit, o
   const save = useMutation({ mutationFn: () => onSubmit(values), onSuccess: () => { onSaved?.(); onClose(); } });
   const missing = fields.find((field) => field.required && !String(values[field.name] ?? '').trim());
   const set = (name: string, value: string) => setValues((current) => ({ ...current, [name]: value }));
-  return <Modal title={title} subtitle={subtitle} onClose={onClose} wide={wide} footer={<>
+  return <RecordDialog title={title} subtitle={subtitle} onClose={onClose} wide={wide} footer={<>
     {missing ? <p className="mr-auto text-xs text-muted-foreground">{missing.label} is required</p> : null}
     <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
     <Button type="button" disabled={Boolean(missing) || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save changes'}</Button>
@@ -148,5 +148,5 @@ export function EditRecordDialog({ title, subtitle, fields, initial, onSubmit, o
       })}
     </div>
     {save.isError ? <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{save.error.message}</p> : null}
-  </Modal>;
+  </RecordDialog>;
 }

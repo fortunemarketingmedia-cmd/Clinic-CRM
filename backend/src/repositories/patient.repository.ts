@@ -1,3 +1,4 @@
+import { latestIntakeAttestation, type IntakeAttestation } from '../services/client-profile.service.js';
 import type { EnquirySource, LeadStatus, Prisma, Sex } from '@prisma/client';
 import crypto from 'node:crypto';
 import { prisma, type DbTransaction } from '../config/db.js';
@@ -77,6 +78,7 @@ export const patientRepository = {
         lead: { include: { appointments: { where: { deletedAt: null } } } },
         medicalProfile: true,
         formSubmissions: registrationSubmissionQuery,
+        intakeAttestations: latestIntakeAttestation,
         sessions: { where: { deletedAt: null }, orderBy: { visitDate: 'desc' } },
         packages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
         invoices: { where: { deletedAt: null }, orderBy: { invoiceDate: 'desc' } },
@@ -153,12 +155,15 @@ export const patientRepository = {
       patientNo: string;
       qrToken: string;
       medicalProfile: MedicalProfileData;
+      attestation?: IntakeAttestation;
     },
   ) {
     return prisma.$transaction(async (tx) => {
+      if (data.attestation) await this.assertUniqueContact(tx, data);
       const patient = await tx.patient.create({
         data: {
           leadId: data.leadId,
+          intakeAttestations: data.attestation ? { create: data.attestation } : undefined,
           branchId: data.branchId,
           patientNo: data.patientNo,
           qrToken: data.qrToken,
@@ -235,11 +240,27 @@ export const patientRepository = {
     qrToken: string,
     patientData: Partial<PatientInput>,
     medicalData: MedicalProfileData,
+    attestation?: IntakeAttestation,
   ) {
     return prisma.$transaction(async (tx) => {
+      if (attestation) {
+        await tx.$executeRaw`SELECT id FROM "Patient" WHERE "qrToken" = ${qrToken} FOR UPDATE`;
+        const current = await tx.patient.findUniqueOrThrow({ where: { qrToken } });
+        if (patientData.mobile && normalizeMobile(patientData.mobile) !== normalizeMobile(current.mobile)) {
+          await this.assertUniqueContact(tx, { mobile: patientData.mobile, email: current.email }, current.id);
+        }
+        if (current.personId) await tx.person.update({
+          where: { id: current.personId },
+          data: {
+            fullName: patientData.fullName, primaryMobile: patientData.mobile,
+            normalizedMobile: patientData.mobile ? normalizeMobile(patientData.mobile) : undefined,
+            sex: patientData.sex, address: patientData.address,
+          },
+        });
+      }
       const patient = await tx.patient.update({
-        where: { qrToken },
-        data: patientData,
+        where: { qrToken, deletedAt: null },
+        data: { ...patientData, intakeAttestations: attestation ? { create: attestation } : undefined },
       });
 
       await tx.medicalProfile.upsert({

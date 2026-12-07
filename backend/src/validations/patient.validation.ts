@@ -1,3 +1,4 @@
+import { clientProfileSchema } from '../shared/client-profile.js';
 import { EnquirySource, LeadStatus, Sex } from '@prisma/client';
 import { z } from 'zod';
 
@@ -95,6 +96,11 @@ export const medicalProfileSchema = z.object({
 export const patientDetailsSchema = updatePatientSchema.extend({
   medicalProfile: medicalProfileSchema.optional(),
   registrationOverrides: z.record(z.string().max(100), z.union([z.string().max(4000), z.boolean(), z.array(z.string().max(400)).max(50), z.null()])).optional(),
+});
+
+export const clientProfileUpdateSchema = z.object({
+  branchId: z.string().min(1).optional(),
+  clientProfile: clientProfileSchema,
 });
 
 export const patientNoteSchema = z.object({ content: z.string().trim().min(1).max(4000) });

@@ -1,9 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ClientPagination, usePagedList } from '@/components/ui/client-pagination';
 import { EditButton, EditRecordDialog } from '@/components/ui/record-actions';
@@ -13,21 +11,18 @@ import { useSessionStore } from '@/store/session-store';
 type Note = { id: string; content: string; createdAt: string; updatedAt: string; author: { id: string; name: string } };
 const formatDateTime = (value: string) => new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
-export function PatientNotesPanel({ patientId }: { patientId: string }) {
+export function PatientNotesPanel({ patientId, adding, onCloseAdd }: { patientId: string; adding: boolean; onCloseAdd: () => void }) {
   const { session } = useSessionStore();
   const client = useQueryClient();
-  const [editing, setEditing] = useState<Note | 'new' | null>(null);
+  const [editing, setEditing] = useState<Note | null>(null);
   const queryKey = ['patient-notes', patientId];
   const path = `/patients/${patientId}/notes`;
   const notes = useQuery({ queryKey, queryFn: () => apiRequest<{ data: Note[] }>(path) });
   const page = usePagedList(notes.data?.data ?? [], 5);
-  const note = editing === 'new' ? null : editing;
+  const note = adding ? null : editing;
 
   return <Card className="sm:p-6">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-semibold">Patient notes</h2>
-      <Button type="button" variant="secondary" onClick={() => setEditing('new')}><Plus className="size-4" />Add Notes</Button>
-    </div>
+    <h2 className="font-semibold">Patient notes</h2>
     {notes.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading notes…</p> : null}
     {notes.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{notes.error.message}</p> : null}
     {notes.data && !page.total ? <p className="mt-3 text-sm text-muted-foreground">No patient notes yet.</p> : null}
@@ -46,14 +41,14 @@ export function PatientNotesPanel({ patientId }: { patientId: string }) {
       </ol>
       <ClientPagination page={page.page} totalPages={page.totalPages} total={page.total} pageSize={page.pageSize} onPageChange={page.setPage} />
     </> : null}
-    {editing ? <EditRecordDialog title={note ? 'Edit patient note' : 'Add patient note'}
+    {adding || editing ? <EditRecordDialog title={note ? 'Edit patient note' : 'Add patient note'}
       fields={[{ name: 'content', label: 'Note', type: 'textarea', required: true, maxLength: 4000 }]}
       initial={{ content: note?.content ?? '' }}
       onSubmit={({ content }) => apiRequest(note ? `${path}/${note.id}` : path, {
         method: note ? 'PATCH' : 'POST', body: JSON.stringify({ content: content.trim() }),
       })}
       onSaved={() => { page.setPage(1); void client.invalidateQueries({ queryKey }); }}
-      onClose={() => setEditing(null)}
+      onClose={adding ? onCloseAdd : () => setEditing(null)}
     /> : null}
   </Card>;
 }

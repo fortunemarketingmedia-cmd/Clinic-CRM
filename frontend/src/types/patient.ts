@@ -9,7 +9,11 @@ export type RegistrationField = {
   value: string | number | boolean | string[] | null;
 };
 
+export type IntakeAttestation = { declaration: string; signature: string; signedAt: string };
+
 export type Patient = {
+  intakeAttestation?: IntakeAttestation;
+  legacyDeclaration?: boolean;
   id: string;
   patientNo: string;
   qrToken: string;
