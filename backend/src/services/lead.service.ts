@@ -15,7 +15,7 @@ import { integrationService } from './integration.service.js';
 import { followUpRepository } from '../repositories/follow-up.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
 
-const globalRoles: Role[] = [RoleEnum.ADMIN];
+const globalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 
 function requireBranchForReceptionist(role: Role, branchId?: string) {
   if (!globalRoles.includes(role) && !branchId) {

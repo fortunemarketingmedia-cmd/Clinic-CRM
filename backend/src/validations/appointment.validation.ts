@@ -1,5 +1,6 @@
 import { AppointmentResource, AppointmentStatus, AppointmentType, EnquirySource } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 export const createAppointmentSchema = z.object({
   leadId: z.string().min(1).optional(),
@@ -8,7 +9,7 @@ export const createAppointmentSchema = z.object({
   address: z.string().optional(),
   source: z.enum([EnquirySource.WEBSITE, EnquirySource.PHONE_CALL, EnquirySource.WALK_IN]).default(EnquirySource.PHONE_CALL),
   branchId: z.string().min(1),
-  appointmentAt: z.coerce.date(),
+  appointmentAt: clinicDate(),
   appointmentType: z.nativeEnum(AppointmentType).default(AppointmentType.CLINIC_VISIT),
   resourceType: z.nativeEnum(AppointmentResource).default(AppointmentResource.CONSULTATION),
   roomNumber: z.coerce.number().int().min(1).max(4).optional(),
@@ -33,7 +34,7 @@ export const createAppointmentSchema = z.object({
 export const updateAppointmentSchema = z
   .object({
     branchId: z.string().min(1).optional(),
-    appointmentAt: z.coerce.date().optional(),
+    appointmentAt: clinicDate().optional(),
     appointmentType: z.nativeEnum(AppointmentType).optional(),
     resourceType: z.nativeEnum(AppointmentResource).optional(),
     roomNumber: z.coerce.number().int().min(1).max(4).nullable().optional(),
@@ -56,8 +57,8 @@ export const updateAppointmentSchema = z
 export const appointmentQuerySchema = z.object({
   branchId: z.string().optional(),
   status: z.nativeEnum(AppointmentStatus).optional(),
-  dateFrom: z.coerce.date().optional(),
-  dateTo: z.coerce.date().optional(),
+  dateFrom: clinicDate().optional(),
+  dateTo: clinicDate().optional(),
   search: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(500).default(500),

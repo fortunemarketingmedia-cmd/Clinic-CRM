@@ -13,9 +13,8 @@ import { settingsService } from './settings.service.js';
 import { appointmentRepository } from '../repositories/appointment.repository.js';
 
 function requireBranchForReceptionist(role: Role, branchId?: string) {
-  if (role === RoleEnum.RECEPTIONIST && !branchId) {
-    throw new HttpError(400, 'Receptionist requests must include a branchId');
-  }
+  void role;
+  void branchId;
 }
 
 async function ensureBranchExists(branchId?: string) {

@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { analyticsService } from '../services/analytics.service.js';
 import { financeExportService } from '../services/finance-export.service.js';
 import { HttpError } from '../utils/http-error.js';
+import { clinicDate } from '../utils/clinic-time.js';
 
 const analyticsQuerySchema = z.object({
   branchId: z.string().optional(),
-  dateFrom: z.coerce.date().optional(),
-  dateTo: z.coerce.date().optional(),
+  dateFrom: clinicDate().optional(),
+  dateTo: clinicDate().optional(),
 });
 
 const financeExportQuerySchema = analyticsQuerySchema.extend({

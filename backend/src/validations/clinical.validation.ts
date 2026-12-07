@@ -1,10 +1,11 @@
 import { FileCategory, TreatmentType } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 export const sessionSchema = z.object({
   appointmentId: z.string().optional(),
   treatmentType: z.nativeEnum(TreatmentType).default(TreatmentType.CONSULTATION),
-  visitDate: z.coerce.date(),
+  visitDate: clinicDate(),
   doctorConsulted: z.string().optional(),
   chiefComplaint: z.string().optional(),
   diagnosis: z.string().optional(),
@@ -19,7 +20,7 @@ export const sessionSchema = z.object({
     instructions: z.string().optional(),
   })).optional(),
   notes: z.string().optional(),
-  followupDate: z.coerce.date().optional(),
+  followupDate: clinicDate().optional(),
   packageId: z.string().optional(),
 });
 

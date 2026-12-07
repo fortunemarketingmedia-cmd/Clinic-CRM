@@ -7,7 +7,6 @@ import { requireAuth } from '../middleware/auth.js';
 import { analyticsController } from '../controllers/analytics.controller.js';
 import { billingController } from '../controllers/billing.controller.js';
 import { patient360Controller } from '../controllers/patient-360.controller.js';
-import { patient360Service } from '../services/patient-360.service.js';
 import { analyticsRoutes } from './analytics.routes.js';
 import { billingRoutes } from './billing.routes.js';
 import { patient360Routes } from './patient-360.routes.js';

@@ -1,5 +1,6 @@
 import { AppointmentResource, ClinicResourceType, ScheduleExceptionType } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 export const catalogQuerySchema = z.object({
   branchId: z.string().optional(),
@@ -36,8 +37,8 @@ export const scheduleSchema = z
     weekday: z.coerce.number().int().min(0).max(6),
     startMinutes: z.coerce.number().int().min(0).max(1439),
     endMinutes: z.coerce.number().int().min(1).max(1440),
-    effectiveFrom: z.coerce.date().optional(),
-    effectiveTo: z.coerce.date().optional(),
+    effectiveFrom: clinicDate().optional(),
+    effectiveTo: clinicDate().optional(),
     active: z.boolean().default(true),
   })
   .refine((value) => value.endMinutes > value.startMinutes, {
@@ -50,8 +51,8 @@ export const exceptionSchema = z
     userId: z.string().optional(),
     resourceId: z.string().optional(),
     type: z.nativeEnum(ScheduleExceptionType),
-    startsAt: z.coerce.date(),
-    endsAt: z.coerce.date(),
+    startsAt: clinicDate(),
+    endsAt: clinicDate(),
     reason: z.string().optional(),
   })
   .refine((value) => value.endsAt > value.startsAt, {
@@ -61,7 +62,7 @@ export const exceptionSchema = z
 export const availabilityQuerySchema = z.object({
   branchId: z.string().min(1),
   resourceType: z.nativeEnum(AppointmentResource).optional(),
-  startsAt: z.coerce.date(),
+  startsAt: clinicDate(),
   durationMinutes: z.coerce.number().int().min(5).max(480),
   bufferMinutes: z.coerce.number().int().min(0).max(120).default(0),
   doctorId: z.string().optional(),
@@ -73,8 +74,8 @@ export const availabilityQuerySchema = z.object({
 });
 export const scheduleAppointmentsQuerySchema = z.object({
   branchId: z.string().min(1).optional(),
-  dateFrom: z.coerce.date(),
-  dateTo: z.coerce.date(),
+  dateFrom: clinicDate(),
+  dateTo: clinicDate(),
   doctorId: z.string().optional(),
   therapistId: z.string().optional(),
   resourceId: z.string().optional(),

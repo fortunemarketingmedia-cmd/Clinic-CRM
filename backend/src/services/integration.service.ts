@@ -117,8 +117,6 @@ export const integrationService = {
     actor: Actor,
     filters: { provider?: IntegrationProvider; branchId?: string; status?: string },
   ) {
-    if (actor.role === 'RECEPTIONIST' && !filters.branchId)
-      throw new HttpError(400, 'Receptionist requests must include a branchId');
     const rows = await integrationRepository.listConnections({
       provider: filters.provider,
       branchId: filters.branchId,

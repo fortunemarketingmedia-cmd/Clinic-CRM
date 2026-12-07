@@ -3,7 +3,7 @@ import { Role as RoleEnum } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { HttpError } from '../utils/http-error.js';
 
-const globalRoles: Role[] = [RoleEnum.ADMIN];
+const globalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 
 export const accessService = {
   async assertRelatedRecords(branchId: string, input: { personId?: string; leadId?: string; patientId?: string; relatedAppointmentId?: string }) {

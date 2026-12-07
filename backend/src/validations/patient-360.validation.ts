@@ -8,14 +8,15 @@ import {
   TreatmentPlanStatus,
 } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 const optionalText = z.string().trim().optional();
 
-export const clinicalListQuerySchema = z.object({ branchId: z.string().optional(), date: z.coerce.date().optional() });
+export const clinicalListQuerySchema = z.object({ branchId: z.string().optional(), date: clinicDate().optional() });
 
 export const encounterSchema = z.object({
   appointmentId: z.string().optional(), branchId: z.string().min(1), doctorId: z.string().min(1), therapistId: z.string().optional(),
-  type: z.nativeEnum(EncounterType), visitDate: z.coerce.date(), chiefComplaint: optionalText, history: optionalText,
+  type: z.nativeEnum(EncounterType), visitDate: clinicDate(), chiefComplaint: optionalText, history: optionalText,
   examination: optionalText, assessment: optionalText, diagnosis: optionalText, treatmentAdvised: optionalText,
   procedurePerformed: optionalText, followUpPlan: optionalText, clinicalNotes: optionalText, templateKey: optionalText,
   attachments: z.array(z.object({ name: z.string(), url: z.string(), category: z.string().optional() })).optional(),
@@ -33,16 +34,16 @@ const treatmentPlanItemSchema = z.object({
 
 export const treatmentPlanSchema = z.object({
   branchId: z.string().min(1), concern: z.string().trim().min(2), diagnosis: optionalText, goals: optionalText,
-  assignedDoctorId: z.string().min(1), assignedTherapistId: z.string().optional(), estimatedStartDate: z.coerce.date().optional(),
-  estimatedEndDate: z.coerce.date().optional(), estimatedCost: z.coerce.number().min(0).optional(),
+  assignedDoctorId: z.string().min(1), assignedTherapistId: z.string().optional(), estimatedStartDate: clinicDate().optional(),
+  estimatedEndDate: clinicDate().optional(), estimatedCost: z.coerce.number().min(0).optional(),
   status: z.nativeEnum(TreatmentPlanStatus).refine((value) => value === 'DRAFT', 'New treatment plans must begin as drafts').default('DRAFT'), patientAcceptance: z.nativeEnum(PatientAcceptanceStatus).default('PENDING'),
-  consentStatus: z.nativeEnum(ClinicalConsentStatus).default('PENDING'), reviewDate: z.coerce.date().optional(), outcome: optionalText,
+  consentStatus: z.nativeEnum(ClinicalConsentStatus).default('PENDING'), reviewDate: clinicDate().optional(), outcome: optionalText,
   notes: optionalText, items: z.array(treatmentPlanItemSchema).min(1),
 });
 
 export const treatmentPlanUpdateSchema = z.object({
   status: z.nativeEnum(TreatmentPlanStatus).optional(), patientAcceptance: z.nativeEnum(PatientAcceptanceStatus).optional(),
-  consentStatus: z.nativeEnum(ClinicalConsentStatus).optional(), reviewDate: z.coerce.date().optional(), outcome: optionalText, notes: optionalText,
+  consentStatus: z.nativeEnum(ClinicalConsentStatus).optional(), reviewDate: clinicDate().optional(), outcome: optionalText, notes: optionalText,
 });
 
 export const procedureSessionSchema = z.object({
@@ -54,9 +55,9 @@ export const procedureSessionSchema = z.object({
   consumables: z.array(z.object({ name: z.string(), quantity: z.number().positive(), unit: z.string().optional() })).optional(),
   batchNumbers: z.array(z.string()).optional(), preProcedureChecklist: z.record(z.string(), z.boolean()).optional(),
   consentVerified: z.boolean().default(false), anaesthesia: optionalText, procedureNotes: optionalText, patientTolerance: optionalText,
-  immediateReaction: optionalText, complication: optionalText, postCareInstructions: optionalText, followUpDate: z.coerce.date().optional(),
+  immediateReaction: optionalText, complication: optionalText, postCareInstructions: optionalText, followUpDate: clinicDate().optional(),
   beforeImages: z.array(z.string()).optional(), afterImages: z.array(z.string()).optional(), adverseEventFlag: z.boolean().default(false),
-  status: z.nativeEnum(ProcedureSessionStatus).default('PLANNED'), performedAt: z.coerce.date().optional(),
+  status: z.nativeEnum(ProcedureSessionStatus).default('PLANNED'), performedAt: clinicDate().optional(),
   // Sitting record chart (clinic "Stages" sheets): named face/body chart, HIFU face & neck KJ boxes, or manual details.
   sittingName: z.string().trim().min(1).max(120).optional(),
   sittingNumber: z.number().int().min(1).max(500).optional(), chartType: z.enum(['FACE', 'BODY', 'HIFU', 'OTHER']).optional(),
@@ -79,8 +80,9 @@ const prescriptionItemSchema = z.object({
 });
 
 export const prescriptionSchema = z.object({
-  encounterId: z.string().optional(), doctorId: z.string().min(1), prescribedAt: z.coerce.date().optional(),
+  encounterId: z.string().optional(), doctorId: z.string().min(1), prescribedAt: clinicDate().optional(),
   consultationSummary: optionalText, diagnosisSummary: optionalText, instructions: optionalText, precautions: optionalText,
+  followUpDate: clinicDate().optional(),
   status: z.nativeEnum(PrescriptionStatus).refine((value) => value === 'DRAFT', 'New prescriptions must be drafts').default('DRAFT'),
   items: z.array(prescriptionItemSchema).min(1),
 });

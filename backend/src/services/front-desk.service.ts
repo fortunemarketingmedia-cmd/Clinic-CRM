@@ -1,7 +1,6 @@
 import type { z } from 'zod';
 import { frontDeskRepository } from '../repositories/front-desk.repository.js';
 import type { availabilityQuerySchema } from '../validations/front-desk.validation.js';
-import { accessService } from './access.service.js';
 import { addMinutes, intervalsOverlap } from './appointment-policy.js';
 
 type Availability = z.infer<typeof availabilityQuerySchema>;

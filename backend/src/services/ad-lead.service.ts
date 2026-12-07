@@ -1,5 +1,4 @@
 import type { AdPlatform, Prisma, Role } from '@prisma/client';
-import { Role as RoleEnum } from '@prisma/client';
 import { adLeadRepository } from '../repositories/ad-lead.repository.js';
 import { branchRepository } from '../repositories/branch.repository.js';
 import { leadRepository } from '../repositories/lead.repository.js';
@@ -14,9 +13,8 @@ async function ensureBranchExists(branchId?: string) {
 }
 
 function requireBranchForReceptionist(role: Role, branchId?: string) {
-  if (role === RoleEnum.RECEPTIONIST && !branchId) {
-    throw new HttpError(400, 'Receptionist requests must include a branchId');
-  }
+  void role;
+  void branchId;
 }
 
 export const adLeadService = {

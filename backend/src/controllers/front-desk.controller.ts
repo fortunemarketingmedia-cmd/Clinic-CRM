@@ -4,6 +4,7 @@ import { HttpError } from '../utils/http-error.js';
 import { availabilityQuerySchema, catalogQuerySchema, exceptionSchema, resourceSchema, scheduleAppointmentsQuerySchema, scheduleQuerySchema, scheduleSchema, serviceSchema } from '../validations/front-desk.validation.js';
 import { accessService } from '../services/access.service.js';
 import { auditService } from '../services/audit.service.js';
+import { CLINIC_TIME_ZONE, toClinicDate } from '../utils/clinic-time.js';
 
 const audit = (req: Request, branchId?: string) => ({ userId: req.user?.id, branchId, ipAddress: req.ip, device: req.header('user-agent'), correlationId: req.correlationId });
 
@@ -25,10 +26,10 @@ export const frontDeskController = {
   async createException(req: Request, res: Response) { const input = exceptionSchema.parse(req.body); await guard(req, input.branchId); const data = await frontDeskService.createException(input); await auditService.record(audit(req, input.branchId), { action: 'SCHEDULE_EXCEPTION_CREATED', entity: 'ScheduleException', entityId: data.id }); res.status(201).json({ data }); },
   async availability(req: Request, res: Response) { const query = availabilityQuerySchema.parse(req.query); await guard(req, query.branchId); res.json({ data: await frontDeskService.availability(query) }); },
   async scheduleAppointments(req: Request, res: Response) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const nextWeek = new Date(today);
-    nextWeek.setDate(today.getDate() + 7);
+    // Clinic (IST) midnight, not the server's: on a UTC host setHours(0) started "today" at 5:30 AM IST.
+    const clinicDay = new Intl.DateTimeFormat('en-CA', { timeZone: CLINIC_TIME_ZONE }).format(new Date());
+    const today = toClinicDate(`${clinicDay}T00:00`) as Date;
+    const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60_000);
     const query = scheduleAppointmentsQuerySchema.parse({
       dateFrom: today.toISOString(),
       dateTo: nextWeek.toISOString(),

@@ -1,5 +1,6 @@
 import { AutomationTrigger, IntegrationProvider, MarketingCampaignStatus } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 const integrationConnectionObjectSchema = z.object({
   provider: z.nativeEnum(IntegrationProvider),
@@ -13,7 +14,7 @@ const integrationConnectionObjectSchema = z.object({
   developerToken: z.string().min(8).optional(),
   appSecret: z.string().min(8).optional(),
   verifyToken: z.string().min(8).optional(),
-  tokenExpiresAt: z.coerce.date().optional(),
+  tokenExpiresAt: clinicDate().optional(),
   scopes: z.array(z.string()).optional(),
   configuration: z.record(z.string(), z.unknown()).optional(),
 });
@@ -31,8 +32,8 @@ export const integrationQuerySchema = z.object({
   provider: z.nativeEnum(IntegrationProvider).optional(),
   branchId: z.string().optional(),
   status: z.string().optional(),
-  dateFrom: z.coerce.date().optional(),
-  dateTo: z.coerce.date().optional(),
+  dateFrom: clinicDate().optional(),
+  dateTo: clinicDate().optional(),
   search: z.string().optional(),
 });
 export const fieldMappingSchema = z.object({
@@ -47,8 +48,8 @@ export const fieldMappingSchema = z.object({
 });
 export const syncSchema = z.object({
   type: z.enum(['MANUAL', 'RECONCILIATION', 'BACKFILL', 'ADS_REPORTING', 'TOKEN_CHECK']),
-  dateFrom: z.coerce.date().optional(),
-  dateTo: z.coerce.date().optional(),
+  dateFrom: clinicDate().optional(),
+  dateTo: clinicDate().optional(),
 });
 export const campaignSchema = z.object({
   connectionId: z.string().optional(),
@@ -60,8 +61,8 @@ export const campaignSchema = z.object({
   branchId: z.string().optional(),
   ownerId: z.string().optional(),
   budget: z.coerce.number().min(0).optional(),
-  startDate: z.coerce.date().optional(),
-  endDate: z.coerce.date().optional(),
+  startDate: clinicDate().optional(),
+  endDate: clinicDate().optional(),
   audience: z.record(z.string(), z.unknown()).optional(),
 });
 export const conversionEventSchema = z.object({
@@ -79,7 +80,7 @@ export const conversionEventSchema = z.object({
   personId: z.string().optional(),
   leadId: z.string().optional(),
   campaignId: z.string().optional(),
-  eventTime: z.coerce.date(),
+  eventTime: clinicDate(),
   conversionAction: z.string().optional(),
   transactionId: z.string().optional(),
   value: z.coerce.number().optional(),
@@ -141,7 +142,7 @@ export const automationTestSchema = z.object({
 });
 export const reportQuerySchema = z.object({
   branchId: z.string().optional(),
-  dateFrom: z.coerce.date().optional(),
-  dateTo: z.coerce.date().optional(),
+  dateFrom: clinicDate().optional(),
+  dateTo: clinicDate().optional(),
   campaignId: z.string().optional(),
 });

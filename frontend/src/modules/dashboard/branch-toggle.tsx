@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 export function BranchToggle({ className }: { className?: string }) {
   const { session, selectedBranchId, setSelectedBranchId, hasHydrated } = useSessionStore();
 
-  const isAdmin = session?.user.role === 'ADMIN';
+  const canViewAllBranches = session?.user.role === 'ADMIN' || session?.user.role === 'RECEPTIONIST';
 
   const branchesQuery = useQuery({
     queryKey: ['branches'],
@@ -26,22 +26,22 @@ export function BranchToggle({ className }: { className?: string }) {
       return;
     }
 
-    if (isAdmin && selectedBranchId === null) {
+    if (canViewAllBranches && selectedBranchId === null) {
       setSelectedBranchId('');
       return;
     }
 
-    if (!isAdmin && (!selectedBranchId || !branches.some((branch) => branch.id === selectedBranchId))) {
+    if (!canViewAllBranches && (!selectedBranchId || !branches.some((branch) => branch.id === selectedBranchId))) {
       setSelectedBranchId(branches[0].id);
       return;
     }
 
     if (selectedBranchId && !branches.some((branch) => branch.id === selectedBranchId)) {
-      setSelectedBranchId(isAdmin ? '' : branches[0].id);
+      setSelectedBranchId(canViewAllBranches ? '' : branches[0].id);
     }
-  }, [branches, hasHydrated, isAdmin, selectedBranchId, setSelectedBranchId]);
+  }, [branches, canViewAllBranches, hasHydrated, selectedBranchId, setSelectedBranchId]);
 
-  const value = selectedBranchId ?? (isAdmin ? '' : branches[0]?.id ?? '');
+  const value = selectedBranchId ?? (canViewAllBranches ? '' : branches[0]?.id ?? '');
 
   return (
     <Select
@@ -51,7 +51,7 @@ export function BranchToggle({ className }: { className?: string }) {
       className={cn('w-44', className)}
       disabled={!hasHydrated || branchesQuery.isLoading || branches.length === 0}
     >
-      {isAdmin ? <option value="">All branches</option> : null}
+      {canViewAllBranches ? <option value="">All branches</option> : null}
 
       {branches.map((branch) => (
         <option key={branch.id} value={branch.id}>

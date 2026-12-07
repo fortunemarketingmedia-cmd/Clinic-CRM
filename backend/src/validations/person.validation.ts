@@ -1,12 +1,13 @@
 import { PersonRecordStatus, PreferredChannel, Sex } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 export const personFieldsSchema = z.object({
   fullName: z.string().min(2),
   primaryMobile: z.string().min(8),
   alternateMobile: z.string().min(8).optional(),
-  email: z.string().email().optional(),
-  dateOfBirth: z.coerce.date().optional(),
+  email: z.preprocess((value) => typeof value === 'string' && !value.trim() ? undefined : value, z.string().email().optional()),
+  dateOfBirth: clinicDate().optional(),
   sex: z.nativeEnum(Sex).optional(),
   address: z.string().optional(),
   city: z.string().optional(),
@@ -34,7 +35,7 @@ export const personQuerySchema = z.object({
 
 export const duplicatePersonQuerySchema = z.object({
   mobile: z.string().optional(),
-  email: z.string().email().optional(),
+  email: z.preprocess((value) => typeof value === 'string' && !value.trim() ? undefined : value, z.string().email().optional()),
 }).refine((value) => Boolean(value.mobile || value.email), 'Mobile or email is required');
 
 export const mergePersonSchema = z.object({ duplicatePersonId: z.string().min(1) });

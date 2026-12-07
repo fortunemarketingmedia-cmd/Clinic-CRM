@@ -1,5 +1,5 @@
 import type { AppointmentResource, AppointmentStatus, AppointmentType, EnquirySource, Role } from '@prisma/client';
-import { AppointmentStatus as AppointmentStatusEnum, LeadStatus as LeadStatusEnum, Role as RoleEnum } from '@prisma/client';
+import { AppointmentStatus as AppointmentStatusEnum, Role as RoleEnum } from '@prisma/client';
 import { appointmentRepository } from '../repositories/appointment.repository.js';
 import { branchRepository } from '../repositories/branch.repository.js';
 import { leadRepository } from '../repositories/lead.repository.js';
@@ -18,7 +18,7 @@ import { integrationService } from './integration.service.js';
 import { whatsappAppointmentService } from './whatsapp-appointment.service.js';
 import { withResolvedAppointmentPatient } from '../utils/appointment-patient.js';
 
-const globalRoles: Role[] = [RoleEnum.ADMIN];
+const globalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 
 function requireBranchForReceptionist(role: Role, branchId?: string) {
   if (!globalRoles.includes(role) && !branchId) {
@@ -43,10 +43,6 @@ async function ensureLeadCanBeScheduled(leadId: string, branchId: string) {
 
   if (!lead) {
     throw new HttpError(404, 'Lead not found');
-  }
-
-  if (lead.status === LeadStatusEnum.CONVERTED) {
-    throw new HttpError(409, 'Converted leads cannot be booked again from the lead appointment flow');
   }
 
   if (lead.branchId !== branchId) {

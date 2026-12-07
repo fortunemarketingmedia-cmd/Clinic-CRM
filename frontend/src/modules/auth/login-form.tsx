@@ -72,6 +72,7 @@ export function LoginForm() {
 
       <form
         className="space-y-4"
+        noValidate
         onSubmit={
           mfaRequired
             ? (event) => {

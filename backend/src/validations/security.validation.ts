@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 export const mfaConfirmSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
 export const mfaDisableSchema = z
   .object({
@@ -25,8 +26,8 @@ export const backupVerificationSchema = z.object({
   environment: z.string().min(2),
   status: z.enum(['VERIFIED', 'FAILED', 'RUNNING']),
   checksum: z.string().optional(),
-  restoreStartedAt: z.coerce.date().optional(),
-  restoreCompletedAt: z.coerce.date().optional(),
+  restoreStartedAt: clinicDate().optional(),
+  restoreCompletedAt: clinicDate().optional(),
   evidence: z.record(z.string(), z.unknown()).optional(),
   failureReason: z.string().optional(),
 });

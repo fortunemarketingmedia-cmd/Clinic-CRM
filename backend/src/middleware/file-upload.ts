@@ -14,7 +14,7 @@ export const patientFileUpload = multer({
     destination: privateUploadDirectory,
     filename: (_req, _file, done) => done(null, `revive-upload-${crypto.randomUUID()}`),
   }),
-  limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 1, fields: 2 },
+  limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 20, fields: 2 },
   fileFilter: (_req, file, callback) => {
     if (!allowedFileMimeTypes.has(file.mimetype)) return callback(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
     callback(null, true);

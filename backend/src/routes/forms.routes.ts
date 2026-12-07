@@ -31,4 +31,4 @@ export const fileRoutes = Router();
 fileRoutes.use(requireAuth);
 fileRoutes.get('/:id/content', (req, res, next) => { formsController.fileContent(req, res).catch(next); });
 fileRoutes.get('/', (req, res, next) => { formsController.listFiles(req, res).catch(next); });
-fileRoutes.post('/', rateLimit({ windowMs: 60_000, max: 20, keyPrefix: 'file-upload', key: (req) => req.user!.id }), patientFileUpload.single('file'), (req, res, next) => { formsController.uploadFile(req, res).catch(next); });
+fileRoutes.post('/', rateLimit({ windowMs: 60_000, max: 40, keyPrefix: 'file-upload', key: (req) => req.user!.id }), patientFileUpload.array('file', 20), (req, res, next) => { formsController.uploadFile(req, res).catch(next); });

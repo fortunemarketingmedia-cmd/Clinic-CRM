@@ -203,7 +203,7 @@ export const patient360Service = {
         .text([phone ? `Phone: ${phone}` : '', settings.clinicEmail ? `Email: ${settings.clinicEmail}` : ''].filter(Boolean).join('  |  '), 145, doc.y + 2, { width: 360 })
         .text(`Timings: ${hours}${settings.website ? `  |  ${settings.website}` : ''}`, 145, doc.y + 2, { width: 360 });
       doc.moveTo(48, 132).lineTo(548, 132).lineWidth(1.2).strokeColor('#176B78').stroke();
-      doc.font('Helvetica-Bold').fontSize(14).fillColor('#253640').text('MEDICAL PRESCRIPTION', 48, 148);
+      doc.font('Helvetica-Bold').fontSize(18).fillColor('#253640').text('Rx  MEDICAL PRESCRIPTION', 48, 148);
       doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(`Prescription No: ${prescription.prescriptionNo}`, 360, 150, { width: 188, align: 'right' });
       doc.roundedRect(48, 178, 500, 70, 8).strokeColor('#D5E2E4').stroke();
       doc.fontSize(10).fillColor('#253640')
@@ -222,8 +222,7 @@ export const patient360Service = {
         doc.font('Helvetica-Bold').text('Diagnosis', 48, y).font('Helvetica').text(prescription.diagnosisSummary, 120, y, { width: 420 });
         y = doc.y + 16;
       }
-      doc.font('Helvetica-Bold').fontSize(22).fillColor('#176B78').text('Rx', 48, y);
-      y += 34;
+      y += 8;
       prescription.items.forEach((item, index) => {
         doc.font('Helvetica-Bold').fontSize(11).fillColor('#253640').text(`${index + 1}. ${item.medicineName}${item.strength ? ` ${item.strength}` : ''}`, 64, y);
         y = doc.y + 4;
@@ -234,6 +233,7 @@ export const patient360Service = {
       });
       if (prescription.instructions) { doc.moveDown().font('Helvetica-Bold').fillColor('#253640').text('Instructions').font('Helvetica').fillColor('#5F6F7B').text(prescription.instructions); }
       if (prescription.precautions) { doc.moveDown(0.5).font('Helvetica-Bold').fillColor('#253640').text('Precautions').font('Helvetica').fillColor('#5F6F7B').text(prescription.precautions); }
+      if (prescription.followUpDate) doc.moveDown(0.5).font('Helvetica-Bold').fillColor('#253640').text(`Follow up after ${prescription.followUpDate.toLocaleDateString('en-IN')}`);
       doc.fontSize(9).fillColor('#6d565a').text('This prescription is generated from Revive Clinic CRM and is intended only for the named client.', 48, 690, { width: 300 });
       doc.fontSize(10).fillColor('#253640').text(`Prescribed by Dr. ${prescription.doctor.name}`, 350, 675, { width: 198, align: 'right' });
       if (prescription.signedAt) doc.fontSize(8).fillColor('#6d565a').text(prescription.signedAt.toLocaleString('en-IN'), 350, 692, { width: 198, align: 'right' });

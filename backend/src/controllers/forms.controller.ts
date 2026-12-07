@@ -29,6 +29,22 @@ export const formsController = {
   async consentSignature(req: Request, res: Response) { const signer = req.params.signer; if (signer !== 'patient' && signer !== 'doctor' && signer !== 'guardian') throw new HttpError(404, 'Unknown signer'); const { buffer, mimeType } = await formsService.consentSignature(req.params.id, signer, actor(req)); res.setHeader('Content-Type', mimeType); res.setHeader('Cache-Control', 'private, no-store'); return res.send(buffer); },
   async consentPdf(req: Request, res: Response) { const buffer = await formsService.consentPdf(req.params.id, actor(req)); res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `inline; filename="consent-${req.params.id}.pdf"`); return res.send(buffer); },
   async uploadFile(req: Request, res: Response) {
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    if (files.length > 1) {
+      let metadata: unknown;
+      try { metadata = JSON.parse(String(req.body.metadata ?? '{}')); }
+      catch { throw new HttpError(400, 'Upload metadata must be valid JSON'); }
+      const input = secureFileMetadataSchema.parse(metadata);
+      const uploaded = [];
+      try {
+        for (const file of files) {
+          await chmod(file.path, 0o600);
+          if (file.mimetype !== input.mimeType) throw new HttpError(400, 'Uploaded file type does not match its metadata');
+          uploaded.push(await formsService.uploadFile({ ...input, originalFilename: file.originalname, mimeType: file.mimetype, idempotencyKey: undefined }, actor(req), await readFile(file.path)));
+        }
+      } finally { await Promise.all(files.map((file) => unlink(file.path).catch(() => undefined))); }
+      return res.status(201).json({ data: uploaded });
+    }
     if (req.file) {
       try {
         await chmod(req.file.path, 0o600);

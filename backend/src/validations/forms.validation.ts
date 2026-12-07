@@ -1,5 +1,6 @@
 import { FileVisibility, FormFieldType, FormSubmissionStatus, FormType, PatientFileType, PhotoAngle, TemplateStatus } from '@prisma/client';
 import { z } from 'zod';
+import { clinicDate } from '../utils/clinic-time.js';
 
 const fieldSchema = z.object({
   key: z.string().trim().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/), label: z.string().trim().min(2), type: z.nativeEnum(FormFieldType),
@@ -40,10 +41,10 @@ export const consentWithdrawalSchema = z.object({ reason: z.string().trim().min(
 
 export const secureFileMetadataSchema = z.object({
   patientId: z.string().min(1), sessionId: z.string().optional(), invoiceId: z.string().optional(), encounterId: z.string().optional(), procedureSessionId: z.string().optional(), appointmentId: z.string().optional(),
-  fileType: z.nativeEnum(PatientFileType), originalFilename: z.string().trim().min(1).max(255), mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv']),
+  fileType: z.nativeEnum(PatientFileType), originalFilename: z.string().trim().min(1).max(255), mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif', 'image/avif', 'image/bmp', 'image/tiff', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv']),
   clinicalUsePermission: z.boolean().default(true), marketingPermission: z.boolean().default(false),
   visibility: z.nativeEnum(FileVisibility).default('CARE_TEAM'), photoAngle: z.nativeEnum(PhotoAngle).optional(), treatmentArea: z.string().optional(),
-  visitDate: z.coerce.date().optional(), annotation: z.record(z.string(), z.unknown()).optional(), originalFileId: z.string().optional(), idempotencyKey: z.string().uuid().optional(),
+  visitDate: clinicDate().optional(), annotation: z.record(z.string(), z.unknown()).optional(), originalFileId: z.string().optional(), idempotencyKey: z.string().uuid().optional(),
 });
 export const secureFileSchema = secureFileMetadataSchema.extend({ contentBase64: z.string().min(20) });
 export const fileQuerySchema = z.object({ patientId: z.string().min(1), fileType: z.nativeEnum(PatientFileType).optional(), gallery: z.coerce.boolean().optional() });
