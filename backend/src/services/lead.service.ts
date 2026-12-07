@@ -1,4 +1,4 @@
-import type { LeadPriority, LeadStatus, Role } from '@prisma/client';
+import type { LeadPriority, LeadStatus, Prisma, Role } from '@prisma/client';
 import type { EnquirySource } from '@prisma/client';
 import { Role as RoleEnum } from '@prisma/client';
 import { branchRepository } from '../repositories/branch.repository.js';
@@ -14,6 +14,14 @@ import { automationService } from './automation.service.js';
 import { integrationService } from './integration.service.js';
 import { followUpRepository } from '../repositories/follow-up.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
+import { prisma, type DbTransaction } from '../config/db.js';
+import { normalizeMobile } from '../utils/identity.js';
+import { parseLeadImport } from '../utils/lead-import.js';
+import type { z } from 'zod';
+import type { createLeadSchema } from '../validations/lead.validation.js';
+
+type LeadInput = Omit<z.output<typeof createLeadSchema>, 'priority'> & { priority?: LeadPriority; createdById: string; role?: Role };
+
 
 const globalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 
@@ -66,6 +74,41 @@ async function createLeadFollowUp(
     source: 'LEAD_NEXT_FOLLOW_UP',
     createdById,
   });
+}
+
+async function persistLead(input: LeadInput, audit?: AuditContext, db: DbTransaction = prisma) {
+  const leadInput = { ...input };
+  delete leadInput.role;
+  const person = await personService.findOrCreate({
+    fullName: input.name,
+    primaryMobile: input.mobile,
+    email: input.email,
+    address: input.address,
+    preferredBranchId: input.branchId,
+  }, db);
+  const lead = await leadRepository.create({
+    ...leadInput,
+    qrToken: leadRepository.createQrToken(),
+    personId: person.id,
+    ownerId: input.ownerId ?? input.createdById,
+    nextAction: input.nextAction ?? 'Initial contact',
+    nextActionDueAt: input.nextActionDueAt ?? input.nextFollowupAt ?? new Date(),
+  }, db);
+  await timelineRepository.create({
+    leadId: lead.id,
+    type: 'LEAD_CREATED',
+    title: 'Lead created',
+    description: `${lead.source.replace('_', ' ')} enquiry added`,
+    createdById: input.createdById,
+    personId: person.id,
+  }, db);
+  if (audit)
+    await auditService.record(
+      { ...audit, branchId: input.branchId },
+      { action: 'LEAD_CREATED', entity: 'Lead', entityId: lead.id },
+      db,
+    );
+  return lead;
 }
 
 export const leadService = {
@@ -174,62 +217,11 @@ export const leadService = {
     return leadRepository.findDuplicates(input);
   },
 
-  async createLead(
-    input: {
-      name: string;
-      mobile: string;
-      email?: string;
-      address?: string;
-      source: EnquirySource;
-      priority?: LeadPriority;
-      nextFollowupAt?: Date;
-      lastContactedAt?: Date;
-      followupNotes?: string;
-      interestedTreatment?: string;
-      branchId: string;
-      createdById: string;
-      appointmentType: 'CLINIC_VISIT' | 'VIDEO_CONSULTATION';
-      appointmentAt?: Date;
-      ownerId?: string;
-      nextAction?: string;
-      nextActionDueAt?: Date;
-      role?: Role;
-    },
-    audit?: AuditContext,
-  ) {
+  async createLead(input: LeadInput, audit?: AuditContext) {
     await ensureBranchExists(input.branchId);
     if (input.role)
       await accessService.assertBranchAccess(input.createdById, input.role, input.branchId);
-    const leadInput = { ...input };
-    delete leadInput.role;
-    const person = await personService.findOrCreate({
-      fullName: input.name,
-      primaryMobile: input.mobile,
-      email: input.email,
-      address: input.address,
-      preferredBranchId: input.branchId,
-    });
-    const lead = await leadRepository.create({
-      ...leadInput,
-      qrToken: leadRepository.createQrToken(),
-      personId: person.id,
-      ownerId: input.ownerId ?? input.createdById,
-      nextAction: input.nextAction ?? 'Initial contact',
-      nextActionDueAt: input.nextActionDueAt ?? input.nextFollowupAt ?? new Date(),
-    });
-    await timelineRepository.create({
-      leadId: lead.id,
-      type: 'LEAD_CREATED',
-      title: 'Lead created',
-      description: `${lead.source.replace('_', ' ')} enquiry added`,
-      createdById: input.createdById,
-      personId: person.id,
-    });
-    if (audit)
-      await auditService.record(
-        { ...audit, branchId: input.branchId },
-        { action: 'LEAD_CREATED', entity: 'Lead', entityId: lead.id },
-      );
+    const lead = await persistLead(input, audit);
     await leadScoringService.recalculate(lead.id);
     if (input.nextFollowupAt) {
       await createLeadFollowUp(lead, input.nextFollowupAt, input.createdById, input.followupNotes);
@@ -244,6 +236,53 @@ export const leadService = {
     });
     await integrationService.trackFunnelEvent('LEAD_CREATED', lead.id, lead.id);
     return lead;
+  },
+
+  async importLeads(file: Express.Multer.File, branchId: string, actor: { id: string; role: Role }, audit: AuditContext) {
+    await accessService.assertBranchAccess(actor.id, actor.role, branchId);
+    await ensureBranchExists(branchId);
+    const rows = await parseLeadImport(file, branchId);
+    const issues: Array<{ row: number; status: 'duplicate' | 'invalid' | 'failed'; message: string }> = [];
+    let imported = 0;
+
+    for (const row of rows) {
+      if ('message' in row) {
+        issues.push({ row: row.row, status: 'invalid', message: row.message });
+        continue;
+      }
+
+      const input = row.lead;
+      try {
+        const leadId = await prisma.$transaction(async (db) => {
+          // Take a transaction lock so parallel imports for this branch check and insert rows in order.
+          await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`lead-import:${branchId}`}, 0))`;
+          const contacts = [
+            { mobile: input.mobile },
+            { person: { normalizedMobile: normalizeMobile(input.mobile) } },
+            ...(input.email ? [{ email: { equals: input.email, mode: 'insensitive' as const } }] : []),
+          ];
+          const where = { branchId, OR: contacts } satisfies Prisma.LeadWhereInput & Prisma.PatientWhereInput;
+          const [existingLead, existingPatient] = await Promise.all([
+            db.lead.findFirst({ where, select: { id: true } }),
+            db.patient.findFirst({ where, select: { id: true } }),
+          ]);
+          if (existingLead || existingPatient) return null;
+          return (await persistLead({ ...input, createdById: actor.id }, audit, db)).id;
+        });
+        if (!leadId) {
+          issues.push({ row: row.row, status: 'duplicate', message: 'A lead or patient in this branch already has this mobile or email.' });
+          continue;
+        }
+        imported += 1;
+        await leadScoringService.recalculate(leadId).catch(() => {
+          console.error(JSON.stringify({ message: 'Imported lead score could not be calculated', correlationId: audit.correlationId, leadId }));
+        });
+      } catch (error) {
+        console.error(JSON.stringify({ message: 'Lead import row failed', correlationId: audit.correlationId, row: row.row, errorType: error instanceof Error ? error.name : 'UnknownError' }));
+        issues.push({ row: row.row, status: 'failed', message: 'This row could not be saved. Try importing it again.' });
+      }
+    }
+    return { received: rows.length, imported, issues };
   },
 
   async updateLead(

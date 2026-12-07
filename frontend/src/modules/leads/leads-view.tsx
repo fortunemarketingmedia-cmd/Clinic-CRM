@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AlertCircle, Edit3, Link2, Megaphone, Plus, Search, Target, TrendingUp, UserRoundCheck, Users, X } from 'lucide-react';
+import { Activity, AlertCircle, Edit3, FileSpreadsheet, Link2, Megaphone, Plus, Search, Target, TrendingUp, UserRoundCheck, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -24,6 +24,7 @@ import type { AdLead, AdPlatform } from '@/types/ad-lead';
 import type { Branch } from '@/types/branch';
 import type { Lead, LeadStatus, TimelineEvent } from '@/types/lead';
 import { PaginationControls, type PaginationMeta } from '@/components/ui/pagination-controls';
+import { LeadImportDialog } from './lead-import-dialog';
 
 const leadStatuses: Array<{ label: string; value: LeadStatus }> = [
   { label: 'New enquiry', value: 'ASSIGNED' },
@@ -107,6 +108,7 @@ export function LeadsView() {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [activeTab, setActiveTab] = useState<LeadTab>('ALL');
   const [showLeadForm, setShowLeadForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [archiveOutcome, setArchiveOutcome] = useState('');
   const [archiveOwner, setArchiveOwner] = useState('');
   const [archiveTreatment, setArchiveTreatment] = useState('');
@@ -456,7 +458,17 @@ export function LeadsView() {
 
   return (
     <section className="space-y-5">
-      <PageHeader title="Leads" description="Every enquiry starts here before becoming a patient." actions={<Button type="button" onClick={() => { resetCreateForm(); setShowLeadForm(true); }}><Plus className="size-4" />Add lead</Button>} />
+      <PageHeader title="Leads" description="Every enquiry starts here before becoming a patient." actions={<>
+        {isStaff ? <Button type="button" variant="secondary" disabled={!branches.length} onClick={() => setShowImport(true)}>
+          <FileSpreadsheet className="size-4" aria-hidden />Import leads
+        </Button> : null}
+        <Button type="button" onClick={() => { resetCreateForm(); setShowLeadForm(true); }}><Plus className="size-4" />Add lead</Button>
+      </>} />
+      {showImport ? <LeadImportDialog branches={branches} initialBranchId={activeBranchId || (branches.length === 1 ? branches[0].id : '')}
+        onClose={() => setShowImport(false)} onImported={() => {
+          setPage(1);
+          void queryClient.invalidateQueries({ queryKey: ['leads'] });
+        }} /> : null}
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
         <MetricCard label="Total leads" value={leadAnalytics.total} icon={Users} highlight hint={activeFilterLabels.length ? activeFilterLabels.join(' · ') : 'No extra filters'} />

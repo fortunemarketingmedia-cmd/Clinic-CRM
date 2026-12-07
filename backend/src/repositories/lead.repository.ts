@@ -1,6 +1,6 @@
 import type { AppointmentType, EnquirySource, LeadPriority, LeadStatus, Prisma, Role } from '@prisma/client';
 import crypto from 'node:crypto';
-import { prisma } from '../config/db.js';
+import { prisma, type DbTransaction } from '../config/db.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
 
 type LeadFilters = {
@@ -148,8 +148,8 @@ export const leadRepository = {
     ownerId: string;
     nextAction: string;
     nextActionDueAt: Date;
-  }) {
-    return prisma.lead.create({ data: { ...data, status: 'ASSIGNED' }, include: { branch: true, adLeads: true, patient: true, person: true, owner: { select: { id: true, name: true } } } });
+  }, db: DbTransaction = prisma) {
+    return db.lead.create({ data: { ...data, status: 'ASSIGNED' }, include: { branch: true, adLeads: true, patient: true, person: true, owner: { select: { id: true, name: true } } } });
   },
 
   update(

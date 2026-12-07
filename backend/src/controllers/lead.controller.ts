@@ -5,6 +5,9 @@ import { HttpError } from '../utils/http-error.js';
 import { createLeadSchema, duplicateLeadQuerySchema, leadQuerySchema, updateLeadSchema, websiteLeadSchema } from '../validations/lead.validation.js';
 import { leadScoringService } from '../services/lead-scoring.service.js';
 import { accessService } from '../services/access.service.js';
+import { z } from 'zod';
+
+const leadImportMetadata = z.object({ branchId: z.string().trim().min(1).max(100) });
 
 export const leadController = {
   async list(req: Request, res: Response) {
@@ -65,6 +68,22 @@ export const leadController = {
     const input = websiteLeadSchema.parse(req.body);
     const lead = await leadService.createWebsiteLead(input);
     return res.status(201).json({ data: { id: lead.id, status: lead.status } });
+  },
+
+  async import(req: Request, res: Response) {
+    if (!req.user) throw new HttpError(401, 'Authentication required');
+    if (!req.file) throw new HttpError(400, 'Choose a CSV or Excel file to import');
+    let metadata: unknown;
+    try {
+      metadata = JSON.parse(req.body.metadata);
+    } catch {
+      throw new HttpError(400, 'Select a destination branch');
+    }
+    const { branchId } = leadImportMetadata.parse(metadata);
+    const data = await leadService.importLeads(req.file, branchId, req.user, {
+      userId: req.user.id, ipAddress: req.ip, device: req.header('user-agent'), correlationId: req.correlationId,
+    });
+    return res.json({ data });
   },
 
   async update(req: Request, res: Response) {

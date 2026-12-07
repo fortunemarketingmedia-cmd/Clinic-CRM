@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { leadController } from '../controllers/lead.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireRole } from '../middleware/role.js';
+import { leadImportUpload } from '../middleware/file-upload.js';
 
 export const leadRoutes = Router();
 
@@ -14,6 +15,10 @@ leadRoutes.get('/', (req, res, next) => {
 
 leadRoutes.post('/', (req, res, next) => {
   leadController.create(req, res).catch(next);
+});
+
+leadRoutes.post('/import', requireRole(Role.ADMIN, Role.RECEPTIONIST), leadImportUpload.single('file'), (req, res, next) => {
+  leadController.import(req, res).catch(next);
 });
 
 leadRoutes.get('/duplicates/search', (req, res, next) => {

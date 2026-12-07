@@ -34,3 +34,8 @@ export const medicineImportUpload = multer({
     callback(null, true);
   },
 });
+
+export const leadImportUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 1, fieldSize: 2 * 1024 },
+});

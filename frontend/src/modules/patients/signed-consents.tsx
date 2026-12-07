@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { PatientSectionHeader } from './patient-overview-ui';
+import { PatientSectionHeader, patientActionAccent } from './patient-overview-ui';
 import { parseConsentText } from '@/lib/treatment-consents';
 import { cn } from '@/lib/utils';
 import { apiBlob, apiRequest } from '@/services/api';
@@ -138,8 +138,8 @@ export function TreatmentConsentsCard({ patient, title = 'Treatments chosen', de
   const records = (consentsQuery.data?.data ?? []).filter(isTreatmentConsent);
 
   return <Card>
-    <PatientSectionHeader title={title} description={description} icon={FileSignature} action={onOpenTreatmentTab
-      ? <Button type="button" variant="secondary" onClick={onOpenTreatmentTab}>Choose treatment</Button> : undefined} />
+    <PatientSectionHeader title={title} description={description} icon={FileSignature} accent="consent" action={onOpenTreatmentTab
+      ? <Button type="button" variant="secondary" className={patientActionAccent.treatment} onClick={onOpenTreatmentTab}>Choose treatment</Button> : undefined} />
     <div className="mt-4 divide-y divide-border rounded-xl border border-border">
       {consentsQuery.isLoading ? <div className="h-16 animate-pulse bg-muted/50" /> : null}
       {consentsQuery.isError ? <p className="p-3 text-sm text-red-700">{consentsQuery.error.message}</p> : null}

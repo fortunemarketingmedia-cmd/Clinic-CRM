@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../config/db.js';
+import { prisma, type DbTransaction } from '../config/db.js';
 
 export const auditRepository = {
   create(data: {
@@ -13,8 +13,8 @@ export const auditRepository = {
     ipAddress?: string;
     device?: string;
     correlationId: string;
-  }) {
-    return prisma.auditLog.create({ data });
+  }, db: DbTransaction = prisma) {
+    return db.auditLog.create({ data });
   },
 
   list(filters: { branchId?: string; entity?: string; entityId?: string; userId?: string; take: number }) {

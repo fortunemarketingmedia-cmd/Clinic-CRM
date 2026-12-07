@@ -17,6 +17,7 @@ import { DeleteRecordButton, EditButton, LockedBadge } from '@/components/ui/rec
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { apiBlob, apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
+import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Appointment, ClinicResource } from '@/types/appointment';
 import type { Branch } from '@/types/branch';
@@ -34,7 +35,7 @@ import { EncounterEditDialog, InvoiceEditDialog, PackageEditDialog, PatientEditD
 const SittingPreviewButton = dynamic(() => import('./patient-stages-panel').then((module) => module.SittingPreviewButton));
 const PatientTreatmentPanel = dynamic(() => import('./patient-treatment-panel').then((module) => module.PatientTreatmentPanel), { loading: () => <PageSkeleton /> });
 import { TreatmentConsentsCard } from './signed-consents';
-import { PatientDetail as Detail, PatientMetric as Metric, PatientSectionHeader, PatientValue, patientSectionHeading } from './patient-overview-ui';
+import { PatientDetail as Detail, PatientMetric as Metric, PatientSectionHeader, PatientValue, patientActionAccent, patientSectionHeading } from './patient-overview-ui';
 
 const tabs = ['Overview', 'Appointments', 'Care History', 'Billing', 'Prescriptions', 'Medical Profile', 'Treatment', 'Documents', 'Follow-ups'] as const;
 type Tab = typeof tabs[number];
@@ -121,14 +122,14 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {canOperate ? <EditButton label="Edit Patient Details" className="h-10 px-3 text-sm" onClick={() => setEditingPatient(true)} /> : null}
-        {canOperate && tab === 'Overview' ? <Button type="button" variant="secondary" onClick={() => setAddingNote(true)}><Plus className="size-4" />Add Notes</Button> : null}
+        {canOperate ? <EditButton label="Edit Patient Details" className={cn("h-10 px-3 text-sm", patientActionAccent.details)} onClick={() => setEditingPatient(true)} /> : null}
+        {canOperate && tab === 'Overview' ? <Button type="button" variant="secondary" className={patientActionAccent.notes} onClick={() => setAddingNote(true)}><Plus className="size-4" />Add Notes</Button> : null}
         <DeleteRecordButton kind="patient" id={patient.id} what="patient" name={`${patient.fullName} · ${patient.patientNo}`} className="h-10 px-3 text-sm" warning="Their open follow-ups, tasks, waitlist entries and upcoming appointments are removed as well. Bills, signed consents and prescriptions stay in the audit records." onDeleted={() => router.push('/clients')} />
         {canStartConsultation && activeConsultation ? <Button type="button" disabled={startConsultation.isPending} onClick={() => startConsultation.mutate()}><Stethoscope className="size-4" />{startConsultation.isPending ? 'Starting...' : activeConsultation.status === 'IN_CONSULTATION' ? 'Continue consultancy' : 'Start consultancy'}</Button> : null}
       </div>
     </Card>
 
-    {patient.medicalProfile?.criticalAlert ? <Card className="border-red-300 bg-red-50 text-red-900"><div className="flex gap-3"><AlertTriangle className="mt-0.5 size-5 shrink-0" /><div><div className="font-semibold">Critical medical alert</div><div className="text-sm">{patient.medicalProfile.clinicalAlerts || allergy || 'Review the medical profile before treatment.'}</div></div></div></Card> : null}
+    {patient.medicalProfile?.criticalAlert ? <Card className="border-rose-200 bg-rose-50 text-rose-950" role="alert"><div className="flex gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-800"><AlertTriangle className="size-5" aria-hidden /></span><div><div className="font-semibold">Critical medical alert</div><div className="text-sm">{patient.medicalProfile.clinicalAlerts || allergy || 'Review the medical profile before treatment.'}</div></div></div></Card> : null}
 
     <div
       role="tablist"
@@ -261,7 +262,7 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
     {patient.procedureSessions?.some((record) => record.status !== 'CANCELLED') ? <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={patientSectionHeading}>Treatment sittings</h3>
-        <Button type="button" variant="secondary" onClick={onChooseTreatment}>Open treatment records</Button>
+        <Button type="button" variant="secondary" className={patientActionAccent.treatment} onClick={onChooseTreatment}>Open treatment records</Button>
       </div>
       <ul className="mt-3 divide-y divide-border">
         {patient.procedureSessions.filter((record) => record.status !== 'CANCELLED').map((record) => <li key={record.id} className="flex flex-wrap justify-between gap-3 py-4 text-sm">
@@ -405,7 +406,7 @@ function Overview({ patient, canSeeFinance, notes, onChooseTreatment }: {
       </div>
       <aside className="min-w-0 space-y-5">
         <Card>
-          <PatientSectionHeader title="Clinic status" icon={Building2} />
+          <PatientSectionHeader title="Clinic status" icon={Building2} accent="clinic" />
           <dl className="mt-3 divide-y divide-border">
             <Row title="Client status" value={patient.status ? <StatusBadge tone={patient.status === 'ACTIVE' ? 'success' : 'neutral'}>{label(patient.status)}</StatusBadge> : undefined} />
             <Row title="Active treatment" value={patient.summary.activeTreatmentPlan?.concern} />
@@ -413,7 +414,7 @@ function Overview({ patient, canSeeFinance, notes, onChooseTreatment }: {
           </dl>
         </Card>
         <Card>
-          <PatientSectionHeader title="Consent and communication" icon={ShieldCheck} />
+          <PatientSectionHeader title="Consent and communication" icon={ShieldCheck} accent="consent" />
           <dl className="mt-3 divide-y divide-border">
             <Row title="Transactional messages" value={consent(patient.person?.transactionalConsent)} />
             <Row title="Appointment notifications" value={consent(patient.person?.appointmentNotificationConsent)} />

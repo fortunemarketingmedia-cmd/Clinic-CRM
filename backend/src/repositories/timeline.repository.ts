@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../config/db.js';
+import { prisma, type DbTransaction } from '../config/db.js';
 
 export const timelineRepository = {
   listForLead(leadId: string) {
@@ -25,8 +25,8 @@ export const timelineRepository = {
     description?: string;
     metadata?: Prisma.InputJsonValue;
     createdById?: string;
-  }) {
-    return prisma.timelineEvent.create({
+  }, db: DbTransaction = prisma) {
+    return db.timelineEvent.create({
       data: {
         type: data.type,
         title: data.title,

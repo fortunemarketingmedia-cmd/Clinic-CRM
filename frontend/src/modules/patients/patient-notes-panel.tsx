@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card';
 import { ClientPagination, usePagedList } from '@/components/ui/client-pagination';
 import { EditButton, EditRecordDialog } from '@/components/ui/record-actions';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PatientSectionHeader } from './patient-overview-ui';
+import { PatientSectionHeader, patientActionAccent } from './patient-overview-ui';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 
@@ -25,12 +25,12 @@ export function PatientNotesPanel({ patientId, adding, onCloseAdd }: { patientId
   const note = adding ? null : editing;
 
   return <Card className="sm:p-6">
-    <PatientSectionHeader title="Patient notes" icon={NotebookPen} />
+    <PatientSectionHeader title="Patient notes" icon={NotebookPen} accent="notes" />
     {notes.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading notes…</p> : null}
     {notes.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{notes.error.message}</p> : null}
     {notes.data && !page.total ? <div className="mt-4"><EmptyState title="No patient notes yet" icon={NotebookText} /></div> : null}
     {page.total ? <>
-      <ol className="mt-2 divide-y divide-border">
+      <ol className="mt-4 divide-y divide-violet-100 rounded-xl bg-violet-50/70 px-3.5 sm:px-4">
         {page.visible.map((item) => <li key={item.id} className="py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -38,7 +38,7 @@ export function PatientNotesPanel({ patientId, adding, onCloseAdd }: { patientId
               <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
               {item.updatedAt !== item.createdAt ? <span className="text-xs text-muted-foreground">Edited <time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></span> : null}
             </div>
-            {session?.user.role === 'ADMIN' || session?.user.id === item.author.id ? <EditButton label="Edit note" onClick={() => setEditing(item)} /> : null}
+            {session?.user.role === 'ADMIN' || session?.user.id === item.author.id ? <EditButton label="Edit note" className={patientActionAccent.notes} onClick={() => setEditing(item)} /> : null}
           </div>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{item.content}</p>
         </li>)}

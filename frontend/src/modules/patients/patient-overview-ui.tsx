@@ -4,16 +4,30 @@ import { cn } from '@/lib/utils';
 
 export const patientSectionHeading = 'text-lg font-semibold leading-snug tracking-tight text-foreground';
 
-export function PatientSectionHeader({ title, description, icon: Icon, action }: {
+export const patientActionAccent = {
+  notes: 'border-violet-100 bg-violet-50 text-violet-900 hover:bg-violet-100',
+  details: 'border-sky-100 bg-sky-50 text-sky-900 hover:bg-sky-100',
+  treatment: 'border-emerald-100 bg-emerald-50 text-emerald-900 hover:bg-emerald-100',
+} as const;
+
+const patientIconAccent = {
+  primary: 'bg-primary-soft text-primary',
+  notes: 'bg-violet-100 text-violet-800',
+  clinic: 'bg-sky-100 text-sky-800',
+  consent: 'bg-emerald-100 text-emerald-800',
+} as const;
+
+export function PatientSectionHeader({ title, description, icon: Icon, action, accent = 'primary' }: {
   title: string;
   description?: string;
   icon?: ElementType;
   action?: ReactNode;
+  accent?: keyof typeof patientIconAccent;
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 items-start gap-3">
-        {Icon ? <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary"><Icon className="size-[18px]" aria-hidden /></span> : null}
+        {Icon ? <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', patientIconAccent[accent])}><Icon className="size-[18px]" aria-hidden /></span> : null}
         <div className={cn(Icon && 'self-center')}>
           <h2 className={patientSectionHeading}>{title}</h2>
           {description ? <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p> : null}
