@@ -1,12 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { EditRecordDialog, fromLocalInput, toDateInput, toDateTimeInput, withoutEmpty } from '@/components/ui/record-actions';
+import { EditRecordDialog, type EditField, fromLocalInput, toDateInput, toDateTimeInput, withoutEmpty } from '@/components/ui/record-actions';
 import { apiRequest } from '@/services/api';
 import type { ClinicalEncounter, Patient360 } from '@/types/clinical';
-import type { Patient, PatientSession, TreatmentPackage } from '@/types/patient';
+import type { Branch } from '@/types/branch';
+import type { Patient, PatientSession, RegistrationField, TreatmentPackage } from '@/types/patient';
 
 // Edit dialogs for the records shown on a patient's file. Delete buttons use DeleteRecordButton directly.
+
+function registrationFieldText(value: RegistrationField['value']) {
+  return Array.isArray(value) ? value.join('\n') : value == null ? '' : String(value);
+}
 
 export function PatientEditDialog({ patient, onClose, onSaved }: { patient: Patient; onClose: () => void; onSaved?: () => void }) {
   const detail = useQuery({
@@ -14,19 +19,34 @@ export function PatientEditDialog({ patient, onClose, onSaved }: { patient: Pati
     queryFn: () => apiRequest<{ data: Patient }>(`/patients/${patient.id}`),
     initialData: patient.medicalProfile !== undefined ? { data: patient } : undefined,
   });
+  const branches = useQuery({ queryKey: ['branches'], queryFn: () => apiRequest<{ data: Branch[] }>('/branches') });
   const current = detail.data?.data;
   if (!current) return <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4"><div className="rounded-xl bg-background px-6 py-5 shadow-xl"><p className="text-sm">{detail.isError ? 'Patient details could not be loaded.' : 'Loading all patient fields…'}</p><button type="button" className="mt-3 text-sm font-semibold text-primary" onClick={onClose}>Close</button></div></div>;
   const profile = current.medicalProfile;
+  const branchOptions = new Map((branches.data?.data ?? []).map(({ id, name }) => [id, { value: id, label: name }]));
+  if (!branchOptions.has(current.branchId)) branchOptions.set(current.branchId, { value: current.branchId, label: current.branch?.name ?? 'Current branch' });
+  const extraFields = (current.registrationFields ?? []).filter((field) => field.editable);
+  const extraKey = (field: RegistrationField) => `registration:${field.key}`;
+  const extraControls: EditField[] = extraFields.map((field) => ({
+    name: extraKey(field), label: field.label,
+    type: field.type === 'CHECKBOX' ? 'checkbox' : field.type === 'DATE' ? 'date' : field.type === 'NUMBER' ? 'number' : Array.isArray(field.value) ? 'textarea' : 'text',
+    hint: Array.isArray(field.value) ? 'Enter one selection per line.' : undefined,
+  }));
   return <EditRecordDialog
     key={current.updatedAt ?? current.id}
     wide
-    title="Edit patient details"
+    title="Edit Patient Details"
     subtitle={`${current.fullName} · ${current.patientNo} · all registration fields`}
     initial={{
+      branchId: current.branchId, dateOfBirth: current.dateOfBirth?.slice(0, 10) ?? '',
+      ...Object.fromEntries(extraFields.map((field) => [extraKey(field), registrationFieldText(field.value)])),
       fullName: current.fullName ?? '', mobile: current.mobile ?? '', email: current.email ?? '', age: current.age != null ? String(current.age) : '', sex: current.sex ?? '', maritalStatus: current.maritalStatus ?? '', occupation: current.occupation ?? '', address: current.address ?? '',
       referredBy: profile?.referredBy ?? '', skinConcern: profile?.skinConcern ?? '', hairConcern: profile?.hairConcern ?? '', medicalHistory: profile?.medicalHistory ?? '', currentMedications: profile?.currentMedications ?? '', allergyToDrugs: profile?.allergyToDrugs ?? '', surgicalHistory: profile?.surgicalHistory ?? '', productAllergies: profile?.productAllergies ?? '', foodAllergies: profile?.foodAllergies ?? '', previousAestheticProcedures: profile?.previousAestheticProcedures ?? '', hairProductsUsed: profile?.hairProductsUsed ?? '', breastfeedingStatus: profile?.breastfeedingStatus ?? '', familyHistory: profile?.familyHistory ?? '', smokingStatus: profile?.smokingStatus ?? '', alcoholHistory: profile?.alcoholHistory ?? '', clinicalAlerts: profile?.clinicalAlerts ?? '', criticalAlert: String(Boolean(profile?.criticalAlert)), keloidOrHypertrophicScar: profile?.keloidOrHypertrophicScar ?? '', productsCurrentlyUsed: profile?.productsCurrentlyUsed ?? '', menstrualHistory: profile?.menstrualHistory ?? '', pregnancyStatus: profile?.pregnancyStatus ?? '', notes: profile?.notes ?? '', reasonForChange: '',
     }}
     fields={[
+      { name: 'branchId', label: 'Assigned branch', type: 'select', required: true,
+        options: [...branchOptions.values()], hint: branches.isError ? 'Branch choices could not be loaded.' : 'Existing records stay linked to this patient.' },
+      { name: 'dateOfBirth', label: 'Date of birth', type: 'date' },
       { name: 'fullName', label: 'Full name', required: true },
       { name: 'mobile', label: 'Mobile', type: 'tel', required: true },
       { name: 'email', label: 'Email', type: 'email' },
@@ -57,12 +77,25 @@ export function PatientEditDialog({ patient, onClose, onSaved }: { patient: Pati
       { name: 'clinicalAlerts', label: 'Clinical alerts', type: 'textarea' },
       { name: 'criticalAlert', label: 'Show a critical alert throughout the patient record', type: 'checkbox' },
       { name: 'notes', label: 'Registration / medical notes', type: 'textarea' },
+      ...extraControls,
       { name: 'reasonForChange', label: 'Reason for this change', placeholder: 'e.g. Patient provided updated history', wide: true },
     ]}
-    onSubmit={(values) => Promise.all([
-      apiRequest(`/patients/${current.id}`, { method: 'PATCH', body: JSON.stringify({ fullName: values.fullName.trim(), mobile: values.mobile.trim(), email: values.email.trim() || null, age: values.age ? Number(values.age) : null, sex: values.sex || null, maritalStatus: values.maritalStatus || null, occupation: values.occupation || null, address: values.address || null }) }),
-      apiRequest(`/patients/${current.id}/medical-profile`, { method: 'PUT', body: JSON.stringify({ referredBy: values.referredBy, skinConcern: values.skinConcern, hairConcern: values.hairConcern, medicalHistory: values.medicalHistory, currentMedications: values.currentMedications, allergyToDrugs: values.allergyToDrugs, surgicalHistory: values.surgicalHistory, productAllergies: values.productAllergies, foodAllergies: values.foodAllergies, previousAestheticProcedures: values.previousAestheticProcedures, hairProductsUsed: values.hairProductsUsed, breastfeedingStatus: values.breastfeedingStatus, familyHistory: values.familyHistory, smokingStatus: values.smokingStatus, alcoholHistory: values.alcoholHistory, clinicalAlerts: values.clinicalAlerts, criticalAlert: values.criticalAlert === 'true', keloidOrHypertrophicScar: values.keloidOrHypertrophicScar, productsCurrentlyUsed: values.productsCurrentlyUsed, menstrualHistory: values.menstrualHistory, pregnancyStatus: values.pregnancyStatus, notes: values.notes, reasonForChange: values.reasonForChange.trim() || 'Patient record edited' }) }),
-    ])}
+    onSubmit={(values) => {
+      const registrationOverrides = Object.fromEntries(extraFields.flatMap<[string, string | boolean | string[] | null]>((field) => {
+        const value = values[extraKey(field)]?.trim() ?? '';
+        if (value === registrationFieldText(field.value)) return [];
+        if (field.type === 'CHECKBOX') return [[field.key, value === 'true']];
+        if (!value) return [[field.key, null]];
+        return [[field.key, Array.isArray(field.value) ? value.split('\n').map((item) => item.trim()).filter(Boolean) : value]];
+      }));
+      const medicalProfile = { referredBy: values.referredBy, skinConcern: values.skinConcern, hairConcern: values.hairConcern, medicalHistory: values.medicalHistory, currentMedications: values.currentMedications, allergyToDrugs: values.allergyToDrugs, surgicalHistory: values.surgicalHistory, productAllergies: values.productAllergies, foodAllergies: values.foodAllergies, previousAestheticProcedures: values.previousAestheticProcedures, hairProductsUsed: values.hairProductsUsed, breastfeedingStatus: values.breastfeedingStatus, familyHistory: values.familyHistory, smokingStatus: values.smokingStatus, alcoholHistory: values.alcoholHistory, clinicalAlerts: values.clinicalAlerts, criticalAlert: values.criticalAlert === 'true', keloidOrHypertrophicScar: values.keloidOrHypertrophicScar, productsCurrentlyUsed: values.productsCurrentlyUsed, menstrualHistory: values.menstrualHistory, pregnancyStatus: values.pregnancyStatus, notes: values.notes, reasonForChange: values.reasonForChange.trim() || 'Patient record edited' };
+      return apiRequest(`/patients/${current.id}`, { method: 'PATCH', body: JSON.stringify({
+        branchId: values.branchId, dateOfBirth: values.dateOfBirth || null,
+        fullName: values.fullName.trim(), mobile: values.mobile.trim(), email: values.email.trim() || null,
+        age: values.age ? Number(values.age) : null, sex: values.sex || null, maritalStatus: values.maritalStatus || null,
+        occupation: values.occupation || null, address: values.address || null, medicalProfile, registrationOverrides,
+      }) });
+    }}
     onClose={onClose}
     onSaved={onSaved}
   />;

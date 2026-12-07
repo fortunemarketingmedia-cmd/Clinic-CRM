@@ -1,3 +1,4 @@
+import { additionalRegistrationFields } from './patient-registration-fields.js';
 import type { Role } from '@prisma/client';
 import { Role as RoleEnum } from '@prisma/client';
 import type { z } from 'zod';
@@ -49,8 +50,9 @@ async function audit(actor: Actor, event: Parameters<typeof auditService.record>
 export const patient360Service = {
   async getPatient360(patientId: string, actor: Actor) {
     const access = await requirePatient(patientId, actor);
-    const patient = await patient360Repository.getPatient360(patientId, actor.role === 'ADMIN' ? undefined : access.branchId);
-    if (!patient) throw new HttpError(404, 'Patient not found');
+    const record = await patient360Repository.getPatient360(patientId, clinicalRoles.includes(actor.role) ? undefined : access.branchId);
+    if (!record) throw new HttpError(404, 'Patient not found');
+    const { formSubmissions, registrationOverrides, ...patient } = record;
 
     const outstandingAmount = patient.invoices.filter((invoice) => !['DRAFT', 'CANCELLED'].includes(invoice.status)).reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
     const sessionsRemaining = patient.packages.reduce((sum, treatmentPackage) => sum + Math.max(0, treatmentPackage.totalSessions - treatmentPackage.completedSessions), 0);
@@ -74,7 +76,7 @@ export const patient360Service = {
     }
 
     await audit(actor, { action: 'CLINICAL_RECORD_ACCESSED', entity: 'Patient', entityId: access.id });
-    return { ...patient, files: [], summary: { outstandingAmount, sessionsRemaining, activeTreatmentPlan, lastVisit, nextAppointment } };
+    return { ...patient, registrationFields: additionalRegistrationFields(formSubmissions[0], registrationOverrides), files: [], summary: { outstandingAmount, sessionsRemaining, activeTreatmentPlan, lastVisit, nextAppointment } };
   },
 
   async listEncounters(patientId: string, actor: Actor) {

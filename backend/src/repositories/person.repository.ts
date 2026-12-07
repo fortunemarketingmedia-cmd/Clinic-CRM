@@ -1,5 +1,5 @@
 import type { PersonRecordStatus, PreferredChannel, Prisma, Sex } from '@prisma/client';
-import { prisma } from '../config/db.js';
+import { prisma, type DbTransaction } from '../config/db.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
 
 export type PersonInput = {
@@ -72,8 +72,8 @@ export const personRepository = {
     });
   },
 
-  findExact(input: { normalizedMobile?: string; normalizedEmail?: string; branchIds?: string[] }) {
-    return prisma.person.findFirst({
+  findExact(input: { normalizedMobile?: string; normalizedEmail?: string; branchIds?: string[] }, db: DbTransaction = prisma) {
+    return db.person.findFirst({
       where: {
         AND: [branchScope(input.branchIds)],
         recordStatus: { not: 'MERGED' },
@@ -87,8 +87,8 @@ export const personRepository = {
     });
   },
 
-  create(data: PersonInput) {
-    return prisma.person.create({ data });
+  create(data: PersonInput, db: DbTransaction = prisma) {
+    return db.person.create({ data });
   },
 
   update(id: string, data: Partial<PersonInput>) {

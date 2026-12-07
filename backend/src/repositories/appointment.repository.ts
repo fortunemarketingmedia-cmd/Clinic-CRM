@@ -86,8 +86,8 @@ export const appointmentRepository = {
     return crypto.randomBytes(24).toString('hex');
   },
 
-  createForQrSubmission(patientId: string, submittedAt: Date) {
-    return prisma.$transaction(async (tx) => {
+  createForQrSubmission(patientId: string, submittedAt: Date, transaction?: DbTransaction) {
+    const book = async (tx: DbTransaction) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`qr-appointment:${patientId}`}))`;
       const patient = await tx.patient.findUnique({ where: { id: patientId }, include: { lead: true } });
       if (!patient) throw new HttpError(404, 'Patient not found');
@@ -165,7 +165,8 @@ export const appointmentRepository = {
         data: { appointmentAt: submittedAt, appointmentType: 'CLINIC_VISIT', nextAction: 'Attend consultation', nextActionDueAt: submittedAt },
       });
       return { appointment, created: true };
-    });
+    };
+    return transaction ? book(transaction) : prisma.$transaction(book);
   },
 
   createForIntake(data: {

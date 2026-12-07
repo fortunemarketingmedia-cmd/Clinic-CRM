@@ -13,11 +13,17 @@ export const convertLeadSchema = z.object({
   maritalStatus: z.string().optional(),
 });
 
+export const birthDateSchema = z.iso.date()
+  .refine((value) => value >= '1000-01-01' && value <= new Date().toISOString().slice(0, 10), 'Enter a valid date of birth')
+  .transform((value) => new Date(value));
+
 // Unlike lead conversion, editing must also support clearing an optional value.
 export const updatePatientSchema = z.object({
-  fullName: z.string().min(2).optional(),
-  mobile: z.string().min(8).optional(),
-  email: z.string().email().nullable().optional(),
+  fullName: z.string().trim().min(2).optional(),
+  mobile: z.string().trim().min(8).optional(),
+  email: z.preprocess((value) => typeof value === 'string' ? value.trim() || null : value, z.email().nullable().optional()),
+  branchId: z.string().min(1).optional(),
+  dateOfBirth: birthDateSchema.nullable().optional(),
   age: z.coerce.number().int().positive().nullable().optional(),
   sex: z.nativeEnum(Sex).nullable().optional(),
   address: z.string().nullable().optional(),
@@ -27,6 +33,7 @@ export const updatePatientSchema = z.object({
 
 export const createPatientSchema = z.object({
   branchId: z.string().min(1),
+  dateOfBirth: birthDateSchema.optional(),
   referredBy: z.string().optional(),
   fullName: z.string().min(2),
   email: z.preprocess((value) => typeof value === 'string' && !value.trim() ? undefined : value, z.string().email().optional()),
@@ -84,6 +91,13 @@ export const medicalProfileSchema = z.object({
   pregnancyStatus: z.string().optional(),
   notes: z.string().optional(),
 });
+
+export const patientDetailsSchema = updatePatientSchema.extend({
+  medicalProfile: medicalProfileSchema.optional(),
+  registrationOverrides: z.record(z.string().max(100), z.union([z.string().max(4000), z.boolean(), z.array(z.string().max(400)).max(50), z.null()])).optional(),
+});
+
+export const patientNoteSchema = z.object({ content: z.string().trim().min(1).max(4000) });
 
 export const patientQuerySchema = z.object({
   branchId: z.string().optional(),

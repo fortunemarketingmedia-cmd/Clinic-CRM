@@ -110,6 +110,7 @@ export type EditField = {
   wide?: boolean;
   placeholder?: string;
   min?: number;
+  maxLength?: number;
   step?: string;
   hint?: string;
 };
@@ -134,7 +135,7 @@ export function EditRecordDialog({ title, subtitle, fields, initial, onSubmit, o
         const control = field.type === 'checkbox'
           ? <input className="size-4 accent-primary" type="checkbox" checked={value === 'true'} onChange={(event) => set(field.name, String(event.target.checked))} />
           : field.type === 'textarea'
-          ? <textarea className="min-h-24 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" value={value} placeholder={field.placeholder} onChange={(event) => set(field.name, event.target.value)} />
+          ? <textarea className="min-h-24 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" value={value} maxLength={field.maxLength} placeholder={field.placeholder} onChange={(event) => set(field.name, event.target.value)} />
           : field.type === 'select'
             ? <Select value={value} onChange={(event) => set(field.name, event.target.value)}>{field.required ? null : <option value="">—</option>}{(field.options ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</Select>
             : <Input type={field.type === 'datetime' ? 'datetime-local' : field.type ?? 'text'} value={value} min={field.min} step={field.step} placeholder={field.placeholder} onChange={(event) => set(field.name, event.target.value)} />;

@@ -49,7 +49,8 @@ export const treatmentPlanUpdateSchema = z.object({
 export const procedureSessionSchema = z.object({
   appointmentId: z.string().optional(), encounterId: z.string().optional(), treatmentPlanId: z.string().optional(),
   treatmentPlanItemId: z.string().optional(), packageId: z.string().optional(), branchId: z.string().min(1),
-  procedureName: z.string().trim().min(2), treatmentArea: optionalText, practitionerId: z.string().min(1), assistantId: z.string().optional(),
+  procedureName: z.string().trim().min(2), treatmentArea: optionalText,
+  treatmentAreas: z.array(z.enum(['FACE', 'BODY', 'NECK', 'SCALP', 'OTHER'])).max(5).transform((areas) => [...new Set(areas)]).optional(), practitionerId: z.string().min(1), assistantId: z.string().optional(),
   roomId: z.string().optional(), deviceId: z.string().optional(), deviceSerialNumber: optionalText,
   deviceParameters: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
   consumables: z.array(z.object({ name: z.string(), quantity: z.number().positive(), unit: z.string().optional() })).optional(),
@@ -70,7 +71,7 @@ export const procedureSessionSchema = z.object({
 // Editing a recorded sitting: the record details only. Status and package deduction are set when it is recorded.
 export const procedureSessionUpdateSchema = procedureSessionSchema.pick({
   sittingName: true, sittingNumber: true, chartType: true, chartMarkings: true, chartValues: true, deviceParameters: true,
-  treatmentArea: true, procedureNotes: true, postCareInstructions: true, performedAt: true, practitionerId: true,
+  treatmentArea: true, treatmentAreas: true, procedureNotes: true, postCareInstructions: true, performedAt: true, practitionerId: true,
 }).partial().refine((value) => Object.keys(value).length > 0, 'At least one field is required');
 
 const prescriptionItemSchema = z.object({

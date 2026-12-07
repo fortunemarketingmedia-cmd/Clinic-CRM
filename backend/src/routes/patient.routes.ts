@@ -29,8 +29,20 @@ patientRoutes.get('/:id/timeline', (req, res, next) => {
   patientController.timeline(req, res).catch(next);
 });
 
-patientRoutes.patch('/:id', (req, res, next) => {
+patientRoutes.patch('/:id', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
   patientController.update(req, res).catch(next);
+});
+
+patientRoutes.get('/:id/notes', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
+  patientController.listNotes(req, res).catch(next);
+});
+
+patientRoutes.post('/:id/notes', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
+  patientController.saveNote(req, res).catch(next);
+});
+
+patientRoutes.patch('/:id/notes/:noteId', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {
+  patientController.saveNote(req, res).catch(next);
 });
 
 patientRoutes.put('/:id/medical-profile', requireRole(Role.ADMIN, Role.RECEPTIONIST), (req, res, next) => {

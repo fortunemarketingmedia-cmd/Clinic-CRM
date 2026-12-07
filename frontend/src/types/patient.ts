@@ -1,6 +1,14 @@
 import type { Branch } from '@/types/branch';
 import type { Lead } from '@/types/lead';
 
+export type RegistrationField = {
+  key: string;
+  label: string;
+  editable: boolean;
+  type: string;
+  value: string | number | boolean | string[] | null;
+};
+
 export type Patient = {
   id: string;
   patientNo: string;
@@ -11,6 +19,8 @@ export type Patient = {
   mobile: string;
   email?: string | null;
   age?: number | null;
+  dateOfBirth?: string | null;
+  registrationFields?: RegistrationField[];
   sex?: 'MALE' | 'FEMALE' | 'OTHER' | null;
   address?: string | null;
   occupation?: string | null;

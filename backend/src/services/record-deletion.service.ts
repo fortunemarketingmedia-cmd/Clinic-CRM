@@ -85,6 +85,8 @@ const handlers: Record<DeletableRecord, (tx: DbTransaction, id: string, stamp: S
   async sitting(tx, id, stamp) {
     const sitting = await tx.procedureSession.findUnique({ where: { id } });
     if (!sitting) throw notFound('Sitting');
+    const claimed = await tx.procedureSession.updateMany({ where: { id, deletedAt: null }, data: stamp });
+    if (!claimed.count) throw notFound('Sitting');
     const cascaded: Record<string, number> = {};
     if (sitting.status === 'COMPLETED' && sitting.treatmentPlanItemId) {
       const item = await tx.treatmentPlanItem.findUnique({ where: { id: sitting.treatmentPlanItemId } });
@@ -92,6 +94,7 @@ const handlers: Record<DeletableRecord, (tx: DbTransaction, id: string, stamp: S
     }
     if (sitting.status === 'COMPLETED' && sitting.packageId) {
       // Give the package session back, with a reversal entry in the package ledger.
+      await tx.$executeRaw`SELECT id FROM "TreatmentPackage" WHERE id = ${sitting.packageId} FOR UPDATE`;
       const treatmentPackage = await tx.treatmentPackage.findUnique({ where: { id: sitting.packageId } });
       if (treatmentPackage && treatmentPackage.completedSessions > 0) {
         const updated = await tx.treatmentPackage.update({
@@ -105,7 +108,6 @@ const handlers: Record<DeletableRecord, (tx: DbTransaction, id: string, stamp: S
         cascaded.packageSessionsReturned = 1;
       }
     }
-    await tx.procedureSession.update({ where: { id }, data: stamp });
     return { entity: 'ProcedureSession', branchId: sitting.branchId, snapshot: sitting, cascaded };
   },
   async file(tx, id, stamp) {

@@ -57,7 +57,7 @@ export function ClientsView() {
   const { selectedBranchId, session, hasHydrated } = useSessionStore();
   const isAdmin = session?.user.role === 'ADMIN';
   const branchId = selectedBranchId ?? '';
-  const branchReady = hasHydrated && Boolean(session) && (session?.user.role === 'ADMIN' || Boolean(branchId));
+  const branchReady = hasHydrated && Boolean(session && (['ADMIN', 'RECEPTIONIST'].includes(session.user.role) || branchId));
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);

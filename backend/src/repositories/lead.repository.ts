@@ -125,7 +125,7 @@ export const leadRepository = {
   },
 
   findByQrToken(qrToken: string) {
-    return prisma.lead.findUnique({ where: { qrToken }, include: { branch: true, patient: true } });
+    return prisma.lead.findUnique({ where: { qrToken }, include: { branch: true, patient: { where: { deletedAt: null }, include: { branch: true } } } });
   },
 
   create(data: {

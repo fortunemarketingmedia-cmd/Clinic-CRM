@@ -4,7 +4,8 @@ import { HttpError } from '../utils/http-error.js';
 
 export type SnapshotField = { key: string; label: string; type: FormFieldType; required: boolean; hidden: boolean; readOnly: boolean; condition?: { field: string; operator: 'EQUALS' | 'NOT_EQUALS' | 'CONTAINS'; value: unknown } };
 
-function conditionMatches(field: SnapshotField, values: Record<string, unknown>) {
+export function isRegistrationFieldVisible(field: SnapshotField, values: Record<string, unknown>) {
+  if (field.hidden) return false;
   if (!field.condition) return true;
   const actual = values[field.condition.field];
   if (field.condition.operator === 'EQUALS') return actual === field.condition.value;
@@ -14,7 +15,7 @@ function conditionMatches(field: SnapshotField, values: Record<string, unknown>)
 
 export function validateSubmission(fields: SnapshotField[], values: Record<string, unknown>) {
   for (const field of fields) {
-    if (field.hidden || field.readOnly || !field.required || !conditionMatches(field, values)) continue;
+    if (field.readOnly || !field.required || !isRegistrationFieldVisible(field, values)) continue;
     const value = values[field.key];
     if (value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && value.length === 0)) {
       throw new HttpError(400, `${field.label} is required`);

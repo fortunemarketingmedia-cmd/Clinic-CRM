@@ -9,7 +9,7 @@ import { apiEventStream, ApiError, DATA_CHANGED_EVENT, type DataChangeDetail } f
 const dashboardQueries = [['dashboard-overview'], ['analytics'], ['analytics-command-centre'], ['reports'], ['clients-analytics']];
 const leadQueries = [['leads'], ['master-leads'], ['lead-profile'], ['lead-timeline'], ['lead-duplicates'], ['ad-leads-summary'], ['sales-pipeline']];
 const appointmentQueries = [['appointments'], ['waitlist'], ['schedule-appointments']];
-const patientQueries = [['patients'], ['clients-patients'], ['patient-360'], ['patient-sessions'], ['patient-visits']];
+const patientQueries = [['patients'], ['clients-patients'], ['patient-360'], ['patient-edit-details'], ['patient-notes'], ['patient-sessions'], ['patient-visits']];
 const patientFileQueries = [['patient-files'], ['patient-gallery'], ['secure-patient-files'], ['patient-form-submissions'], ['patient-consents']];
 // Saving a lead's next follow-up date or booking an appointment creates/closes follow-ups, so the reminder bell and inbox must refresh too.
 const reminderQueries = [['follow-ups'], ['patient-follow-ups'], ['notification-follow-ups'], ['follow-up-worklist'], ['header-reminders']];

@@ -1,6 +1,8 @@
 import type { EnquirySource, LeadStatus, Prisma, Sex } from '@prisma/client';
 import crypto from 'node:crypto';
-import { prisma } from '../config/db.js';
+import { prisma, type DbTransaction } from '../config/db.js';
+import { normalizeEmail, normalizeMobile } from '../utils/identity.js';
+import { HttpError } from '../utils/http-error.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
 
 type PatientInput = {
@@ -9,6 +11,7 @@ type PatientInput = {
   mobile: string;
   email?: string | null;
   age?: number | null;
+  dateOfBirth?: Date | null;
   sex?: Sex | null;
   address?: string | null;
   occupation?: string | null;
@@ -30,6 +33,13 @@ export function formatPatientNo(year: number, serial: number) {
 function currentPatientNumberYear(now = new Date()) {
   return Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(now));
 }
+
+export const registrationSubmissionQuery = {
+  where: { template: { type: 'PATIENT_REGISTRATION' as const } },
+  select: { values: true, templateVersion: { select: { snapshot: true } } },
+  orderBy: [{ submittedAt: 'desc' as const }, { id: 'desc' as const }],
+  take: 1,
+};
 
 export const patientRepository = {
   async list(filters: { branchId?: string; search?: string; leadStatus?: LeadStatus; leadSource?: EnquirySource; page: number; pageSize: number }) {
@@ -61,10 +71,12 @@ export const patientRepository = {
   findById(id: string) {
     return prisma.patient.findUnique({
       where: { id },
+      omit: { registrationOverrides: false },
       include: {
         branch: true,
         lead: { include: { appointments: { where: { deletedAt: null } } } },
         medicalProfile: true,
+        formSubmissions: registrationSubmissionQuery,
         sessions: { where: { deletedAt: null }, orderBy: { visitDate: 'desc' } },
         packages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
         invoices: { where: { deletedAt: null }, orderBy: { invoiceDate: 'desc' } },
@@ -104,9 +116,9 @@ export const patientRepository = {
   },
 
   /** Next client number: "<year>-<serial>", e.g. 2026-0001. The serial restarts every calendar year (IST). */
-  async nextPatientNo() {
+  async nextPatientNo(db: DbTransaction = prisma) {
     const year = currentPatientNumberYear();
-    const [row] = await prisma.$queryRaw<Array<{ lastValue: number }>>`
+    const [row] = await db.$queryRaw<Array<{ lastValue: number }>>`
       INSERT INTO "PatientNumberCounter" ("year", "lastValue") VALUES (${year}, 1)
       ON CONFLICT ("year") DO UPDATE SET "lastValue" = "PatientNumberCounter"."lastValue" + 1
       RETURNING "lastValue"`;
@@ -140,7 +152,7 @@ export const patientRepository = {
       branchId: string;
       patientNo: string;
       qrToken: string;
-      medicalProfile: Record<string, string | undefined>;
+      medicalProfile: MedicalProfileData;
     },
   ) {
     return prisma.$transaction(async (tx) => {
@@ -154,6 +166,7 @@ export const patientRepository = {
           mobile: data.mobile,
           email: data.email,
           age: data.age,
+          dateOfBirth: data.dateOfBirth,
           sex: data.sex,
           address: data.address,
           occupation: data.occupation,
@@ -179,31 +192,35 @@ export const patientRepository = {
       branchId: string;
       patientNo: string;
       qrToken: string;
-      medicalProfile: Record<string, string | undefined>;
+      medicalProfile: MedicalProfileData;
+      registrationRequestKey?: string;
+      registrationRequestDigest?: string;
     },
+    db: DbTransaction = prisma,
   ) {
-    return prisma.$transaction(async (tx) => {
-      return tx.patient.create({
-        data: {
-          personId: data.personId,
-          branchId: data.branchId,
-          patientNo: data.patientNo,
-          qrToken: data.qrToken,
-          fullName: data.fullName,
-          mobile: data.mobile,
-          email: data.email,
-          age: data.age,
-          sex: data.sex,
-          address: data.address,
-          occupation: data.occupation,
-          maritalStatus: data.maritalStatus,
-          registrationSource: 'DIRECT_PATIENT_REGISTRATION',
-          medicalProfile: {
-            create: data.medicalProfile,
-          },
+    return db.patient.create({
+      data: {
+        personId: data.personId,
+        branchId: data.branchId,
+        patientNo: data.patientNo,
+        qrToken: data.qrToken,
+        fullName: data.fullName,
+        mobile: data.mobile,
+        email: data.email,
+        age: data.age,
+        dateOfBirth: data.dateOfBirth,
+        sex: data.sex,
+        address: data.address,
+        occupation: data.occupation,
+        maritalStatus: data.maritalStatus,
+        registrationRequestKey: data.registrationRequestKey,
+        registrationRequestDigest: data.registrationRequestDigest,
+        registrationSource: 'DIRECT_PATIENT_REGISTRATION',
+        medicalProfile: {
+          create: data.medicalProfile,
         },
-        include: { branch: true, lead: true, medicalProfile: true },
-      });
+      },
+      include: { branch: true, lead: true, medicalProfile: true },
     });
   },
 
@@ -217,7 +234,7 @@ export const patientRepository = {
   submitQrProfile(
     qrToken: string,
     patientData: Partial<PatientInput>,
-    medicalData: Record<string, string | undefined>,
+    medicalData: MedicalProfileData,
   ) {
     return prisma.$transaction(async (tx) => {
       const patient = await tx.patient.update({
@@ -238,16 +255,23 @@ export const patientRepository = {
     });
   },
 
-  update(id: string, data: Partial<PatientInput>) {
-    return prisma.patient.update({
-      where: { id },
-      data,
-      include: { branch: true, lead: true, medicalProfile: true },
-    });
+  async assertUniqueContact(tx: DbTransaction, input: { mobile: string; email?: string | null }, excludeId = '') {
+    const mobile = normalizeMobile(input.mobile);
+    const email = normalizeEmail(input.email) ?? '';
+    if (mobile.length < 8) throw new HttpError(400, 'Enter a valid mobile number');
+    const locks = [`patient-mobile:${mobile}`, ...(email ? [`patient-email:${email}`] : [])].sort();
+    for (const key of locks) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+    const duplicates = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Patient"
+      WHERE "deletedAt" IS NULL AND id <> ${excludeId}
+        AND (right(regexp_replace(mobile, '[^0-9]', '', 'g'), 10) = ${mobile}
+          OR (${email} <> '' AND lower(trim(email)) = ${email}))
+      LIMIT 1`;
+    if (duplicates.length) throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
   },
 
-  upsertMedicalProfile(patientId: string, data: MedicalProfileData, updatedById?: string, reason?: string) {
-    return prisma.$transaction(async (tx) => {
+  upsertMedicalProfile(patientId: string, data: MedicalProfileData, updatedById?: string, reason?: string, transaction?: DbTransaction) {
+    const save = async (tx: DbTransaction) => {
       const previous = await tx.medicalProfile.findUnique({ where: { patientId } });
       const profile = await tx.medicalProfile.upsert({
         where: { patientId },
@@ -264,6 +288,7 @@ export const patientRepository = {
         },
       });
       return profile;
-    });
+    };
+    return transaction ? save(transaction) : prisma.$transaction(save);
   },
 };

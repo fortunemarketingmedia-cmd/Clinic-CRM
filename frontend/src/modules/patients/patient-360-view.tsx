@@ -20,12 +20,13 @@ import { useSessionStore } from '@/store/session-store';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Appointment, ClinicResource } from '@/types/appointment';
 import type { Branch } from '@/types/branch';
-import type { ClinicalEncounter, Patient360 } from '@/types/clinical';
+import { treatmentAreaLabels, type ClinicalEncounter, type Patient360 } from '@/types/clinical';
 import type { StaffMember } from '@/types/front-desk';
 import type { PatientSession, TreatmentPackage } from '@/types/patient';
 import { AppointmentRecordActions } from '../appointments/appointment-record-actions';
 import { ConsultationBookingDialog } from '../appointments/consultation-booking-dialog';
 const RoomBookingDialog = dynamic(() => import('../front-desk/schedules-view').then((module) => module.RoomBookingDialog), { loading: () => <PageSkeleton /> });
+import { PatientNotesPanel } from './patient-notes-panel';
 import { PatientFollowUpsPanel } from './patient-follow-ups-panel';
 const PatientDocumentsPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientDocumentsPanel), { loading: () => <PageSkeleton /> });
 const PatientGalleryPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientGalleryPanel), { loading: () => <PageSkeleton /> });
@@ -101,7 +102,7 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
     <Card className="flex flex-wrap items-center justify-between gap-4 sm:p-6">
       <div className="flex min-w-0 items-center gap-4"><span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary-soft text-lg font-semibold text-primary">{initials}</span><div className="min-w-0"><h1 className="break-words text-2xl font-semibold">{patient.fullName}</h1><div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground"><span className="rounded-md bg-muted px-2 py-0.5 font-medium text-foreground">{patient.patientNo}</span><span>{patient.mobile}</span>{patient.branch?.name ? <span>{patient.branch.name}</span> : null}</div></div></div>
       <div className="flex flex-wrap items-center gap-2">
-        {canOperate ? <EditButton label="Edit details" className="h-10 px-3 text-sm" onClick={() => setEditingPatient(true)} /> : null}
+        {canOperate ? <EditButton label="Edit Patient Details" className="h-10 px-3 text-sm" onClick={() => setEditingPatient(true)} /> : null}
         <DeleteRecordButton kind="patient" id={patient.id} what="patient" name={`${patient.fullName} · ${patient.patientNo}`} className="h-10 px-3 text-sm" warning="Their open follow-ups, tasks, waitlist entries and upcoming appointments are removed as well. Bills, signed consents and prescriptions stay in the audit records." onDeleted={() => router.push('/clients')} />
         {canStartConsultation && activeConsultation ? <Button type="button" disabled={startConsultation.isPending} onClick={() => startConsultation.mutate()}><Stethoscope className="size-4" />{startConsultation.isPending ? 'Starting...' : activeConsultation.status === 'IN_CONSULTATION' ? 'Continue consultancy' : 'Start consultancy'}</Button> : null}
       </div>
@@ -118,7 +119,7 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
 
     <div className="overflow-x-auto pb-1"><div role="tablist" className="inline-flex min-w-max gap-1 rounded-full bg-white/70 p-1 ring-1 ring-white">{tabs.filter((item) => canBill || item !== 'Billing').map((item) => <button key={item} role="tab" aria-selected={tab === item} className={`rounded-full px-4 py-2 text-[13.5px] font-medium transition-colors ${tab === item ? 'bg-deep text-white shadow-sm' : 'text-muted-foreground hover:bg-white hover:text-foreground'}`} onClick={() => setTab(item)}>{item}</button>)}</div></div>
 
-    {tab === 'Overview' ? <Overview patient={patient} canSeeFinance={canBill} onChooseTreatment={() => setTab('Treatment')} /> : null}
+    {tab === 'Overview' ? <Overview patient={patient} canAddNotes={canOperate} canSeeFinance={canBill} onChooseTreatment={() => setTab('Treatment')} /> : null}
     {tab === 'Appointments' ? <AppointmentsPanel patient={patient} canEdit={canOperate} invalidate={invalidate} /> : null}
     {tab === 'Care History' ? <CareHistoryPanel patient={patient} canEditRecords={canOperate} canEditNotes={canClinical} canEditPackages={canBill} canSeeFinance={canBill} invalidate={invalidate} onChooseTreatment={() => setTab('Treatment')} /> : null}
     {tab === 'Billing' ? <BillingPanel patient={patient} canBill={canBill} invalidate={invalidate} /> : null}
@@ -211,6 +212,19 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
     <Card><div className="flex items-center gap-2"><CalendarCheck2 className="size-5 text-primary" /><h3 className="font-semibold">Packages & session progress</h3></div>{packages.length ? <div className="mt-3 grid gap-3 lg:grid-cols-2">{packages.map((item) => { const remaining = Math.max(0, item.totalSessions - item.completedSessions); return <div key={item.id} className="rounded-xl border p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">Purchased {format(item.purchaseDate)} · {label(item.status ?? 'ACTIVE')}</div></div><div className="flex flex-col items-end gap-2"><span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{remaining} remaining</span><div className="flex gap-1.5">{canEditPackages ? <EditButton onClick={() => setEditingPackage(item)} /> : null}<DeleteRecordButton kind="package" id={item.id} what="package" name={item.name} warning="Sittings already recorded against this package are not changed." onDeleted={invalidate} /></div></div></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${item.totalSessions ? Math.min(100, item.completedSessions / item.totalSessions * 100) : 0}%` }} /></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{item.completedSessions}/{item.totalSessions} completed</span><span>Paid Rs {Number(item.paidAmount).toLocaleString('en-IN')}</span></div>{item.expiryDate ? <p className="mt-2 text-xs text-muted-foreground">Valid until {format(item.expiryDate)}</p> : null}</div>; })}</div> : <div className="py-8 text-center text-sm text-muted-foreground">No packages purchased.</div>}</Card>
     <div className="grid gap-4 xl:grid-cols-2"><Card><div className="flex items-center gap-2"><Stethoscope className="size-5 text-primary" /><h3 className="font-semibold">Consultations & treatment records</h3></div><div className="mt-3 space-y-2">{(patient.sessions ?? []).map((session) => <div key={session.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(session.treatmentType)}</div><div className="flex gap-1.5">{canEditRecords ? <EditButton onClick={() => setEditingRecord(session)} /> : null}<DeleteRecordButton kind="treatment-record" id={session.id} what="treatment record" name={`${label(session.treatmentType)} · ${format(session.visitDate)}`} onDeleted={invalidate} /></div></div><div className="mt-1 text-xs text-muted-foreground">{format(session.visitDate)} · {session.doctorConsulted || 'Provider not recorded'}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment taken" value={session.treatmentTaken || session.treatmentSuggested} /><Detail title="Diagnosis" value={session.diagnosis} /></dl></div>)}{(patient.clinicalEncounters ?? []).map((encounter) => <div key={encounter.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(encounter.type)}</div>{encounterLocked(encounter) ? <LockedBadge /> : <div className="flex gap-1.5">{canEditNotes ? <EditButton onClick={() => setEditingEncounter(encounter)} /> : null}<DeleteRecordButton kind="encounter" id={encounter.id} what="consultation note" name={`${label(encounter.type)} · ${format(encounter.visitDate)}`} onDeleted={invalidate} /></div>}</div><div className="mt-1 text-xs text-muted-foreground">{format(encounter.visitDate)} · Dr. {encounter.doctor.name}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment advised" value={encounter.treatmentAdvised} /><Detail title="Diagnosis" value={encounter.diagnosis} /></dl></div>)}{!(patient.sessions?.length || patient.clinicalEncounters?.length) ? <div className="py-8 text-center text-sm text-muted-foreground">No consultation or treatment records.</div> : null}</div></Card>
     {canSeeFinance ? <Card><div className="flex items-center gap-2"><CircleDollarSign className="size-5 text-primary" /><h3 className="font-semibold">Charges & payments</h3></div><div className="mt-3 space-y-2">{invoices.map((invoice) => { const invoicePaid = Number(invoice.paidAmount ?? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)); return <div key={invoice.id} className="rounded-lg border p-3"><div className="flex items-start justify-between gap-3"><div><div className="font-medium">{invoice.items?.map((item) => item.description).join(', ') || invoice.invoiceNo}</div><div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} · {format(invoice.invoiceDate)}</div></div><span className="text-sm font-semibold">Rs {Number(invoice.totalAmount).toLocaleString('en-IN')}</span></div><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Paid: Rs {invoicePaid.toLocaleString('en-IN')}</span><span>Method: {invoice.payments[0]?.mode ? label(invoice.payments[0].mode) : 'Not recorded'}</span><span>Status: {label(invoice.status)}</span></div></div>; })}{!invoices.length ? <div className="py-8 text-center text-sm text-muted-foreground">No charges or payments recorded.</div> : null}</div></Card> : null}</div>
+    {patient.procedureSessions?.some((record) => record.status !== 'CANCELLED') ? <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Treatment sittings</h3>
+        <Button type="button" variant="secondary" onClick={onChooseTreatment}>Open treatment records</Button>
+      </div>
+      <ul className="mt-3 divide-y divide-border">
+        {patient.procedureSessions.filter((record) => record.status !== 'CANCELLED').map((record) => <li key={record.id} className="py-3 text-sm">
+          <strong>{record.procedureName}{record.sittingName ? ` · ${record.sittingName}` : ''}</strong>
+          <div className="text-xs text-muted-foreground">{format(record.performedAt ?? record.createdAt)} · {record.practitioner.name}</div>
+          <div>{[record.treatmentAreas?.map((area) => treatmentAreaLabels[area]).join(', '), record.treatmentArea].filter(Boolean).join(' · ')}</div>
+        </li>)}
+      </ul>
+    </Card> : null}
     {editingRecord ? <TreatmentRecordEditDialog patientId={patient.id} session={editingRecord} onClose={() => setEditingRecord(null)} onSaved={invalidate} /> : null}
     {editingEncounter ? <EncounterEditDialog encounter={editingEncounter} onClose={() => setEditingEncounter(null)} onSaved={invalidate} /> : null}
     {editingPackage ? <PackageEditDialog item={editingPackage} onClose={() => setEditingPackage(null)} onSaved={invalidate} /> : null}
@@ -287,75 +301,83 @@ function ChangeAppointmentRoomModal({ appointment, onClose, onSaved }: { appoint
   </div>;
 }
 
-function Overview({ patient, canSeeFinance, onChooseTreatment }: { patient: Patient360; canSeeFinance: boolean; onChooseTreatment: () => void }) {
-  const latestAppointment = patient.summary.lastVisit;
+function Overview({ patient, canSeeFinance, canAddNotes, onChooseTreatment }: {
+  patient: Patient360; canSeeFinance: boolean; canAddNotes: boolean; onChooseTreatment: () => void;
+}) {
   const profile = patient.medicalProfile;
   const registrationSource = patient.registrationSource ?? patient.lead?.source;
   const consent = (allowed?: boolean) => <StatusBadge tone={allowed ? 'success' : 'neutral'}>{allowed ? 'Allowed' : 'Not recorded'}</StatusBadge>;
-  return <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-    <div className="min-w-0 space-y-4">
-      <TreatmentConsentsCard patient={patient} description="What the patient is going for, with the signed consent beside each treatment." onOpenTreatmentTab={onChooseTreatment} />
-      <Card className="sm:p-6">
-        <h2 className="text-[15px] font-semibold">Medical background</h2>
-        <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <Detail title="Skin concern" value={profile?.skinConcern} />
-          <Detail title="Hair concern" value={profile?.hairConcern} />
-          <Detail title="Medical history" value={profile?.medicalHistory} />
-          <Detail title="Surgical history" value={profile?.surgicalHistory} />
-          <Detail title="Current medicines" value={profile?.currentMedications} />
-          <Detail title="Drug allergies" value={profile?.allergyToDrugs} />
-          <Detail title="Product allergies" value={profile?.productAllergies} />
-          <Detail title="Food allergies" value={profile?.foodAllergies} />
-          <Detail title="Pregnancy status" value={profile?.pregnancyStatus} />
-          <Detail title="Clinical alerts" value={profile?.clinicalAlerts} />
-        </dl>
-      </Card>
-      <Card className="sm:p-6">
-        <h2 className="text-[15px] font-semibold">Personal details</h2>
-        <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <Detail title="Full name" value={patient.fullName} />
-          <Detail title="Client no." value={patient.patientNo} />
-          <Detail title="Age" value={patient.age ? String(patient.age) : undefined} />
-          <Detail title="Sex" value={patient.sex ? label(patient.sex) : undefined} />
-          <Detail title="Marital status" value={patient.maritalStatus} />
-          <Detail title="Occupation" value={patient.occupation} />
-          <div className="sm:col-span-2"><Detail title="Address" value={patient.address} /></div>
-        </dl>
-      </Card>
+  const dateOfBirth = patient.dateOfBirth ? new Date(patient.dateOfBirth).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' }) : undefined;
+
+  return <div className="space-y-4">
+    <div className="grid gap-4 lg:grid-cols-3">
+      <ProfileCard title="Personal details" fields={[
+        ['Full name', patient.fullName], ['Patient ID', patient.patientNo],
+        ['Date of birth', dateOfBirth], ['Age', patient.age == null ? undefined : String(patient.age)],
+        ['Sex', patient.sex ? label(patient.sex) : undefined], ['Marital status', patient.maritalStatus],
+        ['Occupation', patient.occupation],
+      ]} />
+      <ProfileCard title="Contact details" fields={[
+        ['Mobile', patient.mobile], ['Email', patient.email], ['Address', patient.address],
+      ]} />
+      <ProfileCard title="Registration and referral" fields={[
+        ['Assigned branch', patient.branch?.name],
+        ['Branch phone', /[1-9]/.test((patient.branch?.phone ?? '').replace(/^\+91/, '')) ? patient.branch?.phone : undefined],
+        ['Referred by', profile?.referredBy], ['Assigned doctor', patient.assignedDoctor?.name],
+        ['Registration source', registrationSource ? label(registrationSource) : undefined],
+        ['Registered', format(patient.registeredAt ?? patient.createdAt)], ['Last updated', format(patient.updatedAt)],
+      ]} />
     </div>
-    <aside className="min-w-0 space-y-4">
-      <Card>
-        <h2 className="text-[15px] font-semibold">Clinic status</h2>
-        <dl className="mt-2">
-          <Row title="Client status" value={patient.status ? <StatusBadge tone={patient.status === 'ACTIVE' ? 'success' : 'neutral'}>{label(patient.status)}</StatusBadge> : undefined} />
-          <Row title="Primary concern" value={patient.primaryConcern ?? profile?.skinConcern ?? profile?.hairConcern} />
-          <Row title="Active treatment" value={patient.summary.activeTreatmentPlan?.concern} />
-          <Row title="Latest visit" value={format(latestAppointment?.appointmentAt ?? patient.lastVisitAt)} />
-          {canSeeFinance ? <Row title="Outstanding" value={`Rs ${patient.summary.outstandingAmount.toLocaleString('en-IN')}`} /> : null}
-        </dl>
-      </Card>
-      <Card>
-        <h2 className="text-[15px] font-semibold">Contact & registration</h2>
-        <dl className="mt-2">
-          <Row title="Mobile" value={patient.mobile} />
-          <Row title="Email" value={patient.email} />
-          <Row title="Branch" value={patient.branch?.name} />
-          <Row title="Branch phone" value={/[1-9]/.test((patient.branch?.phone ?? '').replace(/^\+91/, '')) ? patient.branch?.phone : undefined} />
-          <Row title="Source" value={registrationSource ? label(registrationSource) : undefined} />
-          <Row title="Registered" value={format(patient.registeredAt ?? patient.createdAt)} />
-          <Row title="Last updated" value={format(patient.updatedAt)} />
-        </dl>
-      </Card>
-      <Card>
-        <h2 className="text-[15px] font-semibold">Consent & communication</h2>
-        <dl className="mt-2">
-          <Row title="Transactional messages" value={consent(patient.person?.transactionalConsent)} />
-          <Row title="Appointment notifications" value={consent(patient.person?.appointmentNotificationConsent)} />
-          <Row title="Marketing messages" value={consent(patient.person?.marketingConsent)} />
-          <Row title="Data processing" value={consent(patient.person?.dataProcessingConsent)} />
-        </dl>
-      </Card>
-    </aside>
+    {canAddNotes ? <PatientNotesPanel patientId={patient.id} /> : null}
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-4">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ProfileCard title="Concerns and medical history" fields={[
+            ['Skin concern', profile?.skinConcern], ['Hair concern', profile?.hairConcern],
+            ['Medical history', profile?.medicalHistory], ['Surgical history', profile?.surgicalHistory],
+            ['Family history', profile?.familyHistory], ['Keloid or hypertrophic scars', profile?.keloidOrHypertrophicScar],
+            ['Previous aesthetic procedures', profile?.previousAestheticProcedures],
+            ['Registration notes', profile?.notes],
+          ]} />
+          <ProfileCard title="Medicines, products and allergies" fields={[
+            ['Current medicines', profile?.currentMedications], ['Drug allergies', profile?.allergyToDrugs],
+            ['Product allergies', profile?.productAllergies], ['Food allergies', profile?.foodAllergies],
+            ['Hair products used', profile?.hairProductsUsed], ['Products currently used', profile?.productsCurrentlyUsed],
+            ['Clinical alerts', profile?.clinicalAlerts], ['Critical alert', profile ? (profile.criticalAlert ? 'Yes' : 'No') : undefined],
+          ]} />
+          <ProfileCard title="Lifestyle and reproductive health" fields={[
+            ['Smoking status', profile?.smokingStatus], ['Alcohol history', profile?.alcoholHistory],
+            ['Menstrual history', profile?.menstrualHistory], ['Pregnancy status', profile?.pregnancyStatus],
+            ['Breastfeeding status', profile?.breastfeedingStatus],
+          ]} />
+          {patient.registrationFields?.length ? <ProfileCard title="Additional registration responses" fields={patient.registrationFields.map(({ label: title, value }) => [
+            title, Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value == null ? undefined : String(value),
+          ])} /> : null}
+        </div>
+        <TreatmentConsentsCard patient={patient} description="What the patient is going for, with the signed consent beside each treatment." onOpenTreatmentTab={onChooseTreatment} />
+      </div>
+      <aside className="min-w-0 space-y-4">
+        <Card>
+          <h2 className="text-[15px] font-semibold">Clinic status</h2>
+          <dl className="mt-2">
+            <Row title="Client status" value={patient.status ? <StatusBadge tone={patient.status === 'ACTIVE' ? 'success' : 'neutral'}>{label(patient.status)}</StatusBadge> : undefined} />
+            <Row title="Primary concern" value={patient.primaryConcern ?? profile?.skinConcern ?? profile?.hairConcern} />
+            <Row title="Active treatment" value={patient.summary.activeTreatmentPlan?.concern} />
+            <Row title="Latest visit" value={format(patient.summary.lastVisit?.appointmentAt ?? patient.lastVisitAt)} />
+            {canSeeFinance ? <Row title="Outstanding" value={`Rs ${patient.summary.outstandingAmount.toLocaleString('en-IN')}`} /> : null}
+          </dl>
+        </Card>
+        <Card>
+          <h2 className="text-[15px] font-semibold">Consent and communication</h2>
+          <dl className="mt-2">
+            <Row title="Transactional messages" value={consent(patient.person?.transactionalConsent)} />
+            <Row title="Appointment notifications" value={consent(patient.person?.appointmentNotificationConsent)} />
+            <Row title="Marketing messages" value={consent(patient.person?.marketingConsent)} />
+            <Row title="Data processing" value={consent(patient.person?.dataProcessingConsent)} />
+          </dl>
+        </Card>
+      </aside>
+    </div>
   </div>;
 }
 function Row({ title, value }: { title: string; value?: React.ReactNode }) { return <div className="flex items-start justify-between gap-4 border-b border-border py-2.5 text-[13px] last:border-b-0"><dt className="shrink-0 text-muted-foreground">{title}</dt><dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value || <span className="font-normal text-muted-foreground">Not recorded</span>}</dd></div>; }

@@ -1,25 +1,16 @@
-import { Sex } from '@prisma/client';
 import { z } from 'zod';
+import { birthDateSchema, createPatientSchema } from './patient.validation.js';
+import { normalizeMobile } from '../utils/identity.js';
 
-export const qrRegistrationSchema = z.object({
-  branchId: z.string().optional(),
-  referredBy: z.string().optional(),
-  fullName: z.string().min(2),
-  email: z.preprocess((value) => typeof value === 'string' && !value.trim() ? undefined : value, z.string().email().optional()),
-  age: z.coerce.number().int().positive().optional(),
-  sex: z.nativeEnum(Sex).optional(),
-  mobile: z.string().min(8),
-  address: z.string().optional(),
-  maritalStatus: z.string().optional(),
-  occupation: z.string().optional(),
-  skinConcern: z.string().optional(),
-  hairConcern: z.string().optional(),
-  medicalHistory: z.string().optional(),
-  currentMedications: z.string().optional(),
-  allergyToDrugs: z.string().optional(),
-  keloidOrHypertrophicScar: z.string().optional(),
-  productsCurrentlyUsed: z.string().optional(),
-  menstrualHistory: z.string().optional(),
-  pregnancyStatus: z.string().optional(),
-  notes: z.string().optional(),
-}).passthrough();
+export const qrRegistrationSchema = createPatientSchema.extend({
+  branchId: z.string().min(1).optional(),
+  fullName: z.string().trim().min(2),
+  mobile: z.string().trim().min(8).refine((value) => normalizeMobile(value).length >= 8, 'Enter a valid mobile number'),
+  dateOfBirth: z.preprocess((value) => value === '' ? undefined : value, birthDateSchema.optional()),
+  age: z.preprocess((value) => value === '' ? undefined : value, z.coerce.number().int().positive().max(120).optional()),
+  sex: z.preprocess((value) => value === '' ? undefined : value, createPatientSchema.shape.sex),
+}).catchall(z.unknown());
+
+export const qrBatchSchema = z.object({
+  registrations: z.array(z.object({ key: z.uuid(), values: z.unknown() })).min(1).max(5),
+}).refine(({ registrations }) => new Set(registrations.map(({ key }) => key)).size === registrations.length, 'Each registration needs a different key');

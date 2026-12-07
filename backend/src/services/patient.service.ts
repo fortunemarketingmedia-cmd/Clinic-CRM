@@ -1,8 +1,15 @@
+import crypto from 'node:crypto';
+import type { z } from 'zod';
+import { prisma, type DbTransaction } from '../config/db.js';
+import { normalizeEmail, normalizeMobile } from '../utils/identity.js';
+import type { AuditContext } from './audit.service.js';
+import type { patientDetailsSchema, createPatientSchema } from '../validations/patient.validation.js';
+import { additionalRegistrationFields, registrationProfile, type RegistrationInput } from './patient-registration-fields.js';
 import type { EnquirySource, LeadStatus as LeadStatusType, Prisma, Role, Sex } from '@prisma/client';
 import { LeadStatus, Role as RoleEnum } from '@prisma/client';
 import { branchRepository } from '../repositories/branch.repository.js';
 import { leadRepository } from '../repositories/lead.repository.js';
-import { patientRepository, type MedicalProfileData } from '../repositories/patient.repository.js';
+import { patientRepository, registrationSubmissionQuery, type MedicalProfileData } from '../repositories/patient.repository.js';
 import { timelineRepository } from '../repositories/timeline.repository.js';
 import { HttpError } from '../utils/http-error.js';
 import { personService } from './person.service.js';
@@ -23,6 +30,8 @@ async function ensureBranchExists(branchId?: string) {
   if (!branch) throw new HttpError(404, 'Branch not found');
 }
 
+const staffRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
+
 async function registrationTemplate(branchId?: string) { return formsRepository.findPublishedRegistrationTemplate(branchId); }
 
 async function validateRegistrationSubmission(branchId: string | undefined, values: Record<string, unknown>) {
@@ -33,7 +42,7 @@ async function validateRegistrationSubmission(branchId: string | undefined, valu
 
 async function recordRegistrationSubmission(patientId: string, branchId: string | undefined, values: Record<string, unknown>, metadata?: { ipAddress?: string; deviceMetadata?: string }) {
   const template = await validateRegistrationSubmission(branchId, values); if (!template?.versions[0]) return;
-  await formsRepository.createSubmission({ templateId: template.id, templateVersionId: template.versions[0].id, patientId, values: values as Prisma.InputJsonValue, status: 'SUBMITTED', ipAddress: metadata?.ipAddress, deviceMetadata: metadata?.deviceMetadata });
+  await formsRepository.createSubmission({ templateId: template.id, templateVersionId: template.versions[0].id, patientId, values: JSON.parse(JSON.stringify(values)) as Prisma.InputJsonValue, status: 'SUBMITTED', ipAddress: metadata?.ipAddress, deviceMetadata: metadata?.deviceMetadata });
 }
 
 async function bookQrAppointment(patient: { id: string; patientNo: string; leadId?: string | null }, submittedAt: Date) {
@@ -50,6 +59,35 @@ async function bookQrAppointment(patient: { id: string; patientNo: string; leadI
   return result.appointment;
 }
 
+function registrationDemographics(input: RegistrationInput) {
+  const { fullName, mobile, email, age, dateOfBirth, sex, address, maritalStatus, occupation } = input;
+  return { fullName, mobile, email, age, dateOfBirth, sex, address, maritalStatus, occupation };
+}
+
+type RegistrationRequest = { key: string; digest: string };
+
+async function createDirectRegistration(tx: DbTransaction, input: RegistrationInput, branchId: string, request?: RegistrationRequest) {
+  await patientRepository.assertUniqueContact(tx, input);
+  const person = await personService.findOrCreate({
+    fullName: input.fullName, primaryMobile: input.mobile, email: input.email, address: input.address,
+    sex: input.sex, dateOfBirth: input.dateOfBirth, preferredBranchId: branchId,
+  }, tx);
+  await tx.$executeRaw`SELECT id FROM "Person" WHERE id = ${person.id} FOR UPDATE`;
+  if (await tx.patient.findUnique({ where: { personId: person.id }, select: { id: true } })) {
+    throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
+  }
+  return patientRepository.createFromClinicQr({
+    ...registrationDemographics(input), branchId, personId: person.id, patientNo: await patientRepository.nextPatientNo(tx),
+    qrToken: patientRepository.createQrToken(), medicalProfile: registrationProfile(input),
+    registrationRequestKey: request?.key, registrationRequestDigest: request?.digest,
+  }, tx);
+}
+
+export function registrationDigest(values: unknown) {
+  const payload = Object.entries(values as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+
 export const patientService = {
   async listPatients(filters: { branchId?: string; search?: string; leadStatus?: LeadStatusType; leadSource?: EnquirySource; page: number; pageSize: number; role: Role }) {
     requireBranchForReceptionist(filters.role, filters.branchId);
@@ -58,13 +96,13 @@ export const patientService = {
   },
 
   async getPatient(id: string, role?: Role) {
-    const patient = await patientRepository.findById(id);
-    if (!patient) throw new HttpError(404, 'Patient not found');
-    const clinicalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
-    if (role && !clinicalRoles.includes(role)) {
+    const record = await patientRepository.findById(id);
+    if (!record) throw new HttpError(404, 'Patient not found');
+    const { formSubmissions, registrationOverrides, ...patient } = record;
+    if (role && !staffRoles.includes(role)) {
       return { ...patient, medicalProfile: undefined, sessions: undefined, files: undefined };
     }
-    return { ...patient, files: undefined };
+    return { ...patient, registrationFields: additionalRegistrationFields(formSubmissions[0], registrationOverrides), files: undefined };
   },
 
   async getPatientTimeline(id: string) {
@@ -137,68 +175,15 @@ export const patientService = {
     return patient;
   },
 
-  async createPatient(input: {
-    branchId: string;
-    referredBy?: string;
-    fullName: string;
-    email?: string;
-    age?: number;
-    sex?: Sex;
-    mobile: string;
-    address?: string;
-    maritalStatus?: string;
-    occupation?: string;
-    skinConcern?: string;
-    hairConcern?: string;
-    medicalHistory?: string;
-    currentMedications?: string;
-    allergyToDrugs?: string;
-    keloidOrHypertrophicScar?: string;
-    productsCurrentlyUsed?: string;
-    menstrualHistory?: string;
-    pregnancyStatus?: string;
-    notes?: string;
-  }) {
+  async createPatient(input: z.infer<typeof createPatientSchema>) {
     await ensureBranchExists(input.branchId);
-    const duplicates = await patientRepository.findDuplicates({ mobile: input.mobile, email: input.email });
-    if (duplicates.length) throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
-
-    const person = await personService.findOrCreate({ fullName: input.fullName, primaryMobile: input.mobile, email: input.email, address: input.address, preferredBranchId: input.branchId });
-    const patient = await patientRepository.createFromClinicQr({
-      branchId: input.branchId,
-      personId: person.id,
-      patientNo: await patientRepository.nextPatientNo(),
-      qrToken: patientRepository.createQrToken(),
-      fullName: input.fullName,
-      mobile: input.mobile,
-      email: input.email,
-      age: input.age,
-      sex: input.sex,
-      address: input.address,
-      maritalStatus: input.maritalStatus,
-      occupation: input.occupation,
-      medicalProfile: {
-        referredBy: input.referredBy,
-        skinConcern: input.skinConcern,
-        hairConcern: input.hairConcern,
-        medicalHistory: input.medicalHistory,
-        currentMedications: input.currentMedications,
-        allergyToDrugs: input.allergyToDrugs,
-        keloidOrHypertrophicScar: input.keloidOrHypertrophicScar,
-        productsCurrentlyUsed: input.productsCurrentlyUsed,
-        menstrualHistory: input.menstrualHistory,
-        pregnancyStatus: input.pregnancyStatus,
-        notes: input.notes,
-      },
+    return prisma.$transaction(async (tx) => {
+      const patient = await createDirectRegistration(tx, input, input.branchId);
+      await tx.timelineEvent.create({ data: {
+        patientId: patient.id, type: 'PATIENT_CREATED', title: 'Patient created', description: patient.patientNo,
+      } });
+      return patient;
     });
-    await timelineRepository.create({
-      leadId: patient.leadId ?? undefined,
-      patientId: patient.id,
-      type: 'PATIENT_CREATED',
-      title: 'Patient created',
-      description: patient.patientNo,
-    });
-    return patient;
   },
 
   async importPatients(input: {
@@ -229,28 +214,75 @@ export const patientService = {
     return { received: input.rows.length, imported, skipped, failed: input.rows.length - imported - skipped, errors };
   },
 
-  async updatePatient(
-    id: string,
-    input: Partial<{
-      fullName: string;
-      mobile: string;
-      email: string | null;
-      age: number | null;
-      sex: Sex | null;
-      address: string | null;
-      occupation: string | null;
-      maritalStatus: string | null;
-    }>,
-  ) {
-    await this.getPatient(id);
-    const patient = await patientRepository.update(id, input);
-    await timelineRepository.create({
-      leadId: patient.leadId ?? undefined,
-      patientId: patient.id,
-      type: 'PATIENT_UPDATED',
-      title: 'Patient details updated',
+  async updatePatient(id: string, input: z.infer<typeof patientDetailsSchema>, actor: AuditContext & { userId: string; role: Role }) {
+    if (!staffRoles.includes(actor.role)) throw new HttpError(403, 'Patient details can only be edited by clinic staff');
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "Patient" WHERE id = ${id} FOR UPDATE`;
+      const existing = await tx.patient.findUnique({
+        where: { id }, omit: { registrationOverrides: false }, include: { formSubmissions: registrationSubmissionQuery },
+      });
+      if (!existing) throw new HttpError(404, 'Patient not found');
+      const { medicalProfile, registrationOverrides, ...details } = input;
+      const branchId = details.branchId ?? existing.branchId;
+      const transferred = branchId !== existing.branchId;
+      if (transferred) {
+        if (!await tx.branch.findUnique({ where: { id: branchId }, select: { id: true } })) throw new HttpError(404, 'Branch not found');
+        if (actor.role === RoleEnum.RECEPTIONIST && !await tx.userBranch.findUnique({
+          where: { userId_branchId: { userId: actor.userId, branchId } }, select: { userId: true },
+        })) throw new HttpError(403, 'You cannot assign patients to this branch');
+      }
+      if ((details.mobile !== undefined && normalizeMobile(details.mobile) !== normalizeMobile(existing.mobile)) ||
+          (details.email !== undefined && normalizeEmail(details.email) !== normalizeEmail(existing.email))) {
+        await patientRepository.assertUniqueContact(tx, {
+          mobile: details.mobile ?? existing.mobile, email: details.email === undefined ? existing.email : details.email,
+        }, id);
+      }
+      const previous: Record<string, unknown> = {};
+      const updated: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(details) as [keyof typeof details, unknown][]) {
+        if (String(value) === String(existing[key])) continue;
+        previous[key] = existing[key];
+        updated[key] = value;
+      }
+      let overrides: Prisma.InputJsonValue | undefined;
+      if (registrationOverrides && Object.keys(registrationOverrides).length) {
+        const fields = additionalRegistrationFields(existing.formSubmissions[0], existing.registrationOverrides);
+        for (const key of Object.keys(registrationOverrides)) {
+          if (!fields.some((field) => field.key === key && field.editable)) throw new HttpError(400, 'Only editable registration responses can be changed');
+        }
+        previous.registrationOverrides = existing.registrationOverrides;
+        overrides = { ...existing.registrationOverrides as Record<string, Prisma.JsonValue>, ...registrationOverrides };
+        updated.registrationOverrides = overrides;
+      }
+      await tx.patient.update({ where: { id }, data: { ...details, registrationOverrides: overrides } });
+      if (existing.personId) {
+        await tx.person.update({ where: { id: existing.personId }, data: {
+          fullName: details.fullName, primaryMobile: details.mobile,
+          normalizedMobile: details.mobile === undefined ? undefined : normalizeMobile(details.mobile),
+          email: details.email, normalizedEmail: details.email === undefined ? undefined : normalizeEmail(details.email) ?? null,
+          address: details.address, sex: details.sex, dateOfBirth: details.dateOfBirth,
+          preferredBranchId: transferred ? branchId : undefined,
+        } });
+      }
+      if (medicalProfile) {
+        const { reasonForChange, ...profile } = medicalProfile;
+        await patientRepository.upsertMedicalProfile(id, profile, actor.userId, reasonForChange, tx);
+        updated.medicalProfileUpdated = true;
+      }
+      if (!Object.keys(updated).length) return;
+      const { userId, ipAddress, device, correlationId } = actor;
+      await tx.auditLog.create({ data: {
+        userId, ipAddress, device, correlationId, branchId, entity: 'Patient', entityId: id,
+        action: transferred ? 'PATIENT_BRANCH_TRANSFERRED' : 'PATIENT_UPDATED',
+        previousValue: JSON.parse(JSON.stringify(previous)), newValue: JSON.parse(JSON.stringify(updated)),
+      } });
+      await tx.timelineEvent.create({ data: {
+        patientId: id, leadId: existing.leadId, createdById: actor.userId,
+        type: transferred ? 'PATIENT_BRANCH_TRANSFERRED' : 'PATIENT_UPDATED',
+        title: transferred ? 'Patient branch changed' : 'Patient details updated',
+      } });
     });
-    return patient;
+    return this.getPatient(id, actor.role);
   },
 
   async upsertMedicalProfile(patientId: string, input: MedicalProfileData & { reasonForChange?: string }, updatedById?: string) {
@@ -267,10 +299,15 @@ export const patientService = {
     return profile;
   },
 
-  async getQrRegistration(qrToken: string) {
+  async assertClinicQrEnabled() {
+    const settings = await settingsService.getSettings();
+    if (!settings.qrRegistrationEnabled) throw new HttpError(404, 'Registration link not found');
+  },
+
+  async getQrRegistration(qrToken: string, branchId?: string) {
     if (qrToken === 'clinic') {
-      const settings = await settingsService.getSettings();
-      if (!settings.qrRegistrationEnabled) throw new HttpError(404, 'Registration link not found');
+      await this.assertClinicQrEnabled();
+      await ensureBranchExists(branchId);
       return {
         patientNo: 'New walk-in patient',
         fullName: '',
@@ -278,7 +315,7 @@ export const patientService = {
         branch: null,
         branches: await branchRepository.list(),
         medicalProfile: null,
-        formTemplate: await registrationTemplate(),
+        formTemplate: await registrationTemplate(branchId),
       };
     }
 
@@ -289,9 +326,9 @@ export const patientService = {
         patientNo: lead.patient?.patientNo ?? 'New patient',
         fullName: lead.patient?.fullName ?? lead.name,
         mobile: lead.patient?.mobile ?? lead.mobile,
-        branch: lead.branch,
+        branch: lead.patient?.branch ?? lead.branch,
         medicalProfile: null,
-        formTemplate: await registrationTemplate(lead.branchId),
+        formTemplate: await registrationTemplate(lead.patient?.branchId ?? lead.branchId),
       };
     }
 
@@ -310,114 +347,56 @@ export const patientService = {
 
   async submitQrRegistration(
     qrToken: string,
-    input: {
-      fullName: string;
-      mobile: string;
-      email?: string;
-      age?: number;
-      sex?: Sex;
-      address?: string;
-      maritalStatus?: string;
-      occupation?: string;
-      referredBy?: string;
-      branchId?: string;
-      skinConcern?: string;
-      hairConcern?: string;
-      medicalHistory?: string;
-      currentMedications?: string;
-      allergyToDrugs?: string;
-      keloidOrHypertrophicScar?: string;
-      productsCurrentlyUsed?: string;
-      menstrualHistory?: string;
-      pregnancyStatus?: string;
-      notes?: string;
-    },
+    input: RegistrationInput,
     submissionMetadata?: { ipAddress?: string; deviceMetadata?: string },
+    request?: RegistrationRequest,
   ) {
     const submittedAt = new Date();
+    const values = {
+      ...input,
+      ...(input.dateOfBirth ? { dateOfBirth: input.dateOfBirth.toISOString().slice(0, 10) } : {}),
+    };
     if (qrToken === 'clinic') {
-      const settings = await settingsService.getSettings();
-      if (!settings.qrRegistrationEnabled) throw new HttpError(404, 'Registration link not found');
-      if (!input.branchId) {
-        throw new HttpError(400, 'Branch is required for clinic QR registration');
-      }
+      await this.assertClinicQrEnabled();
+      const branchId = input.branchId;
+      if (!branchId) throw new HttpError(400, 'Branch is required for clinic QR registration');
 
-      await ensureBranchExists(input.branchId);
-      await validateRegistrationSubmission(undefined, input as unknown as Record<string, unknown>);
-
-      const duplicates = await patientRepository.findDuplicates({ mobile: input.mobile, email: input.email });
-      if (duplicates.length) throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
-
-      const person = await personService.findOrCreate({ fullName: input.fullName, primaryMobile: input.mobile, email: input.email, address: input.address, preferredBranchId: input.branchId });
-      const patient = await patientRepository.createFromClinicQr({
-        branchId: input.branchId,
-        personId: person.id,
-        patientNo: await patientRepository.nextPatientNo(),
-        qrToken: patientRepository.createQrToken(),
-        fullName: input.fullName,
-        mobile: input.mobile,
-        email: input.email,
-        age: input.age,
-        sex: input.sex,
-        address: input.address,
-        maritalStatus: input.maritalStatus,
-        occupation: input.occupation,
-        medicalProfile: {
-          referredBy: input.referredBy,
-          skinConcern: input.skinConcern,
-          hairConcern: input.hairConcern,
-          medicalHistory: input.medicalHistory,
-          currentMedications: input.currentMedications,
-          allergyToDrugs: input.allergyToDrugs,
-          keloidOrHypertrophicScar: input.keloidOrHypertrophicScar,
-          productsCurrentlyUsed: input.productsCurrentlyUsed,
-          menstrualHistory: input.menstrualHistory,
-          pregnancyStatus: input.pregnancyStatus,
-          notes: input.notes,
-        },
+      return prisma.$transaction(async (tx) => {
+        if (request) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`patient-intake:${request.key}`}))`;
+          const existing = await tx.patient.findUnique({ where: { registrationRequestKey: request.key }, select: {
+            patientNo: true, registrationRequestDigest: true,
+          } });
+          if (existing) {
+            if (existing.registrationRequestDigest !== request.digest) throw new HttpError(409, 'This registration was already submitted with different details');
+            return existing;
+          }
+        }
+        await ensureBranchExists(branchId);
+        const template = await validateRegistrationSubmission(branchId, values);
+        const patient = await createDirectRegistration(tx, input, branchId, request);
+        if (template?.versions[0]) await tx.formSubmission.create({ data: {
+          templateId: template.id, templateVersionId: template.versions[0].id, patientId: patient.id,
+          values: JSON.parse(JSON.stringify(values)), status: 'SUBMITTED', ...submissionMetadata,
+        } });
+        const { appointment, created } = await appointmentRepository.createForQrSubmission(patient.id, submittedAt, tx);
+        await tx.timelineEvent.createMany({ data: [
+          { patientId: patient.id, leadId: appointment.leadId, type: 'QR_FORM_SUBMITTED', title: 'QR form submitted', description: patient.patientNo },
+          ...(created ? [{ patientId: patient.id, leadId: appointment.leadId, type: 'APPOINTMENT_BOOKED', title: 'Appointment booked from QR registration', description: submittedAt.toISOString() }] : []),
+        ] });
+        return patient;
       });
-      await timelineRepository.create({
-        leadId: patient.leadId ?? undefined,
-        patientId: patient.id,
-        type: 'QR_FORM_SUBMITTED',
-        title: 'QR form submitted',
-        description: patient.patientNo,
-      });
-      await recordRegistrationSubmission(patient.id, undefined, input as unknown as Record<string, unknown>, submissionMetadata);
-      await bookQrAppointment(patient, submittedAt);
-      return patient;
     }
 
     const lead = await leadRepository.findByQrToken(qrToken);
 
     if (lead) {
-      await validateRegistrationSubmission(lead.branchId, input as unknown as Record<string, unknown>);
+      await validateRegistrationSubmission(lead.patient?.branchId ?? lead.branchId, values);
       if (lead.patient) {
         const patient = await patientRepository.submitQrProfile(
           lead.patient.qrToken,
-          {
-            fullName: input.fullName,
-            mobile: input.mobile,
-            email: input.email,
-            age: input.age,
-            sex: input.sex,
-            address: input.address,
-            maritalStatus: input.maritalStatus,
-            occupation: input.occupation,
-          },
-          {
-            referredBy: input.referredBy,
-            skinConcern: input.skinConcern,
-            hairConcern: input.hairConcern,
-            medicalHistory: input.medicalHistory,
-            currentMedications: input.currentMedications,
-            allergyToDrugs: input.allergyToDrugs,
-            keloidOrHypertrophicScar: input.keloidOrHypertrophicScar,
-            productsCurrentlyUsed: input.productsCurrentlyUsed,
-            menstrualHistory: input.menstrualHistory,
-            pregnancyStatus: input.pregnancyStatus,
-            notes: input.notes,
-          },
+          registrationDemographics(input),
+          registrationProfile(input),
         );
         await timelineRepository.create({
           leadId: lead.id,
@@ -425,7 +404,7 @@ export const patientService = {
           type: 'QR_FORM_SUBMITTED',
           title: 'QR form submitted',
         });
-        await recordRegistrationSubmission(patient.id, patient.branchId, input as unknown as Record<string, unknown>, submissionMetadata);
+        await recordRegistrationSubmission(patient.id, patient.branchId, values, submissionMetadata);
         await bookQrAppointment(patient, submittedAt);
         return patient;
       }
@@ -436,27 +415,8 @@ export const patientService = {
         branchId: lead.branchId,
         patientNo: await patientRepository.nextPatientNo(),
         qrToken: patientRepository.createQrToken(),
-        fullName: input.fullName,
-        mobile: input.mobile,
-        email: input.email,
-        age: input.age,
-        sex: input.sex,
-        address: input.address,
-        maritalStatus: input.maritalStatus,
-        occupation: input.occupation,
-        medicalProfile: {
-          referredBy: input.referredBy,
-          skinConcern: input.skinConcern,
-          hairConcern: input.hairConcern,
-          medicalHistory: input.medicalHistory,
-          currentMedications: input.currentMedications,
-          allergyToDrugs: input.allergyToDrugs,
-          keloidOrHypertrophicScar: input.keloidOrHypertrophicScar,
-          productsCurrentlyUsed: input.productsCurrentlyUsed,
-          menstrualHistory: input.menstrualHistory,
-          pregnancyStatus: input.pregnancyStatus,
-          notes: input.notes,
-        },
+        ...registrationDemographics(input),
+        medicalProfile: registrationProfile(input),
       });
       await timelineRepository.create({
         leadId: lead.id,
@@ -465,40 +425,19 @@ export const patientService = {
         title: 'QR form submitted',
         description: patient.patientNo,
       });
-      await recordRegistrationSubmission(patient.id, patient.branchId, input as unknown as Record<string, unknown>, submissionMetadata);
+      await recordRegistrationSubmission(patient.id, patient.branchId, values, submissionMetadata);
       await bookQrAppointment(patient, submittedAt);
       return patient;
     }
 
     const patient = await patientRepository.findByQrToken(qrToken);
     if (!patient) throw new HttpError(404, 'Registration link not found');
-    await validateRegistrationSubmission(patient.branchId, input as unknown as Record<string, unknown>);
+    await validateRegistrationSubmission(patient.branchId, values);
 
     const updatedPatient = await patientRepository.submitQrProfile(
       qrToken,
-      {
-        fullName: input.fullName,
-        mobile: input.mobile,
-        email: input.email,
-        age: input.age,
-        sex: input.sex,
-        address: input.address,
-        maritalStatus: input.maritalStatus,
-        occupation: input.occupation,
-      },
-      {
-        referredBy: input.referredBy,
-        skinConcern: input.skinConcern,
-        hairConcern: input.hairConcern,
-        medicalHistory: input.medicalHistory,
-        currentMedications: input.currentMedications,
-        allergyToDrugs: input.allergyToDrugs,
-        keloidOrHypertrophicScar: input.keloidOrHypertrophicScar,
-        productsCurrentlyUsed: input.productsCurrentlyUsed,
-        menstrualHistory: input.menstrualHistory,
-        pregnancyStatus: input.pregnancyStatus,
-        notes: input.notes,
-      },
+      registrationDemographics(input),
+      registrationProfile(input),
     );
     await timelineRepository.create({
       leadId: updatedPatient.leadId ?? undefined,
@@ -506,7 +445,7 @@ export const patientService = {
       type: 'QR_FORM_SUBMITTED',
       title: 'QR form submitted',
     });
-    await recordRegistrationSubmission(updatedPatient.id, updatedPatient.branchId, input as unknown as Record<string, unknown>, submissionMetadata);
+    await recordRegistrationSubmission(updatedPatient.id, updatedPatient.branchId, values, submissionMetadata);
     await bookQrAppointment(updatedPatient, submittedAt);
     return updatedPatient;
   },

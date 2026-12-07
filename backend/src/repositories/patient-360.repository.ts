@@ -1,4 +1,6 @@
+import { registrationSubmissionQuery } from './patient.repository.js';
 import type { Prisma } from '@prisma/client';
+import { HttpError } from '../utils/http-error.js';
 import { prisma } from '../config/db.js';
 import { normalizeSearchTerm, rankSearchResult, textSearchVariants } from '../utils/search.js';
 
@@ -18,9 +20,12 @@ export const patient360Repository = {
   async getPatient360(id: string, branchId?: string) {
     const patient = await prisma.patient.findUnique({
       where: { id },
+      omit: { registrationOverrides: false },
       include: {
         branch: true,
         person: true,
+        formSubmissions: registrationSubmissionQuery,
+        assignedDoctor: { select: { id: true, name: true } },
         medicalProfile: { include: { versions: { include: { updatedBy: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' } } } },
         lead: true,
         sessions: { where: { deletedAt: null }, include: { package: true, files: { where: { deletedAt: null } } }, orderBy: { visitDate: 'desc' } },
@@ -98,7 +103,7 @@ export const patient360Repository = {
   },
   findProcedureSession(id: string) { return prisma.procedureSession.findUnique({ where: { id } }); },
   updateProcedureSession(id: string, data: Prisma.ProcedureSessionUncheckedUpdateInput) {
-    return prisma.procedureSession.update({ where: { id }, data, include: { practitioner: { select: { id: true, name: true } }, assistant: { select: { id: true, name: true } }, room: true, device: true, treatmentPlan: true } });
+    return prisma.procedureSession.update({ where: { id, deletedAt: null }, data, include: { practitioner: { select: { id: true, name: true } }, assistant: { select: { id: true, name: true } }, room: true, device: true, treatmentPlan: true } });
   },
   findPatientPackage(id: string) { return prisma.treatmentPackage.findUnique({ where: { id } }); },
   createProcedureSession(data: Prisma.ProcedureSessionUncheckedCreateInput, actorId?: string) {
@@ -108,8 +113,11 @@ export const patient360Repository = {
         await tx.treatmentPlanItem.update({ where: { id: session.treatmentPlanItemId }, data: { completedSessions: { increment: 1 } } });
       }
       if (session.status === 'COMPLETED' && session.packageId) {
-        const treatmentPackage = await tx.treatmentPackage.findUniqueOrThrow({ where: { id: session.packageId } }); const remaining = treatmentPackage.totalSessions - treatmentPackage.completedSessions - treatmentPackage.reservedSessions;
-        if (treatmentPackage.status !== 'ACTIVE' || remaining < 1) throw new Error('Active package session balance is required');
+        await tx.$executeRaw`SELECT id FROM "TreatmentPackage" WHERE id = ${session.packageId} FOR UPDATE`;
+        const treatmentPackage = await tx.treatmentPackage.findFirst({ where: { id: session.packageId, patientId: session.patientId } });
+        if (!treatmentPackage) throw new HttpError(404, 'Treatment package not found for this patient');
+        const remaining = treatmentPackage.totalSessions - treatmentPackage.completedSessions - treatmentPackage.reservedSessions;
+        if (treatmentPackage.status !== 'ACTIVE' || remaining < 1) throw new HttpError(409, 'An active package with remaining sessions is required');
         const released = Math.min(1, treatmentPackage.reservedSessions); const updated = await tx.treatmentPackage.update({ where: { id: treatmentPackage.id }, data: { completedSessions: { increment: 1 }, reservedSessions: { decrement: released }, status: treatmentPackage.completedSessions + 1 >= treatmentPackage.totalSessions ? 'COMPLETED' : treatmentPackage.status } });
         await tx.packageSessionLedger.create({ data: { patientPackageId: updated.id, action: 'SESSION_CONSUMPTION', sessionDelta: -1, reservedDelta: -released, consumedDelta: 1, balanceRemaining: Math.max(0, updated.totalSessions - updated.completedSessions - updated.reservedSessions), procedureSessionId: session.id, effectiveAt: session.performedAt ?? new Date(), notes: `Procedure ${session.procedureName} completed`, createdById: actorId } });
       }

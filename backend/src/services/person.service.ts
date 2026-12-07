@@ -1,3 +1,4 @@
+import type { DbTransaction } from '../config/db.js';
 import { personRepository, type PersonInput } from '../repositories/person.repository.js';
 import { auditService, type AuditContext } from './audit.service.js';
 import { HttpError } from '../utils/http-error.js';
@@ -29,10 +30,10 @@ export const personService = {
     });
   },
 
-  async findOrCreate(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>) {
+  async findOrCreate(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>, tx?: DbTransaction) {
     const data = normalized(input);
-    const existing = await personRepository.findExact(data);
-    return existing ?? personRepository.create(data);
+    const existing = await personRepository.findExact(data, tx);
+    return existing ?? personRepository.create(data, tx);
   },
 
   async create(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>, audit: AuditContext) {

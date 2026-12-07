@@ -5,7 +5,7 @@ import { env } from './env.js';
 
 export { softDeleteModels } from './soft-delete.js';
 
-export const basePrisma = new PrismaClient();
+export const basePrisma = new PrismaClient({ omit: { patient: { registrationRequestKey: true, registrationRequestDigest: true, registrationOverrides: true } } });
 
 export const prisma = basePrisma.$extends({
   name: 'soft-delete',

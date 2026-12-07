@@ -11,7 +11,7 @@ import { DeleteRecordButton, EditButton } from '@/components/ui/record-actions';
 import { cn } from '@/lib/utils';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
-import type { ChartMarking, Patient360, ProcedureSession } from '@/types/clinical';
+import { treatmentAreaLabels, type ChartMarking, type Patient360, type ProcedureSession, type TreatmentArea } from '@/types/clinical';
 import type { StaffMember } from '@/types/front-desk';
 import { HifuFaceNeckChart } from './hifu-face-neck-chart';
 
@@ -78,6 +78,7 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
   const energyNotRequired = session.deviceParameters?.energyNotRequired;
   const markings = session.chartMarkings ?? [];
   const hifuValues = session.chartValues ?? {};
+  const areas = session.treatmentAreas ?? [];
   const details = [chart === 'OTHER' ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
   return <article className={cn('rounded-xl border bg-white p-4 text-[#263743] shadow-sm', chart === 'HIFU' && 'md:col-span-2')}>
     <div className="flex items-center justify-between gap-2 text-sm"><span className="whitespace-nowrap"><span className="text-neutral-500">Date :- </span><b>{formatDay(session.performedAt ?? session.createdAt)}</b></span><span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Sitting {session.sittingNumber ?? '—'}</span></div>
@@ -92,8 +93,9 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
       {chart === 'HIFU' ? <div className="flex gap-2"><dt className="w-24 text-neutral-500">KJ boxes :-</dt><dd className="font-semibold">{Object.keys(hifuValues).length} filled</dd></div> : null}
       <div className="flex gap-2"><dt className="w-24 text-neutral-500">Energy :-</dt><dd className="font-semibold">{energyNotRequired ? 'Not Required' : energy != null ? `${energy} KJ` : '—'}</dd></div>
     </dl>
+    {areas.length ? <ul aria-label="Treatment areas" className="mt-3 flex flex-wrap gap-2">{areas.map((area) => <li key={area} className="rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary">{treatmentAreaLabels[area]}</li>)}</ul> : null}
     {details.length ? <p className="mt-2 border-t pt-2 text-xs text-neutral-600">{details.join(' · ')}</p> : null}
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-neutral-500">By {session.practitioner.name}</p><div className="flex gap-1.5">{canEdit ? <EditButton onClick={onEdit} /> : null}<DeleteRecordButton kind="sitting" id={session.id} what="sitting" name={`${session.sittingName || `${chartLabels[chart]} sitting`} · Sitting ${session.sittingNumber ?? '—'} · ${formatDay(session.performedAt ?? session.createdAt)}`} warning={session.packageId ? 'This sitting was counted against a package; the package session is given back.' : undefined} onDeleted={onDeleted} /></div></div>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-neutral-500">By {session.practitioner.name}</p><div className="flex gap-1.5">{canEdit ? <EditButton onClick={onEdit} /> : null}<DeleteRecordButton kind="sitting" id={session.id} what="treatment sitting" name={`${session.sittingName || `${chartLabels[chart]} sitting`} · Sitting ${session.sittingNumber ?? '—'} · ${formatDay(session.performedAt ?? session.createdAt)}`} warning={session.packageId ? 'This sitting was counted against a package; the package session is given back.' : undefined} onDeleted={onDeleted} /></div></div>
   </article>;
 }
 
@@ -135,6 +137,7 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
   const [mode, setMode] = useState<'FREE' | 'FAST' | ''>(existing?.deviceParameters?.mode ?? '');
   const [energy, setEnergy] = useState(existing?.deviceParameters?.energyKj != null ? String(existing.deviceParameters.energyKj) : '');
   const [energyNotRequired, setEnergyNotRequired] = useState(Boolean(existing?.deviceParameters?.energyNotRequired));
+  const [areas, setAreas] = useState<TreatmentArea[]>(existing ? existing.treatmentAreas ?? [] : []);
   const [area, setArea] = useState(existing?.treatmentArea ?? '');
   const [notes, setNotes] = useState(existing?.procedureNotes ?? '');
   const [doctorId, setDoctorId] = useState(existing?.practitioner.id ?? '');
@@ -174,14 +177,14 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
       const now = editingAt ?? new Date(); const [year, month, day] = date.split('-').map(Number);
       const performedAt = new Date(year, month - 1, day, now.getHours(), now.getMinutes());
       if (existing) return apiRequest(`/clinical/procedure-sessions/${existing.id}`, { method: 'PATCH', body: JSON.stringify({
-        practitionerId: effectiveDoctorId, treatmentArea: area.trim(), procedureNotes: notes.trim(), performedAt,
+        practitionerId: effectiveDoctorId, treatmentAreas: areas, treatmentArea: area.trim(), procedureNotes: notes.trim(), performedAt,
         sittingName: sittingName.trim(), sittingNumber: sittingValue, chartType: chart,
         chartMarkings: isDiagram(chart) ? markings : [], chartValues: chart === 'HIFU' ? filledHifuValues : {},
         deviceParameters: { mode, energyKj: energyNotRequired ? null : energyValue, energyNotRequired },
       }) });
       return apiRequest(`/clinical/patients/${patient.id}/procedure-sessions`, { method: 'POST', body: JSON.stringify({
         branchId: patient.branchId, procedureName: course, practitionerId: effectiveDoctorId, packageId: packageId || undefined,
-        treatmentArea: area.trim() || undefined, procedureNotes: notes.trim() || undefined, status: 'COMPLETED', performedAt, consentVerified,
+        treatmentAreas: areas, treatmentArea: area.trim() || undefined, procedureNotes: notes.trim() || undefined, status: 'COMPLETED', performedAt, consentVerified,
         sittingName: sittingName.trim(), sittingNumber: sittingValue, chartType: chart,
         chartMarkings: isDiagram(chart) ? markings : [], chartValues: chart === 'HIFU' ? filledHifuValues : undefined,
         deviceParameters: { mode, energyKj: energyNotRequired ? null : energyValue, energyNotRequired },
@@ -222,7 +225,20 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
           <div className="grid gap-1 text-sm"><span className="font-medium">Mode</span><div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Mode">{(['FREE', 'FAST'] as const).map((item) => <button key={item} type="button" role="radio" aria-checked={mode === item} onClick={() => setMode(item)} className={cn('h-10 rounded-md border text-sm font-semibold transition', mode === item ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary/40')}>{item === 'FREE' ? 'Free' : 'Fast'}</button>)}</div></div>
           <div className="grid gap-1 text-sm"><span className="font-medium">Energy</span><div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"><div className="relative"><Zap className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="number" inputMode="decimal" min={0} step="0.1" disabled={energyNotRequired} className="pl-9 pr-10" value={energy} onChange={(event) => setEnergy(event.target.value)} placeholder={energyNotRequired ? 'Not Required' : '0'} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">KJ</span></div><button type="button" aria-pressed={energyNotRequired} onClick={() => setEnergyNotRequired((current) => !current)} className={cn('rounded-md border px-3 text-sm font-semibold transition', energyNotRequired ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary/40')}>Not Required</button></div></div>
           <label className="grid gap-1 text-sm"><span className="font-medium">Treating doctor</span><Select value={effectiveDoctorId} onChange={(event) => setDoctorId(event.target.value)}><option value="">{staffQuery.isLoading ? 'Loading doctors…' : 'Select doctor'}</option>{doctors.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></label>
-          <label className="grid gap-1 text-sm"><span className="font-medium">{chart === 'OTHER' ? 'Manual sitting details' : 'Area treated'} {chart !== 'OTHER' ? <span className="font-normal text-muted-foreground">(optional)</span> : null}</span><Input value={area} onChange={(event) => setArea(event.target.value)} placeholder={chart === 'OTHER' ? 'Describe the treatment area or sitting' : 'e.g. Upper lip, chin'} /></label>
+          <fieldset className="rounded-xl border p-3 lg:col-span-2">
+            <legend className="px-1 text-sm font-medium">Treatment areas</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {(Object.keys(treatmentAreaLabels) as TreatmentArea[]).map((item) => (
+                <label key={item} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={areas.includes(item)} onChange={(event) => {
+                    const checked = event.target.checked;
+                    setAreas((current) => checked ? [...current, item] : current.filter((area) => area !== item));
+                  }} />{treatmentAreaLabels[item]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="grid gap-1 text-sm"><span className="font-medium">{chart === 'OTHER' ? 'Manual sitting details' : 'Area details'} {chart !== 'OTHER' ? <span className="font-normal text-muted-foreground">(optional)</span> : null}</span><Input value={area} onChange={(event) => setArea(event.target.value)} placeholder={chart === 'OTHER' ? 'Describe the treatment area or sitting' : 'e.g. Upper lip, chin'} /></label>
           {packages.length && !existing ? <label className="grid gap-1 text-sm"><span className="font-medium">Count against package <span className="font-normal text-muted-foreground">(optional)</span></span><Select value={packageId} onChange={(event) => setPackageId(event.target.value)}><option value="">Do not deduct a package session</option>{packages.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.totalSessions - item.completedSessions} left</option>)}</Select></label> : null}
           <label className="grid gap-1 text-sm"><span className="font-medium">Notes <span className="font-normal text-muted-foreground">(optional)</span></span><textarea className="min-h-20 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Skin reaction, patient tolerance, advice" /></label>
           {existing ? null : <label className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm', hasConsent ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')}><input type="checkbox" className="mt-0.5 size-4 accent-[hsl(var(--primary))]" checked={consentVerified} onChange={(event) => setConsentVerified(event.target.checked)} /><span>{hasConsent ? 'Signed consent for this treatment is on file.' : 'No digital consent is signed for this treatment. Tick only if a paper consent has been verified.'}</span></label>}

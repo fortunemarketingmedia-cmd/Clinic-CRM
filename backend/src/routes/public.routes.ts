@@ -19,6 +19,10 @@ publicRoutes.get('/qr/:token', (req, res, next) => {
   patientController.getQrRegistration(req, res).catch(next);
 });
 
+publicRoutes.post('/qr/clinic/batch', (req, res, next) => {
+  patientController.submitQrBatch(req, res).catch(next);
+});
+
 publicRoutes.post('/qr/:token', (req, res, next) => {
   patientController.submitQrRegistration(req, res).catch(next);
 });

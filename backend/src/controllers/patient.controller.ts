@@ -1,17 +1,25 @@
 import type { Request, Response } from 'express';
-import { patientService } from '../services/patient.service.js';
+import { patientService, registrationDigest } from '../services/patient.service.js';
 import { HttpError } from '../utils/http-error.js';
 import {
   convertLeadSchema,
   medicalProfileSchema,
   patientQuerySchema,
   importPatientsSchema,
-  updatePatientSchema,
+  patientDetailsSchema,
+  patientNoteSchema,
 } from '../validations/patient.validation.js';
-import { qrRegistrationSchema } from '../validations/qr.validation.js';
+import { qrBatchSchema, qrRegistrationSchema } from '../validations/qr.validation.js';
 import { auditService } from '../services/audit.service.js';
 import { accessService } from '../services/access.service.js';
 import { leadService } from '../services/lead.service.js';
+
+import { patientNotesService } from '../services/patient-notes.service.js';
+
+function staffActor(req: Request) {
+  if (!req.user) throw new HttpError(401, 'Authentication required');
+  return { userId: req.user.id, role: req.user.role, ipAddress: req.ip, device: req.header('user-agent'), correlationId: req.correlationId };
+}
 
 export const patientController = {
   async list(req: Request, res: Response) {
@@ -61,8 +69,8 @@ export const patientController = {
     if (!req.user) throw new HttpError(401, 'Authentication required');
     const existing = await patientService.getPatient(req.params.id, req.user.role);
     await accessService.assertBranchAccess(req.user.id, req.user.role, existing.branchId);
-    const input = updatePatientSchema.parse(req.body);
-    const patient = await patientService.updatePatient(req.params.id, input);
+    const input = patientDetailsSchema.parse(req.body);
+    const patient = await patientService.updatePatient(req.params.id, input, staffActor(req));
     return res.json({ data: patient });
   },
 
@@ -76,8 +84,41 @@ export const patientController = {
     return res.json({ data: profile });
   },
 
+  async listNotes(req: Request, res: Response) {
+    return res.json({ data: await patientNotesService.list(req.params.id, staffActor(req)) });
+  },
+
+  async saveNote(req: Request, res: Response) {
+    const { content } = patientNoteSchema.parse(req.body);
+    const note = await patientNotesService.save(req.params.id, content, staffActor(req), req.params.noteId);
+    return res.status(req.params.noteId ? 200 : 201).json({ data: note });
+  },
+
+  async submitQrBatch(req: Request, res: Response) {
+    const { registrations } = qrBatchSchema.parse(req.body);
+    await patientService.assertClinicQrEnabled();
+    const results = [];
+    for (const { key, values } of registrations) {
+      const parsed = qrRegistrationSchema.safeParse(values);
+      if (!parsed.success) {
+        results.push({ key, submitted: false, message: parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join(' · ') });
+        continue;
+      }
+      try {
+        const patient = await patientService.submitQrRegistration('clinic', parsed.data,
+          { ipAddress: req.ip, deviceMetadata: req.header('user-agent') }, { key, digest: registrationDigest(values) });
+        results.push({ key, submitted: true, patientNo: patient.patientNo });
+      } catch (error) {
+        results.push({ key, submitted: false, message: error instanceof HttpError && error.statusCode < 500
+          ? error.message : 'Registration could not be saved. Please try again.' });
+      }
+    }
+    return res.json({ data: results });
+  },
+
   async getQrRegistration(req: Request, res: Response) {
-    const registration = await patientService.getQrRegistration(req.params.token);
+    const branchId = typeof req.query.branchId === 'string' ? req.query.branchId : undefined;
+    const registration = await patientService.getQrRegistration(req.params.token, branchId);
     return res.json({ data: registration });
   },
 
