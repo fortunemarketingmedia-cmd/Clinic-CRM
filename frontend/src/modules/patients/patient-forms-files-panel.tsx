@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileCheck2, ImagePlus, Upload } from 'lucide-react';
+import { Download, FileCheck2, Save, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -51,7 +51,7 @@ export function PatientGalleryPanel({ patient }: { patient: Patient360 }) {
       <p className="mt-1 text-sm text-muted-foreground">Preview before upload. The original is retained securely; compressed WebP display variants are generated after malware scanning.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <FieldLabel title="Patient photo">
-          <Input type="file" multiple accept="image/*" onChange={(event) => selectImages(Array.from(event.target.files ?? []))} />
+          <Input type="file" className="patient-photo-picker" multiple accept="image/*" onChange={(event) => selectImages(Array.from(event.target.files ?? []))} />
         </FieldLabel>
         <FieldLabel title="Photo stage">
           <Select value={upload.fileType} onChange={(event) => setUpload({ ...upload, fileType: event.target.value })}>
@@ -69,7 +69,7 @@ export function PatientGalleryPanel({ patient }: { patient: Patient360 }) {
             Approved for marketing use
           </label>
           <Button disabled={!selectedFiles.length || mutation.isPending} onClick={() => mutation.mutate()}>
-            <ImagePlus className="size-4" />{mutation.isPending ? `Uploading ${progress}%` : 'Upload photo'}
+            <Save className="size-4" aria-hidden />{mutation.isPending ? `Saving ${progress}%` : 'Save'}
           </Button>
         </div>
       </div>

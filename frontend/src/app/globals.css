@@ -152,6 +152,14 @@ input[type='file']::file-selector-button {
   transition: background-color 150ms;
 }
 input[type='file']::file-selector-button:hover { background: hsl(var(--primary-soft)); }
+input[type='file'].patient-photo-picker::file-selector-button {
+  border-color: hsl(var(--deep));
+  background: hsl(var(--deep));
+  color: hsl(var(--primary-foreground));
+}
+input[type='file'].patient-photo-picker::file-selector-button:hover {
+  background: hsl(var(--primary-hover));
+}
 input[type='checkbox'], input[type='radio'] { accent-color: hsl(var(--primary)); }
 
 /* Reference canvas: aqua wash at the top of every authenticated page, fading to a near-white base. */
