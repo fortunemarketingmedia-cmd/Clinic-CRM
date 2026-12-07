@@ -1,8 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarDays, Eraser, Eye, Plus, Undo2, X, Zap } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Eraser, Eye, Plus, Undo2, X, Zap } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,16 +46,42 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
   const sessions = useMemo(() => (patient.procedureSessions ?? []).filter((session) => session.status !== 'CANCELLED'), [patient.procedureSessions]);
   const [recording, setRecording] = useState<{ course: string; chart: ChartType; sitting: number } | null>(null);
   const [editing, setEditing] = useState<ProcedureSession | null>(null);
-  const [page, setPage] = useState(1);
+  const track = useRef<HTMLDivElement>(null);
+  const trackId = useId();
+  const [scroll, setScroll] = useState({ previous: false, next: false });
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['patient-360', patient.id] });
   const courseSessions = sessions.filter((session) => session.procedureName === course).sort(sittingOrder);
   const chartType: ChartType = courseSessions.at(-1)?.chartType ?? defaultChartFor(course);
   const nextSitting = Math.max(0, ...courseSessions.map((session) => session.sittingNumber ?? 0)) + 1;
-  const pageSize = 4;
-  const pages = Math.max(1, Math.ceil(courseSessions.length / pageSize));
-  const visible = courseSessions.slice((Math.min(page, pages) - 1) * pageSize, Math.min(page, pages) * pageSize);
   const canStart = canRecord && hasConsent;
+  const sittingCount = courseSessions.length;
+
+  const updateScroll = () => {
+    const element = track.current;
+    if (!element) return;
+    const previous = element.scrollLeft > 1;
+    const next = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+    setScroll((current) => current.previous === previous && current.next === next ? current : { previous, next });
+  };
+
+  useEffect(() => {
+    const element = track.current;
+    if (!element) return;
+    const observer = new ResizeObserver(updateScroll);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [sittingCount]);
+
+  const move = (direction: -1 | 1) => {
+    const element = track.current;
+    if (!element) return;
+    const max = element.scrollWidth - element.clientWidth;
+    const stops = Array.from(element.children, (child) => Math.min((child as HTMLElement).offsetLeft, max));
+    const left = direction === 1 ? stops.find((stop) => stop > element.scrollLeft + 1)
+      : stops.findLast((stop) => stop < element.scrollLeft - 1);
+    if (left !== undefined) element.scrollTo({ left });
+  };
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -63,18 +89,21 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
         <h4 className={patientSectionHeading}>Sittings</h4>
         <p className="text-[13px] text-muted-foreground">{chartLabels[chartType]} sitting sheet · {courseSessions.length} recorded{courseSessions.length ? ` · last on ${formatDay(courseSessions.at(-1)?.performedAt ?? courseSessions.at(-1)?.createdAt)}` : ''}</p>
       </div>
-      {canStart ? <Button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })}><Plus className="size-4" />Record sitting {nextSitting}</Button> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {sittingCount > 1 ? <div className="flex gap-1.5">
+          <Button type="button" variant="secondary" className="size-10 p-0" aria-label="Previous sitting" aria-controls={trackId} disabled={!scroll.previous} onClick={() => move(-1)}><ChevronLeft className="size-5" aria-hidden /></Button>
+          <Button type="button" variant="secondary" className="size-10 p-0" aria-label="Next sitting" aria-controls={trackId} disabled={!scroll.next} onClick={() => move(1)}><ChevronRight className="size-5" aria-hidden /></Button>
+        </div> : null}
+        {canStart ? <Button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })}><Plus className="size-4" />Record sitting {nextSitting}</Button> : null}
+      </div>
     </div>
     {!hasConsent ? <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><p><b>Consent required.</b> Sittings can be recorded once the informed consent for this treatment is signed by the patient and the doctor.</p></div> : null}
-    <div className="grid gap-4 md:grid-cols-2">
-      {visible.map((session) => <SittingCard key={session.id} session={session} fallbackChart={chartType} canEdit={canRecord} onEdit={() => setEditing(session)} onDeleted={refresh} />)}
-      {canStart && page >= pages ? <button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })} className="group flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border p-4 text-muted-foreground transition hover:border-primary/50 hover:text-primary">
-        <span className="grid size-10 place-items-center rounded-full bg-muted transition group-hover:bg-primary-soft"><Plus className="size-5" /></span>
-        <span className="text-sm font-medium">Record sitting {nextSitting}</span>
-      </button> : null}
-      {!courseSessions.length && !canStart ? <p className="col-span-full rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No sittings recorded for this treatment yet.</p> : null}
-    </div>
-    {pages > 1 ? <div className="flex items-center justify-between text-[13px] text-muted-foreground"><span>Page {Math.min(page, pages)} of {pages}</span><div className="flex gap-2"><Button type="button" variant="secondary" className="h-8 px-3 text-xs" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</Button><Button type="button" variant="secondary" className="h-8 px-3 text-xs" disabled={page >= pages} onClick={() => setPage((current) => current + 1)}>Next</Button></div></div> : null}
+    {sittingCount ? <div ref={track} id={trackId} role="region" aria-label="Recorded sittings" tabIndex={sittingCount > 1 ? 0 : undefined}
+      onScroll={updateScroll}
+      className={cn('relative grid min-w-0 grid-flow-col snap-x snap-mandatory items-start gap-4 overflow-x-auto scroll-smooth rounded-2xl pb-3 motion-reduce:scroll-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+        sittingCount === 1 ? 'auto-cols-[100%]' : 'auto-cols-[88%] md:auto-cols-[70%] xl:auto-cols-[60%]')}>
+      {courseSessions.map((session) => <SittingCard key={session.id} session={session} fallbackChart={chartType} canEdit={canRecord} onEdit={() => setEditing(session)} onDeleted={refresh} />)}
+    </div> : <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No sittings recorded for this treatment yet.</p>}
 
     {recording ? <RecordSittingDialog patient={patient} course={recording.course} defaultChart={recording.chart} sittingNumber={recording.sitting} hasConsent onClose={() => setRecording(null)} /> : null}
     {editing ? <RecordSittingDialog patient={patient} course={editing.procedureName} defaultChart={editing.chartType ?? chartType} sittingNumber={editing.sittingNumber ?? 1} hasConsent existing={editing} onClose={() => setEditing(null)} /> : null}
@@ -90,7 +119,7 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
   const hifuValues = session.chartValues ?? {};
   const areas = session.treatmentAreas ?? [];
   const details = [chart === 'OTHER' && !hasShading ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
-  return <article className={cn('rounded-2xl border border-border bg-surface p-4 sm:p-5', chart === 'HIFU' && 'md:col-span-2')}>
+  return <article className="min-w-0 snap-start rounded-2xl border border-border bg-surface p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
         <h5 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{session.sittingName || `${chartLabels[chart]} sitting`}</h5>
@@ -100,7 +129,7 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
         {session.status.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase())}
       </StatusBadge>
     </div>
-    <SavedSittingCharts session={session} fallbackChart={chart} />
+    <SavedSittingCharts session={session} fallbackChart={chart} compact />
     {chart === 'OTHER' ? <div className="mt-4 rounded-xl border border-dashed border-border bg-muted/40 p-4 text-sm"><strong className="font-semibold">Manual sitting</strong><p className={cn('mt-1', !session.treatmentArea && 'text-muted-foreground')}>{session.treatmentArea || 'No manual details entered.'}</p></div> : null}
     <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-3 sm:p-4">
       <PatientDetail title="Type" value={chartLabels[chart]} />
@@ -115,17 +144,17 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
   </article>;
 }
 
-function SavedSittingCharts({ session, fallbackChart }: { session: ProcedureSession; fallbackChart: ChartType }) {
+function SavedSittingCharts({ session, fallbackChart, compact = false }: { session: ProcedureSession; fallbackChart: ChartType; compact?: boolean }) {
   const markings = storedMarkings(session, fallbackChart);
   const markedAreas = areaSheets.filter((item) => markings[item]?.length);
   const hifuValues = session.chartValues ?? {};
   return <>
-    {markedAreas.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{markedAreas.map((item) => <figure key={item} className="rounded-lg border p-2">
+    {markedAreas.length ? <div className={cn('mt-3 grid gap-3', markedAreas.length > 1 && 'grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]')}>{markedAreas.map((item) => <figure key={item} className="rounded-lg border p-2">
       <figcaption className="mb-1 text-xs font-medium">{treatmentAreaLabels[item]}</figcaption>
       <ChartDiagram chart={item} markings={markings[item] ?? []} className="mx-auto max-w-[220px]" />
     </figure>)}</div> : null}
     {fallbackChart === 'HIFU' || Object.keys(hifuValues).length ? <section className="mt-3" aria-label="HIFU KJ values">
-      <div className="overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className="min-w-[640px]" /></div>
+      <div className="overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className={compact ? 'mx-auto max-w-[640px]' : 'min-w-[640px]'} /></div>
     </section> : null}
   </>;
 }

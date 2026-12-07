@@ -45,17 +45,18 @@ export const formsController = {
       } finally { await Promise.all(files.map((file) => unlink(file.path).catch(() => undefined))); }
       return res.status(201).json({ data: uploaded });
     }
-    if (req.file) {
+    const file = files[0] ?? req.file;
+    if (file) {
       try {
-        await chmod(req.file.path, 0o600);
+        await chmod(file.path, 0o600);
         let metadata: unknown;
         try { metadata = JSON.parse(String(req.body.metadata ?? '{}')); }
         catch { throw new HttpError(400, 'Upload metadata must be valid JSON'); }
         const input = secureFileMetadataSchema.parse(metadata);
-        if (req.file.mimetype !== input.mimeType) throw new HttpError(400, 'Uploaded file type does not match its metadata');
-        const buffer = await readFile(req.file.path);
+        if (file.mimetype !== input.mimeType) throw new HttpError(400, 'Uploaded file type does not match its metadata');
+        const buffer = await readFile(file.path);
         return res.status(201).json({ data: await formsService.uploadFile(input, actor(req), buffer) });
-      } finally { await unlink(req.file.path).catch(() => undefined); }
+      } finally { await unlink(file.path).catch(() => undefined); }
     }
     return res.status(201).json({ data: await formsService.uploadFile(secureFileSchema.parse(req.body), actor(req)) });
   },

@@ -137,12 +137,12 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
 
     {!courses.length ? <Card className="grid min-h-56 place-items-center border-dashed text-center">
       <div><FileSignature className="mx-auto size-9 text-primary" aria-hidden /><h3 className="mt-3 font-semibold">No treatment started yet</h3><p className="mt-1 max-w-md text-sm text-muted-foreground">Use “Add treatment” to choose a service. Its consent form opens next, and sittings unlock once it is signed.</p></div>
-    </Card> : <div className="grid gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
-      <ul className="max-h-[560px] space-y-2 overflow-y-auto pr-1" aria-label="Treatments">
+    </Card> : <div className="min-w-0 space-y-4">
+      <ul className="flex gap-3 overflow-x-auto p-1 pb-2" aria-label="Treatments">
         {courses.map((name) => {
           const state = stepOf(name);
-          return <li key={name}>
-            <button type="button" onClick={() => setSelected(name)} aria-current={name === course} className={cn('w-full rounded-2xl border bg-surface p-3.5 text-left shadow-card transition-colors', name === course ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border hover:border-primary/40')}>
+          return <li key={name} className="w-56 max-w-[80%] shrink-0">
+            <button type="button" onClick={() => setSelected(name)} aria-current={name === course} className={cn('h-full w-full rounded-2xl border bg-surface p-3.5 text-left shadow-card transition-colors', name === course ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border hover:border-primary/40')}>
               <div className="text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{name}</div>
               <div className="mt-2 flex flex-wrap items-center gap-2"><StatusBadge tone={consentTone(state)}>{consentLabel(state)}</StatusBadge><span className="text-xs text-muted-foreground">{sittingCount(name)} sitting{sittingCount(name) === 1 ? '' : 's'}</span></div>
             </button>
@@ -181,7 +181,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
           {courseRecords.length > 1 || (courseRecords.length === 1 && step !== 'SIGNED') ? <ul className="mt-3 divide-y divide-border rounded-xl border border-border bg-white text-sm">{courseRecords.map((record) => <li key={record.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"><span className="flex items-center gap-2"><ConsentStatusChip status={record.status} /><span className="text-xs text-muted-foreground">{record.template.name} · v{record.templateVersion} · {formatDateTime(record.signedAt)}</span></span><Button type="button" variant="ghost" className="h-8 px-3 text-xs" onClick={() => setViewing(record)}>View</Button></li>)}</ul> : null}
         </section>
 
-        <CourseSittings patient={patient} course={course} canRecord={canRecord} hasConsent={step === 'SIGNED'} />
+        <CourseSittings key={course} patient={patient} course={course} canRecord={canRecord} hasConsent={step === 'SIGNED'} />
       </Card>
     </div>}
 
