@@ -7,6 +7,7 @@ import { cleanPhone } from './pdf-theme.js';
 import type { z } from 'zod';
 import { env } from '../config/env.js';
 import { billingRepository } from '../repositories/billing.repository.js';
+import { frontDeskRepository } from '../repositories/front-desk.repository.js';
 import { settingsRepository } from '../repositories/settings.repository.js';
 import { timelineRepository } from '../repositories/timeline.repository.js';
 import { HttpError } from '../utils/http-error.js';
@@ -54,7 +55,52 @@ export const billingService = {
   async convertEstimate(id: string, input: z.infer<typeof invoiceIssueSchema>, actor: Actor) { requireBilling(actor); const estimate = await billingRepository.findEstimate(id); if (!estimate) throw new HttpError(404, 'Estimate not found'); if (!['SENT', 'ACCEPTED'].includes(estimate.status)) throw new HttpError(409, 'Only sent or accepted estimates can become invoices'); await accessService.assertBranchAccess(actor.id, actor.role, estimate.branchId); const settings = await settingsRepository.getOrCreate(); const totals = { subtotal: Number(estimate.subtotal), discount: Number(estimate.discount) }; const approval = approvalFor(totals, estimate.notes ?? 'Estimate discount', actor); const invoice = await billingRepository.convertEstimate(id, { invoiceNo: billingRepository.nextNumber(settings.invoicePrefix), patientId: estimate.patientId, branchId: estimate.branchId, dueDate: input.dueDate, serviceName: 'Estimate conversion', subtotal: estimate.subtotal, discount: estimate.discount, taxAmount: estimate.taxAmount, gstAmount: estimate.taxAmount, totalAmount: estimate.totalAmount, outstandingAmount: estimate.totalAmount, terms: input.terms ?? estimate.terms, notes: estimate.notes, createdById: actor.id }, estimate.items.map((item) => ({ type: item.type, description: item.description, serviceId: item.serviceId, packageMasterId: item.packageMasterId, productName: item.productName, quantity: item.quantity, unitPrice: item.unitPrice, discount: item.discount, taxPercent: item.taxPercent, taxAmount: item.taxAmount, totalAmount: item.totalAmount, sortOrder: item.sortOrder })), approval); await audit(actor, { action: 'ESTIMATE_CONVERTED', entity: 'Invoice', entityId: invoice.id, newValue: { estimateId: id, invoiceNo: invoice.invoiceNo } }); return invoice; },
 
   async listInvoices(query: z.infer<typeof invoiceQuerySchema>, actor: Actor) { requireBilling(actor); await requirePatientScope(actor, query.patientId, query.branchId); await accessService.assertBranchAccess(actor.id, actor.role, query.branchId); await billingRepository.markOverdue(query.branchId); return billingRepository.listInvoices(query); },
-  async createInvoice(input: z.infer<typeof invoiceSchema>, actor: Actor) { requireBilling(actor); const retry = requestIdentity(input, actor); if (retry.idempotencyKey) { const previous = await billingRepository.findInvoiceByRequest(retry.idempotencyKey); if (previous) return replay(previous, retry.idempotencyHash); } const patient = await patientForBranch(input.patientId, input.branchId, actor); const totals = documentLines(input.items) ?? legacyLines(input); const approval = approvalFor(totals, input.discountReason, actor); const settings = await settingsRepository.getOrCreate(); const { record: invoice, created } = await billingRepository.createInvoice({ ...retry, invoiceNo: billingRepository.nextNumber(settings.invoicePrefix), patientId: input.patientId, branchId: input.branchId, dueDate: input.dueDate, serviceName: input.serviceName ?? 'Itemized services', consultationFee: input.consultationFee, packageFee: input.packageFee, subtotal: totals.subtotal, discount: totals.discount, gstAmount: totals.taxAmount, taxAmount: totals.taxAmount, totalAmount: totals.totalAmount, outstandingAmount: totals.totalAmount, discountReason: input.discountReason, notes: input.notes, terms: input.terms, createdById: actor.id }, totals.items as Prisma.InvoiceItemUncheckedCreateWithoutInvoiceInput[], approval); if (!created) return invoice; await timeline(patient, actor, 'INVOICE_GENERATED', 'Invoice generated', `${invoice.invoiceNo} - Rs ${invoice.totalAmount}`); await audit(actor, { action: 'INVOICE_CREATED', entity: 'Invoice', entityId: invoice.id, newValue: { totalAmount: totals.totalAmount, approvalRequired: Boolean(approval) } }); return invoice; },
+  async createInvoice(input: z.infer<typeof invoiceSchema>, actor: Actor) {
+    requireBilling(actor);
+    const retry = requestIdentity(input, actor);
+    if (retry.idempotencyKey) {
+      const previous = await billingRepository.findInvoiceByRequest(retry.idempotencyKey);
+      if (previous) return replay(previous, retry.idempotencyHash);
+    }
+
+    const patient = await patientForBranch(input.patientId, input.branchId, actor);
+    const serviceIds = input.items?.flatMap((item) => item.serviceId ? [item.serviceId] : []) ?? [];
+    if (serviceIds.length) {
+      const available = new Set((await frontDeskRepository.listServices(input.branchId)).map((service) => service.id));
+      if (serviceIds.some((id) => !available.has(id))) throw new HttpError(400, 'Select a service available at this branch');
+    }
+
+    const totals = documentLines(input.items) ?? legacyLines(input);
+    const approval = approvalFor(totals, input.discountReason, actor);
+    const settings = await settingsRepository.getOrCreate();
+    const { record: invoice, created } = await billingRepository.createInvoice({
+      ...retry,
+      invoiceNo: billingRepository.nextNumber(settings.invoicePrefix),
+      patientId: input.patientId,
+      branchId: input.branchId,
+      dueDate: input.dueDate,
+      serviceName: input.serviceName ?? 'Itemized services',
+      consultationFee: input.consultationFee,
+      packageFee: input.packageFee,
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      gstAmount: totals.taxAmount,
+      taxAmount: totals.taxAmount,
+      totalAmount: totals.totalAmount,
+      outstandingAmount: totals.totalAmount,
+      discountReason: input.discountReason,
+      notes: input.notes,
+      terms: input.terms,
+      createdById: actor.id,
+    }, totals.items as Prisma.InvoiceItemUncheckedCreateWithoutInvoiceInput[], approval);
+    if (!created) return invoice;
+    await timeline(patient, actor, 'INVOICE_GENERATED', 'Invoice generated', `${invoice.invoiceNo} - Rs ${invoice.totalAmount}`);
+    await audit(actor, {
+      action: 'INVOICE_CREATED', entity: 'Invoice', entityId: invoice.id,
+      newValue: { totalAmount: totals.totalAmount, approvalRequired: Boolean(approval) },
+    });
+    return invoice;
+  },
   async issueInvoice(id: string, input: z.infer<typeof invoiceIssueSchema>, actor: Actor) { requireBilling(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); if (['ISSUED', 'PARTIAL', 'PAID', 'OVERDUE'].includes(invoice.status) && (!input.terms || input.terms === invoice.terms) && (!input.dueDate || input.dueDate.getTime() === invoice.dueDate?.getTime())) return invoice; if (invoice.status !== 'DRAFT') throw new HttpError(409, 'Only draft invoices can be issued'); if (invoice.discountApproval && invoice.discountApproval.status !== 'APPROVED') throw new HttpError(409, 'Discount approval is required before issue'); const updated = await billingRepository.updateInvoice(id, { status: input.dueDate && input.dueDate < new Date() ? 'OVERDUE' : 'ISSUED', issuedAt: new Date(), dueDate: input.dueDate ?? invoice.dueDate, terms: input.terms ?? invoice.terms }); await audit(actor, { action: 'INVOICE_ISSUED', entity: 'Invoice', entityId: id }); return updated; },
   async updateInvoice(id: string, input: z.infer<typeof invoiceUpdateSchema>, actor: Actor) { requireBilling(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); const updated = await billingRepository.updateInvoice(id, input); await audit(actor, { action: 'INVOICE_UPDATED', entity: 'Invoice', entityId: id, previousValue: { invoiceDate: invoice.invoiceDate.toISOString(), dueDate: invoice.dueDate?.toISOString() ?? null, notes: invoice.notes, terms: invoice.terms }, newValue: JSON.parse(JSON.stringify(input)) }); return updated; },
   async updatePatientPackage(id: string, input: z.infer<typeof patientPackageUpdateSchema>, actor: Actor) { requireBilling(actor); const current = await billingRepository.findPatientPackage(id); if (!current) throw new HttpError(404, 'Package not found'); await accessService.assertBranchAccess(actor.id, actor.role, current.branchId); if (input.totalSessions !== undefined && input.totalSessions < current.completedSessions + current.reservedSessions) throw new HttpError(409, `Total sessions cannot be less than the ${current.completedSessions + current.reservedSessions} already used or reserved`); const updated = await billingRepository.updatePatientPackage(id, input); await audit(actor, { action: 'PATIENT_PACKAGE_UPDATED', entity: 'TreatmentPackage', entityId: id, previousValue: { name: current.name, expiryDate: current.expiryDate?.toISOString() ?? null, totalSessions: current.totalSessions, notes: current.notes }, newValue: JSON.parse(JSON.stringify(input)) }); return updated; },
@@ -126,24 +172,64 @@ export const billingService = {
       doc.font('Helvetica-Bold').fontSize(9).fillColor('#253640').text('Invoice number', 350, 166).text('Invoice date', 350, 188).text('Status', 350, 210);
       doc.font('Helvetica').fillColor('#5F6F7B').text(invoice.invoiceNo, 440, 166, { width: 108, align: 'right' }).text(invoice.invoiceDate.toLocaleDateString('en-IN'), 440, 188, { width: 108, align: 'right' }).text(invoice.status.replaceAll('_', ' '), 440, 210, { width: 108, align: 'right' });
 
+      type InvoiceLine = (typeof invoice.items)[number];
+      const showQuantity = invoice.items.some((item) => Number(item.quantity) !== 1);
+      const showDiscount = invoice.items.some((item) => Number(item.discount) > 0);
+      const numericColumns = [
+        ...(showQuantity ? [{ title: 'QTY', width: 36, value: (item: InvoiceLine) => String(item.quantity) }] : []),
+        { title: 'RATE', width: 82, value: (item: InvoiceLine) => amount(item.unitPrice).slice(3) },
+        ...(showDiscount ? [{ title: 'DISC.', width: 64, value: (item: InvoiceLine) => amount(item.discount).slice(3) }] : []),
+        ...(hasGst ? [{ title: 'GST', width: 44, value: (item: InvoiceLine) => `${Number(item.taxPercent)}%` }] : []),
+        { title: 'AMOUNT', width: 88, value: (item: InvoiceLine) => amount(item.totalAmount).slice(3) },
+      ];
+      const descriptionWidth = 484 - numericColumns.reduce((sum, column) => sum + column.width, 0);
+
       let y = 256;
-      doc.rect(48, y, 500, 26).fill('#176B78');
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff').text('DESCRIPTION', 56, y + 9, { width: 210 }).text('QTY', 276, y + 9, { width: 36, align: 'right' }).text('RATE', 320, y + 9, { width: 68, align: 'right' }).text('DISC.', 396, y + 9, { width: 52, align: 'right' }).text(hasGst ? 'GST' : 'TAX', 454, y + 9, { width: 38, align: 'right' }).text('AMOUNT', 496, y + 9, { width: 46, align: 'right' });
-      y += 26;
+      const nextPage = () => {
+        doc.addPage();
+        doc.font('Helvetica-Bold').fontSize(11).fillColor('#176B78').text(brand, 48, 45, { width: 300 });
+        doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(invoice.invoiceNo, 350, 46, { width: 198, align: 'right' });
+        y = 72;
+      };
+      const tableHeading = () => {
+        doc.rect(48, y, 500, 26).fill('#176B78');
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff').text('DESCRIPTION', 56, y + 9, { width: descriptionWidth });
+        let x = 56 + descriptionWidth;
+        for (const column of numericColumns) {
+          doc.text(column.title, x, y + 9, { width: column.width, align: 'right' });
+          x += column.width;
+        }
+        y += 26;
+      };
+      tableHeading();
       invoice.items.forEach((item, index) => {
-        const rowHeight = Math.max(30, doc.heightOfString(item.description, { width: 210 }) + 14);
-        if (y + rowHeight > 650) { doc.addPage(); y = 56; }
+        doc.font('Helvetica').fontSize(9);
+        const rowHeight = Math.max(28, doc.heightOfString(item.description, { width: descriptionWidth - 8 }) + 14);
+        if (y + rowHeight > 730) {
+          nextPage();
+          tableHeading();
+        }
         if (index % 2 === 0) doc.rect(48, y, 500, rowHeight).fill('#F1F8F7');
-        doc.font('Helvetica').fontSize(8.5).fillColor('#253640').text(item.description, 56, y + 8, { width: 210 }).text(String(item.quantity), 276, y + 8, { width: 36, align: 'right' }).text(amount(item.unitPrice).replace('Rs ', ''), 320, y + 8, { width: 68, align: 'right' }).text(amount(item.discount).replace('Rs ', ''), 396, y + 8, { width: 52, align: 'right' }).text(hasGst ? `${Number(item.taxPercent)}%` : '0%', 454, y + 8, { width: 38, align: 'right' }).text(amount(item.totalAmount).replace('Rs ', ''), 496, y + 8, { width: 46, align: 'right' });
+        doc.font('Helvetica').fontSize(9).fillColor('#253640').text(item.description, 56, y + 7, { width: descriptionWidth - 8 });
+        let x = 56 + descriptionWidth;
+        for (const column of numericColumns) {
+          doc.text(column.value(item), x, y + 7, { width: column.width, align: 'right' });
+          x += column.width;
+        }
         y += rowHeight;
       });
       line(y);
+      if (y > 490) nextPage();
       y += 16;
       const totalRow = (title: string, value: unknown, bold = false) => { doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 11 : 9).fillColor('#253640').text(title, 350, y, { width: 90 }).text(amount(value), 440, y, { width: 108, align: 'right' }); y += bold ? 20 : 16; };
       const totalsTop = y;
       totalRow('Subtotal', invoice.subtotal);
-      totalRow('Discount', invoice.discount);
-      if (hasGst) { totalRow('CGST', Number(invoice.taxAmount) / 2); totalRow('SGST', Number(invoice.taxAmount) / 2); }
+      if (Number(invoice.discount) > 0) totalRow('Discount', invoice.discount);
+      if (hasGst) {
+        const centralTax = money(Number(invoice.taxAmount) / 2);
+        totalRow('CGST', centralTax);
+        totalRow('SGST', money(Number(invoice.taxAmount) - centralTax));
+      }
       totalRow('Grand total', invoice.totalAmount, true);
       totalRow('Paid', invoice.paidAmount);
       totalRow('Balance due', invoice.outstandingAmount, true);
@@ -163,9 +249,13 @@ export const billingService = {
       }
       y = Math.max(y, totalsTop + 46 + (received.length ? 13 + received.length * 12 : 0));
 
-      const notesY = Math.max(y + 8, 570);
+      const notesY = Math.max(y + 8, 540);
       if (invoice.notes) doc.font('Helvetica-Bold').fontSize(9).text('Notes', 48, notesY).font('Helvetica').fontSize(8.5).fillColor('#5F6F7B').text(invoice.notes, 48, notesY + 14, { width: 280, height: 34, ellipsis: true });
-      if (invoice.terms || settings.invoiceTerms) doc.font('Helvetica-Bold').fontSize(9).fillColor('#253640').text('Terms & conditions', 48, notesY + 52).font('Helvetica').fontSize(8).fillColor('#5F6F7B').text(invoice.terms || settings.invoiceTerms || '', 48, notesY + 66, { width: 360, height: 42, ellipsis: true });
+      if (invoice.terms || settings.invoiceTerms) {
+        const termsY = notesY + (invoice.notes ? 48 : 0);
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('#253640').text('Terms & conditions', 48, termsY)
+          .font('Helvetica').fontSize(8).fillColor('#5F6F7B').text(invoice.terms || settings.invoiceTerms || '', 48, termsY + 14, { width: 320, height: 38, ellipsis: true });
+      }
       // Authorised signatory block (legal name from the clinic profile).
       doc.moveTo(388, 694).lineTo(548, 694).strokeColor('#253640').lineWidth(0.6).stroke();
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#253640').text(`For ${legalName}`, 388, 664, { width: 160, align: 'right' });

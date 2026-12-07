@@ -28,6 +28,7 @@ import { AppointmentRecordActions } from '../appointments/appointment-record-act
 import { ConsultationBookingDialog } from '../appointments/consultation-booking-dialog';
 const RoomBookingDialog = dynamic(() => import('../front-desk/schedules-view').then((module) => module.RoomBookingDialog), { loading: () => <PageSkeleton /> });
 import { PatientNotesPanel } from './patient-notes-panel';
+import { PatientInvoiceDialog } from './patient-invoice-dialog';
 import { PatientFollowUpsPanel } from './patient-follow-ups-panel';
 const PatientDocumentsPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientDocumentsPanel), { loading: () => <PageSkeleton /> });
 const PatientGalleryPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientGalleryPanel), { loading: () => <PageSkeleton /> });
@@ -40,7 +41,6 @@ import { PatientDetail as Detail, PatientMetric as Metric, PatientSectionHeader,
 const tabs = ['Overview', 'Appointments', 'Care History', 'Billing', 'Prescriptions', 'Medical Profile', 'Treatment', 'Documents', 'Follow-ups'] as const;
 type Tab = typeof tabs[number];
 type MedicineOption = { id: string; name: string; genericName?: string | null; strength?: string | null; form?: string | null };
-type PackageMasterOption = { id: string; branchId?: string | null; name: string; totalSessions: number; validityDays: number; price: string; taxPercent: string; active: boolean };
 const clinicalRoles = ['ADMIN', 'RECEPTIONIST'];
 const prescriberRoles = ['ADMIN', 'RECEPTIONIST'];
 const billingRoles = ['ADMIN', 'RECEPTIONIST'];
@@ -486,55 +486,8 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
     </Card>
     {payingInvoice ? <PaymentModal patient={patient} invoice={payingInvoice} onClose={() => setPayingInvoice(null)} onSaved={() => { setPayingInvoice(null); invalidate(); }} /> : null}
     {editingInvoice ? <InvoiceEditDialog invoice={editingInvoice} onClose={() => setEditingInvoice(null)} onSaved={invalidate} /> : null}
-    {showInvoice ? <InvoiceModal patient={patient} onClose={() => setShowInvoice(false)} onSaved={() => { setShowInvoice(false); invalidate(); }} /> : null}
+    {showInvoice ? <PatientInvoiceDialog patient={patient} onClose={() => setShowInvoice(false)} onSaved={() => { setShowInvoice(false); invalidate(); }} /> : null}
   </div>;
-}
-
-type InvoiceDraftItem = { category: 'CONSULTATION' | 'TREATMENT' | 'CUSTOM'; description: string; quantity: string; unitPrice: string; discount: string };
-function InvoiceModal({ patient, onClose, onSaved }: { patient: Patient360; onClose: () => void; onSaved: () => void }) {
-  const writeKey = useRef(crypto.randomUUID());
-  const [invoiceFor, setInvoiceFor] = useState<'SERVICES' | 'PACKAGE'>('SERVICES');
-  const [gst, setGst] = useState(true);
-  const [gstPercent, setGstPercent] = useState('18');
-  const [packageMasterId, setPackageMasterId] = useState('');
-  const [packageDiscountPercent, setPackageDiscountPercent] = useState('0');
-  const [paymentMode, setPaymentMode] = useState('UPI');
-  const [paidAt, setPaidAt] = useState(nowLocal());
-  const [notes, setNotes] = useState('');
-  const [terms, setTerms] = useState('Payment is due on receipt. Services once provided are subject to the clinic cancellation and refund policy.');
-  const [items, setItems] = useState<InvoiceDraftItem[]>([{ category: 'CONSULTATION', description: '', quantity: '1', unitPrice: '', discount: '0' }]);
-  const packagesQuery = useQuery({ queryKey: ['invoice-package-masters', patient.branchId], queryFn: () => apiRequest<{ data: PackageMasterOption[] }>(`/billing/package-masters?branchId=${patient.branchId}`) });
-  const availablePackages = (packagesQuery.data?.data ?? []).filter((item) => item.active && (!item.branchId || item.branchId === patient.branchId));
-  const packageMaster = availablePackages.find((item) => item.id === packageMasterId);
-  const updateItem = (index: number, key: keyof InvoiceDraftItem, value: string) => setItems((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
-  const packageDiscount = packageMaster ? Number(packageMaster.price) * Math.min(100, Math.max(0, Number(packageDiscountPercent || 0))) / 100 : 0;
-  const billingItems = invoiceFor === 'PACKAGE' && packageMaster ? [{ category: 'PACKAGE' as const, description: packageMaster.name, quantity: '1', unitPrice: String(packageMaster.price), discount: String(packageDiscount) }] : items;
-  const subtotal = billingItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
-  const discount = billingItems.reduce((sum, item) => sum + Number(item.discount || 0), 0);
-  const taxable = Math.max(0, subtotal - discount);
-  const activeTaxPercent = gst ? Number(invoiceFor === 'PACKAGE' && packageMaster ? packageMaster.taxPercent : gstPercent) : 0;
-  const tax = taxable * activeTaxPercent / 100;
-  const total = taxable + tax;
-  const paymentAmount = total;
-  const valid = invoiceFor === 'PACKAGE' ? Boolean(packageMaster) : items.length > 0 && items.every((item) => item.description.trim().length >= 2 && Number(item.quantity) > 0 && Number(item.unitPrice) >= 0);
-  const mutation = useMutation({
-    mutationFn: async () => {
-      let patientPackageId: string | undefined;
-      if (invoiceFor === 'PACKAGE' && packageMaster) {
-        const purchased = await apiRequest<{ data: { id: string } }>('/billing/patient-packages', { method: 'POST', body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, packageMasterId: packageMaster.id, discount, taxPercent: activeTaxPercent, paidAmount: paymentAmount, notes: notes || undefined }) });
-        patientPackageId = purchased.data.id;
-      }
-      const created = await apiRequest<{ data: { id: string } }>('/billing/invoices', { method: 'POST', headers: { 'Idempotency-Key': writeKey.current }, body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, notes: notes || undefined, terms: terms || undefined, discountReason: discount > 0 ? invoiceFor === 'PACKAGE' ? `Package discount ${packageDiscountPercent}%` : 'Invoice discount' : undefined, items: billingItems.map((item, index) => ({ type: item.category === 'PACKAGE' ? 'PACKAGE' : item.category === 'CUSTOM' ? 'CUSTOM' : 'SERVICE', description: item.description.trim(), packageMasterId: item.category === 'PACKAGE' ? packageMaster?.id : undefined, patientPackageId: item.category === 'PACKAGE' ? patientPackageId : undefined, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice), discount: Number(item.discount), taxPercent: activeTaxPercent, sortOrder: (index + 1) * 10 })) }) });
-      await apiRequest(`/billing/invoices/${created.data.id}/issue`, { method: 'POST', body: JSON.stringify({ terms: terms || undefined }) });
-      if (paymentAmount > 0) await apiRequest(`/billing/invoices/${created.data.id}/payments`, { method: 'POST', headers: { 'Idempotency-Key': `${writeKey.current}-payment` }, body: JSON.stringify({ patientId: patient.id, amount: paymentAmount, mode: paymentMode, paidAt, allocations: [{ invoiceId: created.data.id, amount: paymentAmount }] }) });
-      return created;
-    },
-    onSuccess: onSaved,
-  });
-  return <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><Card className="mx-auto w-full max-w-4xl"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Billing</p><h2 className="text-xl font-semibold">Generate invoice</h2><p className="mt-1 text-sm text-muted-foreground">{patient.fullName} · {patient.patientNo} · {format(paidAt)}</p></div><Button variant="ghost" onClick={onClose}>Close</Button></div>
-    <div className="mt-5 grid gap-4 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-3"><Field label="Invoice for"><Select value={invoiceFor} onChange={(event) => { setInvoiceFor(event.target.value as 'SERVICES' | 'PACKAGE'); setPackageMasterId(''); }}><option value="SERVICES">Consultation / treatment</option><option value="PACKAGE">Package</option></Select></Field><Field label="Tax type"><Select value={gst ? 'GST' : 'NON_GST'} onChange={(event) => setGst(event.target.value === 'GST')}><option value="GST">GST invoice</option><option value="NON_GST">Non-GST invoice</option></Select></Field>{gst && invoiceFor === 'SERVICES' ? <Field label="GST rate"><Select value={gstPercent} onChange={(event) => setGstPercent(event.target.value)}>{['5', '12', '18', '28'].map((rate) => <option key={rate} value={rate}>{rate}%</option>)}</Select></Field> : <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{gst && packageMaster ? `Package GST: ${packageMaster.taxPercent}%` : 'No tax will be added.'}</div>}</div>
-    {invoiceFor === 'PACKAGE' ? <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_180px]"><Field label="Package"><Select value={packageMasterId} onChange={(event) => setPackageMasterId(event.target.value)} disabled={packagesQuery.isLoading}><option value="">{packagesQuery.isLoading ? 'Loading packages...' : 'Select package'}</option>{availablePackages.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.totalSessions} sessions · Rs {Number(item.price).toLocaleString('en-IN')}</option>)}</Select></Field><Field label="Discount (%)"><Input type="number" min="0" max="100" step="0.01" value={packageDiscountPercent} onChange={(event) => setPackageDiscountPercent(event.target.value)} placeholder="0%" /></Field></div> : <div className="mt-5 space-y-3"><div className="flex items-center justify-between"><div><h3 className="font-semibold">Invoice items</h3><p className="text-xs text-muted-foreground">Record each consultation, treatment, product, or custom charge.</p></div><Button type="button" variant="secondary" onClick={() => setItems((current) => [...current, { category: 'TREATMENT', description: '', quantity: '1', unitPrice: '', discount: '0' }])}><Plus className="size-4" />Add item</Button></div>{items.map((item, index) => <div key={index} className="grid gap-3 rounded-xl border p-3 md:grid-cols-[145px_minmax(190px,1fr)_80px_120px_110px_auto]"><Select aria-label="Charge type" value={item.category} onChange={(event) => updateItem(index, 'category', event.target.value)}><option value="CONSULTATION">Consultation</option><option value="TREATMENT">Treatment</option><option value="CUSTOM">Other</option></Select><Input aria-label={`Item ${index + 1} description`} placeholder="Service or treatment taken" value={item.description} onChange={(event) => updateItem(index, 'description', event.target.value)} /><Input aria-label="Quantity" type="number" min="0.01" step="0.01" placeholder="Qty" value={item.quantity} onChange={(event) => updateItem(index, 'quantity', event.target.value)} /><Input aria-label="Unit price" type="number" min="0" step="0.01" placeholder="Rate" value={item.unitPrice} onChange={(event) => updateItem(index, 'unitPrice', event.target.value)} /><Input aria-label="Discount" type="number" min="0" step="0.01" placeholder="Discount" value={item.discount} onChange={(event) => updateItem(index, 'discount', event.target.value)} /><Button type="button" variant="ghost" className="w-10 px-0" disabled={items.length === 1} onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label="Remove invoice item"><Trash2 className="size-4" /></Button></div>)}</div>}
-    <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_320px]"><div className="space-y-4"><div className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2"><div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"><div className="font-semibold">Paid in full</div><div className="mt-1 text-xs">The complete invoice total is collected when this invoice is generated.</div></div><Field label="Payment method"><Select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value)}>{['UPI', 'CASH', 'CARD', 'BANK_TRANSFER', 'OTHER'].map((mode) => <option key={mode} value={mode}>{label(mode)}</option>)}</Select></Field><Field label="Payment date & time"><Input type="datetime-local" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} /></Field></div><Area label="Invoice notes" name="notes" values={{ notes }} set={(_, value) => setNotes(value)} /><Area label="Terms" name="terms" values={{ terms }} set={(_, value) => setTerms(value)} /></div><div className="h-fit rounded-xl border bg-muted/20 p-4 text-sm"><h3 className="mb-3 font-semibold">Invoice summary</h3><div className="flex justify-between"><span>Subtotal</span><span>Rs {subtotal.toLocaleString('en-IN')}</span></div><div className="mt-2 flex justify-between"><span>Discount{invoiceFor === 'PACKAGE' ? ` (${Math.min(100, Math.max(0, Number(packageDiscountPercent || 0)))}%)` : ''}</span><span>- Rs {discount.toLocaleString('en-IN')}</span></div><div className="mt-2 flex justify-between"><span>{gst ? `GST (${activeTaxPercent}%)` : 'Tax'}</span><span>Rs {tax.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span></div><div className="mt-3 flex justify-between border-t pt-3 text-base font-semibold"><span>Total paid</span><span>Rs {paymentAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span></div><div className="mt-2 flex justify-between text-emerald-700"><span>Balance</span><span>Rs 0</span></div></div></div>{mutation.isError ? <p className="mt-3 text-sm text-red-700">{mutation.error.message}</p> : null}<div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!valid || mutation.isPending || paymentAmount <= 0 || Number(packageDiscountPercent) > 100} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Generating...' : 'Generate invoice'}</Button></div></Card></div>;
 }
 
 function PaymentModal({ patient, invoice, onClose, onSaved }: { patient: Patient360; invoice: Patient360['invoices'][number]; onClose: () => void; onSaved: () => void }) {
