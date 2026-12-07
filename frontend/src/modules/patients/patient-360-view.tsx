@@ -165,7 +165,6 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
     </div>
 
     <div role="tabpanel" id={`${tabSetId}-panel`} aria-labelledby={`${tabSetId}-tab-${visibleTabs.indexOf(tab)}`} tabIndex={0} className="space-y-5">
-      {tab !== 'Overview' ? <PatientSummary patient={patient} /> : null}
       {tab === 'Overview' ? <Overview patient={patient} notes={canOperate ? <PatientNotesPanel patientId={patient.id} adding={addingNote} onCloseAdd={() => setAddingNote(false)} /> : null} canSeeFinance={canBill} onChooseTreatment={openTreatment} /> : null}
       {tab === 'Appointments' ? <AppointmentsPanel patient={patient} canEdit={canOperate} invalidate={invalidate} /> : null}
       {tab === 'Care History' ? <CareHistoryPanel patient={patient} canEditRecords={canOperate} canEditNotes={canClinical} canEditPackages={canBill} canSeeFinance={canBill} invalidate={invalidate} onChooseTreatment={openTreatment} /> : null}
