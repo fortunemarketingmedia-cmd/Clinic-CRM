@@ -32,7 +32,7 @@ import { PatientInvoiceDialog } from './patient-invoice-dialog';
 import { PatientFollowUpsPanel } from './patient-follow-ups-panel';
 const PatientDocumentsPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientDocumentsPanel), { loading: () => <PageSkeleton /> });
 const PatientGalleryPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientGalleryPanel), { loading: () => <PageSkeleton /> });
-import { EncounterEditDialog, InvoiceEditDialog, PackageEditDialog, PatientEditDialog, TreatmentRecordEditDialog } from './patient-record-actions';
+import { EncounterEditDialog, PackageEditDialog, PatientEditDialog, TreatmentRecordEditDialog } from './patient-record-actions';
 const SittingPreviewButton = dynamic(() => import('./patient-stages-panel').then((module) => module.SittingPreviewButton));
 const PatientTreatmentPanel = dynamic(() => import('./patient-treatment-panel').then((module) => module.PatientTreatmentPanel), { loading: () => <PageSkeleton /> });
 import { TreatmentConsentsCard } from './signed-consents';
@@ -449,7 +449,6 @@ function Row({ title, value }: { title: string; value?: React.ReactNode }) {
 function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; canBill: boolean; invalidate: () => void }) {
   const [payingInvoice, setPayingInvoice] = useState<Patient360['invoices'][number] | null>(null);
   const [showInvoice, setShowInvoice] = useState(false);
-  const [editingInvoice, setEditingInvoice] = useState<Patient360['invoices'][number] | null>(null);
   const invoicePdf = usePdfActions((id) => `/billing/invoices/${id}/pdf`, (id) => `invoice-${id}.pdf`);
   const pagedInvoices = usePagedList(patient.invoices ?? [], 4);
   const invoices = patient.invoices ?? [];
@@ -476,7 +475,7 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
               <div className="text-left sm:text-right">
                 <div className="text-sm font-semibold">Rs {Number(invoice.totalAmount).toLocaleString('en-IN')}</div>
                 <div className={outstanding > 0 ? 'text-xs text-red-700' : 'text-xs text-emerald-700'}>{outstanding > 0 ? `Outstanding Rs ${outstanding.toLocaleString('en-IN')}` : 'Paid'}</div>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:justify-end"><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.preview.isPending} onClick={() => invoicePdf.preview.mutate(invoice.id)}>Preview</Button><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.download.isPending} onClick={() => invoicePdf.download.mutate(invoice.id)}><Download className="size-3.5" />Download</Button><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.print.isPending} onClick={() => invoicePdf.print.mutate(invoice.id)}><Printer className="size-3.5" />Print</Button>{canBill && outstanding > 0 && ['ISSUED', 'PARTIAL', 'OVERDUE'].includes(invoice.status) ? <Button className="h-8 px-3 text-xs" variant="primary" onClick={() => setPayingInvoice(invoice)}>Record payment</Button> : null}{canBill ? <EditButton onClick={() => setEditingInvoice(invoice)} /> : null}<DeleteRecordButton kind="invoice" id={invoice.id} what="invoice" name={`${invoice.invoiceNo} · Rs ${Number(invoice.totalAmount).toLocaleString('en-IN')}`} warning="Payments recorded only against this invoice are removed from collections too." onDeleted={invalidate} /></div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:justify-end"><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.preview.isPending} onClick={() => invoicePdf.preview.mutate(invoice.id)}>Preview</Button><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.download.isPending} onClick={() => invoicePdf.download.mutate(invoice.id)}><Download className="size-3.5" />Download</Button><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.print.isPending} onClick={() => invoicePdf.print.mutate(invoice.id)}><Printer className="size-3.5" />Print</Button>{canBill && outstanding > 0 && ['ISSUED', 'PARTIAL', 'OVERDUE'].includes(invoice.status) ? <Button className="h-8 px-3 text-xs" variant="primary" onClick={() => setPayingInvoice(invoice)}>Record payment</Button> : null}</div>
               </div>
             </div>
           </div>;
@@ -485,7 +484,6 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
       <ClientPagination page={pagedInvoices.page} totalPages={pagedInvoices.totalPages} total={pagedInvoices.total} pageSize={pagedInvoices.pageSize} onPageChange={pagedInvoices.setPage} />
     </Card>
     {payingInvoice ? <PaymentModal patient={patient} invoice={payingInvoice} onClose={() => setPayingInvoice(null)} onSaved={() => { setPayingInvoice(null); invalidate(); }} /> : null}
-    {editingInvoice ? <InvoiceEditDialog invoice={editingInvoice} onClose={() => setEditingInvoice(null)} onSaved={invalidate} /> : null}
     {showInvoice ? <PatientInvoiceDialog patient={patient} onClose={() => setShowInvoice(false)} onSaved={() => { setShowInvoice(false); invalidate(); }} /> : null}
   </div>;
 }

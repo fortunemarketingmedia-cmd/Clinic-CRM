@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { EditRecordDialog, RecordDialog, fromLocalInput, toDateInput, toDateTimeInput, withoutEmpty } from '@/components/ui/record-actions';
 import { apiRequest } from '@/services/api';
-import type { ClinicalEncounter, Patient360 } from '@/types/clinical';
+import type { ClinicalEncounter } from '@/types/clinical';
 import type { Branch } from '@/types/branch';
 import type { Patient, PatientSession, TreatmentPackage } from '@/types/patient';
 
@@ -128,23 +128,6 @@ export function PackageEditDialog({ item, onClose, onSaved }: { item: TreatmentP
       { name: 'notes', label: 'Notes', type: 'textarea' },
     ]}
     onSubmit={(values) => apiRequest(`/billing/patient-packages/${item.id}`, { method: 'PATCH', body: JSON.stringify({ name: values.name.trim(), totalSessions: Number(values.totalSessions), expiryDate: values.expiryDate ? fromLocalInput(values.expiryDate) : null, notes: values.notes }) })}
-    onClose={onClose}
-    onSaved={onSaved}
-  />;
-}
-
-export function InvoiceEditDialog({ invoice, onClose, onSaved }: { invoice: Patient360['invoices'][number]; onClose: () => void; onSaved?: () => void }) {
-  return <EditRecordDialog
-    title="Edit invoice"
-    subtitle={`${invoice.invoiceNo} · amounts and items stay as billed`}
-    initial={{ invoiceDate: toDateInput(invoice.invoiceDate), dueDate: toDateInput(invoice.dueDate), notes: invoice.notes ?? '', terms: invoice.terms ?? '' }}
-    fields={[
-      { name: 'invoiceDate', label: 'Invoice date', type: 'date', required: true },
-      { name: 'dueDate', label: 'Due date', type: 'date' },
-      { name: 'notes', label: 'Notes', type: 'textarea' },
-      { name: 'terms', label: 'Terms', type: 'textarea' },
-    ]}
-    onSubmit={(values) => apiRequest(`/billing/invoices/${invoice.id}`, { method: 'PATCH', body: JSON.stringify({ invoiceDate: fromLocalInput(values.invoiceDate), dueDate: values.dueDate ? fromLocalInput(values.dueDate) : null, notes: values.notes, terms: values.terms }) })}
     onClose={onClose}
     onSaved={onSaved}
   />;
