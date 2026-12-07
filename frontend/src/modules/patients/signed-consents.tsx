@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { PatientSectionHeader } from './patient-overview-ui';
 import { parseConsentText } from '@/lib/treatment-consents';
 import { cn } from '@/lib/utils';
 import { apiBlob, apiRequest } from '@/services/api';
@@ -22,8 +24,8 @@ export function usePatientConsents(patientId: string) {
 export const isTreatmentConsent = (record: ConsentRecord) => record.template.type === 'PROCEDURE_SPECIFIC_CONSENT' || Boolean(record.treatmentName);
 
 export function ConsentStatusChip({ status }: { status: ConsentRecord['status'] }) {
-  const tone = status === 'SIGNED' ? 'bg-emerald-50 text-emerald-700' : status === 'PENDING' ? 'bg-amber-50 text-amber-700' : status === 'WITHDRAWN' ? 'bg-red-50 text-red-700' : 'bg-muted text-muted-foreground';
-  return <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', tone)}>{status.charAt(0) + status.slice(1).toLowerCase()}</span>;
+  const tone = status === 'SIGNED' ? 'success' : status === 'PENDING' ? 'warning' : status === 'WITHDRAWN' ? 'danger' : 'neutral';
+  return <StatusBadge tone={tone}>{status.charAt(0) + status.slice(1).toLowerCase()}</StatusBadge>;
 }
 
 type ConsentPatient = Pick<Patient360, 'fullName' | 'patientNo' | 'age' | 'sex'>;
@@ -136,21 +138,19 @@ export function TreatmentConsentsCard({ patient, title = 'Treatments chosen', de
   const records = (consentsQuery.data?.data ?? []).filter(isTreatmentConsent);
 
   return <Card>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex items-start gap-2"><FileSignature className="mt-0.5 size-5 text-primary" /><div><h3 className="font-semibold">{title}</h3>{description ? <p className="text-xs text-muted-foreground">{description}</p> : null}</div></div>
-      {onOpenTreatmentTab ? <Button type="button" variant="secondary" className="h-8 px-3 text-xs" onClick={onOpenTreatmentTab}>Choose treatment</Button> : null}
-    </div>
-    <div className="mt-3 divide-y rounded-lg border">
+    <PatientSectionHeader title={title} description={description} icon={FileSignature} action={onOpenTreatmentTab
+      ? <Button type="button" variant="secondary" onClick={onOpenTreatmentTab}>Choose treatment</Button> : undefined} />
+    <div className="mt-4 divide-y divide-border rounded-xl border border-border">
       {consentsQuery.isLoading ? <div className="h-16 animate-pulse bg-muted/50" /> : null}
       {consentsQuery.isError ? <p className="p-3 text-sm text-red-700">{consentsQuery.error.message}</p> : null}
-      {records.map((record) => <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+      {records.map((record) => <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{record.treatmentName ?? record.template.name}</span><ConsentStatusChip status={record.status} /></div>
-          <div className="mt-1 text-xs text-muted-foreground">Consent: {record.template.name} · {formatConsentDate(record.signedAt)}{record.doctorName ? ` · ${record.doctorName}` : ''}</div>
+          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold [overflow-wrap:anywhere]">{record.treatmentName ?? record.template.name}</span><ConsentStatusChip status={record.status} /></div>
+          <div className="mt-1 text-xs leading-5 text-muted-foreground">Consent: {record.template.name} · {formatConsentDate(record.signedAt)}{record.doctorName ? ` · ${record.doctorName}` : ''}</div>
         </div>
         <Button type="button" variant="secondary" className="h-8 px-3 text-xs" onClick={() => setViewing(record)}><Eye className="size-3.5" />View consent</Button>
       </div>)}
-      {!consentsQuery.isLoading && !consentsQuery.isError && !records.length ? <p className="py-8 text-center text-sm text-muted-foreground">No treatment selected yet. Choose one from the Treatment tab to record it here with its signed consent.</p> : null}
+      {!consentsQuery.isLoading && !consentsQuery.isError && !records.length ? <p className="px-4 py-6 text-center text-sm leading-relaxed text-muted-foreground">No treatment selected yet. Choose one from the Treatment tab to record it here with its signed consent.</p> : null}
     </div>
     {viewing ? <SignedConsentViewer record={viewing} patient={patient} onClose={() => setViewing(null)} /> : null}
   </Card>;

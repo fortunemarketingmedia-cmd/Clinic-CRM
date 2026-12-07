@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Card } from '@/components/ui/card';
+import { PatientMetric, patientSectionHeading } from './patient-overview-ui';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -73,13 +74,13 @@ export function PatientFollowUpsPanel({ patient }: { patient: Patient360 }) {
     </div>
 
     <div className="grid gap-3 sm:grid-cols-3">
-      <Card className="p-4"><div className="text-xs text-muted-foreground">Next follow-up</div><div className="mt-1 text-sm font-semibold">{next ? formatWhen(next.dueAt) : 'Not scheduled'}</div>{next ? <div className="mt-0.5 text-xs text-muted-foreground">{next.activityType}</div> : null}</Card>
-      <Card className="p-4"><div className="text-xs text-muted-foreground">Open follow-ups</div><div className="mt-1 text-sm font-semibold">{open.length}</div></Card>
-      <Card className="p-4"><div className="text-xs text-muted-foreground">Completed</div><div className="mt-1 text-sm font-semibold">{done.length}</div></Card>
+      <PatientMetric title="Next follow-up" value={next ? formatWhen(next.dueAt) : undefined} hint={next?.activityType} icon={CalendarClock} />
+      <PatientMetric title="Open follow-ups" value={String(open.length)} icon={BellRing} />
+      <PatientMetric title="Completed" value={String(done.length)} icon={CheckCircle2} />
     </div>
 
     <Card>
-      <h3 className="font-semibold">Upcoming & due</h3>
+      <h3 className={patientSectionHeading}>Upcoming & due</h3>
       {query.isLoading ? <p className="py-6 text-center text-sm text-muted-foreground">Loading follow-ups…</p> : query.isError ? <p className="py-6 text-center text-sm text-red-700">{query.error.message}</p> : open.length ? <div className="mt-3 space-y-2">{open.map((item) => {
         const overdue = new Date(item.dueAt).getTime() < now;
         const alerting = !overdue && new Date(item.reminderAt ?? item.dueAt).getTime() <= now;
@@ -98,7 +99,7 @@ export function PatientFollowUpsPanel({ patient }: { patient: Patient360 }) {
     </Card>
 
     <Card>
-      <h3 className="font-semibold">Completed follow-ups</h3>
+      <h3 className={patientSectionHeading}>Completed follow-ups</h3>
       {done.length ? <div className="mt-3 space-y-2">{done.map((item, index) => <div key={item.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{item.activityType}</span><StatusBadge tone={item.status === 'CANCELLED' ? 'neutral' : 'success'}>{item.status === 'CANCELLED' ? 'Cancelled' : 'Done'}</StatusBadge></div>

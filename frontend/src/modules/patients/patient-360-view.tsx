@@ -1,11 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, CalendarCheck2, CircleDollarSign, Download, HeartPulse, Plus, Printer, ReceiptText, Search, ShieldAlert, Stethoscope, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, CalendarCheck2, CalendarClock, CircleDollarSign, Download, HeartPulse, Plus, Printer, ReceiptText, Search, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useEffect, useId, useMemo, useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ClientPagination, usePagedList } from '@/components/ui/client-pagination';
@@ -34,6 +34,7 @@ import { EncounterEditDialog, InvoiceEditDialog, PackageEditDialog, PatientEditD
 const SittingPreviewButton = dynamic(() => import('./patient-stages-panel').then((module) => module.SittingPreviewButton));
 const PatientTreatmentPanel = dynamic(() => import('./patient-treatment-panel').then((module) => module.PatientTreatmentPanel), { loading: () => <PageSkeleton /> });
 import { TreatmentConsentsCard } from './signed-consents';
+import { PatientDetail as Detail, PatientMetric as Metric, PatientSectionHeader, PatientValue, patientSectionHeading } from './patient-overview-ui';
 
 const tabs = ['Overview', 'Appointments', 'Care History', 'Billing', 'Prescriptions', 'Medical Profile', 'Treatment', 'Documents', 'Follow-ups'] as const;
 type Tab = typeof tabs[number];
@@ -64,6 +65,7 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
   const queryClient = useQueryClient();
   const { session } = useSessionStore();
   const [tab, setTab] = useState<Tab>('Overview');
+  const tabSetId = useId();
   const [composer, setComposer] = useState<'encounter' | 'prescription' | null>(null);
   const [editingPatient, setEditingPatient] = useState(false);
   const [addingNote, setAddingNote] = useState(false);
@@ -97,12 +99,27 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
   if (patientQuery.isLoading) return <PageSkeleton />;
   if (patientQuery.isError || !patient) return <Card className="border-red-200 text-sm text-red-700">{patientQuery.error?.message ?? 'Patient record could not be loaded.'}</Card>;
 
+  const visibleTabs = tabs.filter((item) => canBill || item !== 'Billing');
+  const openTreatment = () => {
+    setTab('Treatment');
+    document.getElementById(`${tabSetId}-tab-${visibleTabs.indexOf('Treatment')}`)?.focus();
+  };
   const allergy = significantAllergies(patient);
   const initials = patient.fullName.split(' ').filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
   return <section className="space-y-5">
     {!embedded ? <Link href="/clients" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Master records</Link> : null}
-    <Card className="flex flex-wrap items-center justify-between gap-4 sm:p-6">
-      <div className="flex min-w-0 items-center gap-4"><span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary-soft text-lg font-semibold text-primary">{initials}</span><div className="min-w-0"><h1 className="break-words text-2xl font-semibold">{patient.fullName}</h1><div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground"><span className="rounded-md bg-muted px-2 py-0.5 font-medium text-foreground">{patient.patientNo}</span>{tab !== 'Overview' ? <span>{patient.mobile}</span> : null}{patient.branch?.name ? <span>{patient.branch.name}</span> : null}</div></div></div>
+    <Card className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-border/80 sm:p-6">
+      <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+        <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary-soft text-lg font-semibold text-primary sm:size-14">{initials}</span>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{patient.fullName}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-foreground">{patient.patientNo}</span>
+            {tab !== 'Overview' ? <span className="tabular-nums">{patient.mobile}</span> : null}
+            {patient.branch?.name ? <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 shrink-0" aria-hidden />{patient.branch.name}</span> : null}
+          </div>
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {canOperate ? <EditButton label="Edit Patient Details" className="h-10 px-3 text-sm" onClick={() => setEditingPatient(true)} /> : null}
         {canOperate && tab === 'Overview' ? <Button type="button" variant="secondary" onClick={() => setAddingNote(true)}><Plus className="size-4" />Add Notes</Button> : null}
@@ -113,27 +130,58 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
 
     {patient.medicalProfile?.criticalAlert ? <Card className="border-red-300 bg-red-50 text-red-900"><div className="flex gap-3"><AlertTriangle className="mt-0.5 size-5 shrink-0" /><div><div className="font-semibold">Critical medical alert</div><div className="text-sm">{patient.medicalProfile.clinicalAlerts || allergy || 'Review the medical profile before treatment.'}</div></div></div></Card> : null}
 
-    {tab !== 'Overview' ? <PatientSummary patient={patient} /> : null}
+    <div
+      role="tablist"
+      aria-label="Patient record sections"
+      className="flex flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-card"
+    >
+      {visibleTabs.map((item, index) => (
+        <button
+          key={item}
+          type="button"
+          role="tab"
+          id={`${tabSetId}-tab-${index}`}
+          aria-controls={`${tabSetId}-panel`}
+          aria-selected={tab === item}
+          tabIndex={tab === item ? 0 : -1}
+          className={`rounded-xl px-3 py-2.5 text-sm font-medium leading-5 transition-colors sm:px-4 ${tab === item ? 'bg-deep text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+          onClick={() => setTab(item)}
+          onKeyDown={(event) => {
+            const last = visibleTabs.length - 1;
+            const next = {
+              ArrowLeft: index === 0 ? last : index - 1,
+              ArrowRight: index === last ? 0 : index + 1,
+              Home: 0,
+              End: last,
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            setTab(visibleTabs[next]);
+            document.getElementById(`${tabSetId}-tab-${next}`)?.focus();
+          }}
+        >{item}</button>
+      ))}
+    </div>
 
-    <div className="overflow-x-auto pb-1"><div role="tablist" className="inline-flex min-w-max gap-1 rounded-full bg-white/70 p-1 ring-1 ring-white">{tabs.filter((item) => canBill || item !== 'Billing').map((item) => <button key={item} role="tab" aria-selected={tab === item} className={`rounded-full px-4 py-2 text-[13.5px] font-medium transition-colors ${tab === item ? 'bg-deep text-white shadow-sm' : 'text-muted-foreground hover:bg-white hover:text-foreground'}`} onClick={() => setTab(item)}>{item}</button>)}</div></div>
-
-    {tab === 'Overview' ? <Overview patient={patient} notes={canOperate ? <PatientNotesPanel patientId={patient.id} adding={addingNote} onCloseAdd={() => setAddingNote(false)} /> : null} canSeeFinance={canBill} onChooseTreatment={() => setTab('Treatment')} /> : null}
-    {tab === 'Appointments' ? <AppointmentsPanel patient={patient} canEdit={canOperate} invalidate={invalidate} /> : null}
-    {tab === 'Care History' ? <CareHistoryPanel patient={patient} canEditRecords={canOperate} canEditNotes={canClinical} canEditPackages={canBill} canSeeFinance={canBill} invalidate={invalidate} onChooseTreatment={() => setTab('Treatment')} /> : null}
-    {tab === 'Billing' ? <BillingPanel patient={patient} canBill={canBill} invalidate={invalidate} /> : null}
-    {tab === 'Prescriptions' ? <Prescriptions patient={patient} canCreate={canPrescribe} onCreate={() => setComposer('prescription')} /> : null}
-    {tab === 'Medical Profile' ? <MedicalProfile patient={patient} canEdit={canClinical} invalidate={invalidate} /> : null}
-    {tab === 'Treatment' ? <PatientTreatmentPanel patient={patient} canRecord={canClinical} /> : null}
-    {tab === 'Documents' ? <div className="space-y-6"><PatientGalleryPanel patient={patient} /><PatientDocumentsPanel patient={patient} /></div> : null}
-    {tab === 'Follow-ups' ? <PatientFollowUpsPanel patient={patient} /> : null}
+    <div role="tabpanel" id={`${tabSetId}-panel`} aria-labelledby={`${tabSetId}-tab-${visibleTabs.indexOf(tab)}`} tabIndex={0} className="space-y-5">
+      {tab !== 'Overview' ? <PatientSummary patient={patient} /> : null}
+      {tab === 'Overview' ? <Overview patient={patient} notes={canOperate ? <PatientNotesPanel patientId={patient.id} adding={addingNote} onCloseAdd={() => setAddingNote(false)} /> : null} canSeeFinance={canBill} onChooseTreatment={openTreatment} /> : null}
+      {tab === 'Appointments' ? <AppointmentsPanel patient={patient} canEdit={canOperate} invalidate={invalidate} /> : null}
+      {tab === 'Care History' ? <CareHistoryPanel patient={patient} canEditRecords={canOperate} canEditNotes={canClinical} canEditPackages={canBill} canSeeFinance={canBill} invalidate={invalidate} onChooseTreatment={openTreatment} /> : null}
+      {tab === 'Billing' ? <BillingPanel patient={patient} canBill={canBill} invalidate={invalidate} /> : null}
+      {tab === 'Prescriptions' ? <Prescriptions patient={patient} canCreate={canPrescribe} onCreate={() => setComposer('prescription')} /> : null}
+      {tab === 'Medical Profile' ? <MedicalProfile patient={patient} canEdit={canClinical} invalidate={invalidate} /> : null}
+      {tab === 'Treatment' ? <PatientTreatmentPanel patient={patient} canRecord={canClinical} /> : null}
+      {tab === 'Documents' ? <div className="space-y-6"><PatientGalleryPanel patient={patient} /><PatientDocumentsPanel patient={patient} /></div> : null}
+      {tab === 'Follow-ups' ? <PatientFollowUpsPanel patient={patient} /> : null}
+    </div>
 
     {editingPatient ? <PatientEditDialog patient={patient} onClose={() => setEditingPatient(false)} onSaved={invalidate} /> : null}
     {composer ? <ClinicalComposer kind={composer} patient={patient} resources={resourcesQuery.data?.data ?? []} defaultDoctorId={doctors[0]?.id ?? staff[0]?.id} onClose={() => setComposer(null)} onSaved={() => { setComposer(null); invalidate(); }} /> : null}
   </section>;
 }
 
-function Metric({ title, value, warning }: { title: string; value: string; warning?: boolean }) { return <div className="px-5 py-4"><div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</div><div className={`mt-1.5 text-[15px] font-semibold ${warning ? 'text-red-700' : ''}`}>{value}</div></div>; }
-function ListState({ items, empty, action }: { items: React.ReactNode[]; empty: string; action?: React.ReactNode }) { const paged = usePagedList(items, 5); return <Card><div className="mb-3 flex justify-end">{action}</div>{items.length ? <><div className="space-y-2">{paged.visible}</div><ClientPagination page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={paged.setPage} /></> : <EmptyState title={empty.replace(/\.$/, '')} description="Records you add will be listed here." />}</Card>; }
+function ListState({ items, empty, action }: { items: React.ReactNode[]; empty: string; action?: React.ReactNode }) { const paged = usePagedList(items, 5); return <Card><PatientSectionHeader title="Prescription history" action={action} /><div className="mt-4">{items.length ? <><div className="space-y-3">{paged.visible}</div><ClientPagination page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={paged.setPage} /></> : <EmptyState title={empty.replace(/\.$/, '')} description="Records you add will be listed here." />}</div></Card>; }
 
 function AppointmentsPanel({ patient, canEdit, invalidate }: { patient: Patient360; canEdit: boolean; invalidate: () => void }) {
   const [roomEdit, setRoomEdit] = useState<Appointment | null>(null);
@@ -150,7 +198,7 @@ function AppointmentsPanel({ patient, canEdit, invalidate }: { patient: Patient3
   const completed = appointments.filter((appointment) => appointment.status === 'COMPLETED').sort((a, b) => +new Date(b.appointmentAt) - +new Date(a.appointmentAt));
   const cancelled = appointments.filter((appointment) => ['CANCELLED', 'NO_SHOW'].includes(appointment.status)).sort((a, b) => +new Date(b.appointmentAt) - +new Date(a.appointmentAt));
   const renderAppointment = (appointment: Appointment) => <div key={appointment.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-    <div><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{appointment.service?.name ?? label(appointment.appointmentType)}</span><span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">{label(appointment.status)}</span></div><div className="mt-1 text-xs text-muted-foreground">{format(appointment.appointmentAt)}{appointment.doctor?.name ? ` · ${appointment.doctor.name}` : ''}{appointment.resourceType === 'TREATMENT_ROOM' ? ` · Room ${appointment.roomNumber ?? 'not assigned'}` : ''}</div>{appointment.notes ? <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{appointment.notes}</p> : null}</div>
+    <div><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{appointment.service?.name ?? label(appointment.appointmentType)}</span><StatusBadge tone={appointment.status === 'COMPLETED' ? 'success' : appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW' ? 'neutral' : 'info'}>{label(appointment.status)}</StatusBadge></div><div className="mt-1 text-xs text-muted-foreground">{format(appointment.appointmentAt)}{appointment.doctor?.name ? ` · ${appointment.doctor.name}` : ''}{appointment.resourceType === 'TREATMENT_ROOM' ? ` · Room ${appointment.roomNumber ?? 'not assigned'}` : ''}</div>{appointment.notes ? <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{appointment.notes}</p> : null}</div>
     <div className="flex flex-wrap items-center gap-1.5">
       {canEdit && appointment.resourceType === 'TREATMENT_ROOM' && !finished(appointment) ? <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={() => setRoomEdit(appointment)}>Change room</Button> : null}
       <AppointmentRecordActions appointment={appointment} canEdit={canEdit} name={patient.fullName} onChanged={invalidate} />
@@ -192,7 +240,7 @@ function AppointmentsPanel({ patient, canEdit, invalidate }: { patient: Patient3
   </div>;
 }
 
-function AppointmentGroup({ title, empty, items, warning = false }: { title: string; empty: string; items: React.ReactNode[]; warning?: boolean }) { const paged = usePagedList(items, 4); return <Card className={warning && items.length ? 'border-red-200' : ''}><h2 className="font-semibold">{title}</h2>{items.length ? <><div className="mt-3 space-y-2">{paged.visible}</div><ClientPagination page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={paged.setPage} /></> : <div className="py-7 text-center text-sm text-muted-foreground">{empty}</div>}</Card>; }
+function AppointmentGroup({ title, empty, items, warning = false }: { title: string; empty: string; items: React.ReactNode[]; warning?: boolean }) { const paged = usePagedList(items, 4); return <Card className={warning && items.length ? 'border-red-200' : ''}><h2 className={patientSectionHeading}>{title}</h2>{items.length ? <><div className="mt-3 space-y-2">{paged.visible}</div><ClientPagination page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={paged.setPage} /></> : <div className="py-7 text-center text-sm text-muted-foreground">{empty}</div>}</Card>; }
 
 function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackages, canSeeFinance, invalidate, onChooseTreatment }: { patient: Patient360; canSeeFinance: boolean; canEditRecords: boolean; canEditNotes: boolean; canEditPackages: boolean; invalidate: () => void; onChooseTreatment: () => void }) {
   const [editingRecord, setEditingRecord] = useState<PatientSession | null>(null);
@@ -205,19 +253,19 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
   const completedCare = (patient.sessions?.length ?? 0) + (patient.clinicalEncounters?.filter((item) => ['COMPLETED', 'SIGNED', 'LOCKED'].includes(item.status)).length ?? 0) + (patient.procedureSessions?.filter((item) => item.status === 'COMPLETED').length ?? 0);
   return <div className="space-y-4">
     <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Complete patient journey</p><h2 className="text-xl font-semibold">Treatments & consultations</h2><p className="text-sm text-muted-foreground">Care taken, package progress, amounts paid, and the next scheduled visit in one place.</p></div>
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric title="Care visits recorded" value={String(completedCare)} />{canSeeFinance ? <Metric title="Money paid" value={`Rs ${paid.toLocaleString('en-IN')}`} /> : null}<Metric title="Sessions remaining" value={String(patient.summary.sessionsRemaining)} /><Metric title="Next session / visit" value={format(patient.summary.nextAppointment?.appointmentAt)} /></div>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric title="Care visits recorded" value={String(completedCare)} />{canSeeFinance ? <Metric title="Money paid" value={`Rs ${paid.toLocaleString('en-IN')}`} /> : null}<Metric title="Sessions remaining" value={String(patient.summary.sessionsRemaining)} /><Metric title="Next session / visit" value={patient.summary.nextAppointment ? format(patient.summary.nextAppointment.appointmentAt) : undefined} /></div>
     <TreatmentConsentsCard patient={patient} title="Treatments chosen & consents" description="Treatments the patient has opted for, each with its signed consent form." onOpenTreatmentTab={onChooseTreatment} />
-    <Card><div className="flex items-center gap-2"><CalendarCheck2 className="size-5 text-primary" /><h3 className="font-semibold">Packages & session progress</h3></div>{packages.length ? <div className="mt-3 grid gap-3 lg:grid-cols-2">{packages.map((item) => { const remaining = Math.max(0, item.totalSessions - item.completedSessions); return <div key={item.id} className="rounded-xl border p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">Purchased {format(item.purchaseDate)} · {label(item.status ?? 'ACTIVE')}</div></div><div className="flex flex-col items-end gap-2"><span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{remaining} remaining</span><div className="flex gap-1.5">{canEditPackages ? <EditButton onClick={() => setEditingPackage(item)} /> : null}<DeleteRecordButton kind="package" id={item.id} what="package" name={item.name} warning="Sittings already recorded against this package are not changed." onDeleted={invalidate} /></div></div></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${item.totalSessions ? Math.min(100, item.completedSessions / item.totalSessions * 100) : 0}%` }} /></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{item.completedSessions}/{item.totalSessions} completed</span><span>Paid Rs {Number(item.paidAmount).toLocaleString('en-IN')}</span></div>{item.expiryDate ? <p className="mt-2 text-xs text-muted-foreground">Valid until {format(item.expiryDate)}</p> : null}</div>; })}</div> : <div className="py-8 text-center text-sm text-muted-foreground">No packages purchased.</div>}</Card>
-    <div className="grid gap-4 xl:grid-cols-2"><Card><div className="flex items-center gap-2"><Stethoscope className="size-5 text-primary" /><h3 className="font-semibold">Consultations & treatment records</h3></div><div className="mt-3 space-y-2">{(patient.sessions ?? []).map((session) => <div key={session.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(session.treatmentType)}</div><div className="flex gap-1.5">{canEditRecords ? <EditButton onClick={() => setEditingRecord(session)} /> : null}<DeleteRecordButton kind="treatment-record" id={session.id} what="treatment record" name={`${label(session.treatmentType)} · ${format(session.visitDate)}`} onDeleted={invalidate} /></div></div><div className="mt-1 text-xs text-muted-foreground">{format(session.visitDate)} · {session.doctorConsulted || 'Provider not recorded'}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment taken" value={session.treatmentTaken || session.treatmentSuggested} /><Detail title="Diagnosis" value={session.diagnosis} /></dl></div>)}{(patient.clinicalEncounters ?? []).map((encounter) => <div key={encounter.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(encounter.type)}</div>{encounterLocked(encounter) ? <LockedBadge /> : <div className="flex gap-1.5">{canEditNotes ? <EditButton onClick={() => setEditingEncounter(encounter)} /> : null}<DeleteRecordButton kind="encounter" id={encounter.id} what="consultation note" name={`${label(encounter.type)} · ${format(encounter.visitDate)}`} onDeleted={invalidate} /></div>}</div><div className="mt-1 text-xs text-muted-foreground">{format(encounter.visitDate)} · Dr. {encounter.doctor.name}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment advised" value={encounter.treatmentAdvised} /><Detail title="Diagnosis" value={encounter.diagnosis} /></dl></div>)}{!(patient.sessions?.length || patient.clinicalEncounters?.length) ? <div className="py-8 text-center text-sm text-muted-foreground">No consultation or treatment records.</div> : null}</div></Card>
-    {canSeeFinance ? <Card><div className="flex items-center gap-2"><CircleDollarSign className="size-5 text-primary" /><h3 className="font-semibold">Charges & payments</h3></div><div className="mt-3 space-y-2">{invoices.map((invoice) => { const invoicePaid = Number(invoice.paidAmount ?? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)); return <div key={invoice.id} className="rounded-lg border p-3"><div className="flex items-start justify-between gap-3"><div><div className="font-medium">{invoice.items?.map((item) => item.description).join(', ') || invoice.invoiceNo}</div><div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} · {format(invoice.invoiceDate)}</div></div><span className="text-sm font-semibold">Rs {Number(invoice.totalAmount).toLocaleString('en-IN')}</span></div><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Paid: Rs {invoicePaid.toLocaleString('en-IN')}</span><span>Method: {invoice.payments[0]?.mode ? label(invoice.payments[0].mode) : 'Not recorded'}</span><span>Status: {label(invoice.status)}</span></div></div>; })}{!invoices.length ? <div className="py-8 text-center text-sm text-muted-foreground">No charges or payments recorded.</div> : null}</div></Card> : null}</div>
+    <Card><div className="flex items-center gap-2"><CalendarCheck2 className="size-5 text-primary" /><h3 className={patientSectionHeading}>Packages & session progress</h3></div>{packages.length ? <div className="mt-3 grid gap-3 lg:grid-cols-2">{packages.map((item) => { const remaining = Math.max(0, item.totalSessions - item.completedSessions); return <div key={item.id} className="rounded-xl border p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">Purchased {format(item.purchaseDate)} · {label(item.status ?? 'ACTIVE')}</div></div><div className="flex flex-col items-end gap-2"><span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{remaining} remaining</span><div className="flex gap-1.5">{canEditPackages ? <EditButton onClick={() => setEditingPackage(item)} /> : null}<DeleteRecordButton kind="package" id={item.id} what="package" name={item.name} warning="Sittings already recorded against this package are not changed." onDeleted={invalidate} /></div></div></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${item.totalSessions ? Math.min(100, item.completedSessions / item.totalSessions * 100) : 0}%` }} /></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{item.completedSessions}/{item.totalSessions} completed</span><span>Paid Rs {Number(item.paidAmount).toLocaleString('en-IN')}</span></div>{item.expiryDate ? <p className="mt-2 text-xs text-muted-foreground">Valid until {format(item.expiryDate)}</p> : null}</div>; })}</div> : <div className="py-8 text-center text-sm text-muted-foreground">No packages purchased.</div>}</Card>
+    <div className="grid gap-4 xl:grid-cols-2"><Card><div className="flex items-center gap-2"><Stethoscope className="size-5 text-primary" /><h3 className={patientSectionHeading}>Consultations & treatment records</h3></div><div className="mt-3 space-y-2">{(patient.sessions ?? []).map((session) => <div key={session.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(session.treatmentType)}</div><div className="flex gap-1.5">{canEditRecords ? <EditButton onClick={() => setEditingRecord(session)} /> : null}<DeleteRecordButton kind="treatment-record" id={session.id} what="treatment record" name={`${label(session.treatmentType)} · ${format(session.visitDate)}`} onDeleted={invalidate} /></div></div><div className="mt-1 text-xs text-muted-foreground">{format(session.visitDate)} · {session.doctorConsulted || 'Provider not recorded'}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment taken" value={session.treatmentTaken || session.treatmentSuggested} /><Detail title="Diagnosis" value={session.diagnosis} /></dl></div>)}{(patient.clinicalEncounters ?? []).map((encounter) => <div key={encounter.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(encounter.type)}</div>{encounterLocked(encounter) ? <LockedBadge /> : <div className="flex gap-1.5">{canEditNotes ? <EditButton onClick={() => setEditingEncounter(encounter)} /> : null}<DeleteRecordButton kind="encounter" id={encounter.id} what="consultation note" name={`${label(encounter.type)} · ${format(encounter.visitDate)}`} onDeleted={invalidate} /></div>}</div><div className="mt-1 text-xs text-muted-foreground">{format(encounter.visitDate)} · Dr. {encounter.doctor.name}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment advised" value={encounter.treatmentAdvised} /><Detail title="Diagnosis" value={encounter.diagnosis} /></dl></div>)}{!(patient.sessions?.length || patient.clinicalEncounters?.length) ? <div className="py-8 text-center text-sm text-muted-foreground">No consultation or treatment records.</div> : null}</div></Card>
+    {canSeeFinance ? <Card><div className="flex items-center gap-2"><CircleDollarSign className="size-5 text-primary" /><h3 className={patientSectionHeading}>Charges & payments</h3></div><div className="mt-3 space-y-2">{invoices.map((invoice) => { const invoicePaid = Number(invoice.paidAmount ?? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)); return <div key={invoice.id} className="rounded-lg border p-3"><div className="flex items-start justify-between gap-3"><div><div className="font-medium">{invoice.items?.map((item) => item.description).join(', ') || invoice.invoiceNo}</div><div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} · {format(invoice.invoiceDate)}</div></div><span className="text-sm font-semibold">Rs {Number(invoice.totalAmount).toLocaleString('en-IN')}</span></div><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Paid: Rs {invoicePaid.toLocaleString('en-IN')}</span><span>Method: {invoice.payments[0]?.mode ? label(invoice.payments[0].mode) : 'Not recorded'}</span><span>Status: {label(invoice.status)}</span></div></div>; })}{!invoices.length ? <div className="py-8 text-center text-sm text-muted-foreground">No charges or payments recorded.</div> : null}</div></Card> : null}</div>
     {patient.procedureSessions?.some((record) => record.status !== 'CANCELLED') ? <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Treatment sittings</h3>
+        <h3 className={patientSectionHeading}>Treatment sittings</h3>
         <Button type="button" variant="secondary" onClick={onChooseTreatment}>Open treatment records</Button>
       </div>
       <ul className="mt-3 divide-y divide-border">
-        {patient.procedureSessions.filter((record) => record.status !== 'CANCELLED').map((record) => <li key={record.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-          <div><strong>{record.procedureName}{record.sittingName ? ` · ${record.sittingName}` : ''}</strong>
+        {patient.procedureSessions.filter((record) => record.status !== 'CANCELLED').map((record) => <li key={record.id} className="flex flex-wrap justify-between gap-3 py-4 text-sm">
+          <div><div className="flex flex-wrap items-center gap-2"><strong className="font-semibold">{record.procedureName}{record.sittingName ? ` · ${record.sittingName}` : ''}</strong><StatusBadge tone={record.status === 'COMPLETED' ? 'success' : record.status === 'PLANNED' ? 'warning' : 'info'}>{label(record.status)}</StatusBadge></div>
           <div className="text-xs text-muted-foreground">{format(record.performedAt ?? record.createdAt)} · {record.practitioner.name}</div>
           <div>{[record.treatmentAreas?.map((area) => treatmentAreaLabels[area]).join(', '), record.treatmentArea].filter(Boolean).join(' · ')}</div></div>
           {canEditRecords ? <SittingPreviewButton session={record} /> : null}
@@ -309,26 +357,26 @@ function significantAllergies(patient: Patient360) {
 function PatientSummary({ patient }: { patient: Patient360 }) {
   const allergy = significantAllergies(patient);
   const confirmedNo = /^no$/i.test(patient.medicalProfile?.allergyToDrugs?.trim() ?? '');
-  return <Card className="grid grid-cols-2 p-0 sm:p-0 xl:grid-cols-4 [&>*]:border-border">
-    <Metric title="Allergies" value={allergy || (confirmedNo ? 'No drug allergies reported' : 'Not recorded')} warning={Boolean(allergy)} />
-    <Metric title="Last Visit" value={format(patient.summary.lastVisit?.appointmentAt)} />
-    <Metric title="Next Appointment" value={format(patient.summary.nextAppointment?.appointmentAt)} />
-    <Metric title="Sessions Remaining" value={String(patient.summary.sessionsRemaining)} />
-  </Card>;
+  return <section aria-label="Patient summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <Metric title="Allergies" value={allergy || (confirmedNo ? 'No drug allergies reported' : undefined)} icon={ShieldAlert} warning={Boolean(allergy)} />
+    <Metric title="Last visit" value={patient.summary.lastVisit ? format(patient.summary.lastVisit.appointmentAt) : undefined} icon={CalendarCheck2} />
+    <Metric title="Next appointment" value={patient.summary.nextAppointment ? format(patient.summary.nextAppointment.appointmentAt) : undefined} icon={CalendarClock} />
+    <Metric title="Sessions remaining" value={String(patient.summary.sessionsRemaining)} icon={Stethoscope} />
+  </section>;
 }
 
 function Overview({ patient, canSeeFinance, notes, onChooseTreatment }: {
   patient: Patient360; canSeeFinance: boolean; notes: React.ReactNode; onChooseTreatment: () => void;
 }) {
   const profile = patient.medicalProfile;
-  const consent = (allowed?: boolean) => <StatusBadge tone={allowed ? 'success' : 'neutral'}>{allowed ? 'Allowed' : 'Not recorded'}</StatusBadge>;
+  const consent = (allowed?: boolean) => allowed ? <StatusBadge tone="success">Allowed</StatusBadge> : undefined;
   const concerns = [...new Set([profile?.skinConcern, profile?.hairConcern].flatMap((value) => value?.split('\n').filter(Boolean) ?? []))];
   const registered = new Date(patient.registeredAt ?? patient.createdAt)
     .toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
   const attestation = patient.intakeAttestation;
 
-  return <div className="space-y-4">
-    <Card className="divide-y divide-border sm:p-5">
+  return <div className="space-y-5">
+    <Card className="divide-y divide-border border-border/80 sm:p-6">
       <IntakeSection title="Personal Details" fields={[
         ['Referred By', profile?.referredBy], ['Name', patient.fullName],
         ['Age', patient.age == null ? undefined : String(patient.age)], ['Sex', patient.sex ? label(patient.sex) : undefined],
@@ -351,22 +399,22 @@ function Overview({ patient, canSeeFinance, notes, onChooseTreatment }: {
     </Card>
     <PatientSummary patient={patient} />
     {notes}
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="min-w-0">
         <TreatmentConsentsCard patient={patient} description="What the patient is going for, with the signed consent beside each treatment." onOpenTreatmentTab={onChooseTreatment} />
       </div>
-      <aside className="min-w-0 space-y-4">
+      <aside className="min-w-0 space-y-5">
         <Card>
-          <h2 className="text-[15px] font-semibold">Clinic status</h2>
-          <dl className="mt-2">
+          <PatientSectionHeader title="Clinic status" icon={Building2} />
+          <dl className="mt-3 divide-y divide-border">
             <Row title="Client status" value={patient.status ? <StatusBadge tone={patient.status === 'ACTIVE' ? 'success' : 'neutral'}>{label(patient.status)}</StatusBadge> : undefined} />
             <Row title="Active treatment" value={patient.summary.activeTreatmentPlan?.concern} />
             {canSeeFinance ? <Row title="Outstanding" value={`Rs ${patient.summary.outstandingAmount.toLocaleString('en-IN')}`} /> : null}
           </dl>
         </Card>
         <Card>
-          <h2 className="text-[15px] font-semibold">Consent and communication</h2>
-          <dl className="mt-2">
+          <PatientSectionHeader title="Consent and communication" icon={ShieldCheck} />
+          <dl className="mt-3 divide-y divide-border">
             <Row title="Transactional messages" value={consent(patient.person?.transactionalConsent)} />
             <Row title="Appointment notifications" value={consent(patient.person?.appointmentNotificationConsent)} />
             <Row title="Marketing messages" value={consent(patient.person?.marketingConsent)} />
@@ -379,17 +427,25 @@ function Overview({ patient, canSeeFinance, notes, onChooseTreatment }: {
 }
 
 function IntakeSection({ title, fields }: { title: string; fields: Array<[string, React.ReactNode]> }) {
-  return <section className="py-3 first:pt-0 last:pb-0">
-    <h2 className="text-sm font-semibold">{title}</h2>
-    <dl className="mt-2 grid gap-x-5 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
-      {fields.map(([name, value]) => <div key={name} className="min-w-0">
-        <dt className="text-xs font-medium text-muted-foreground">{name}</dt>
-        <dd className="mt-0.5 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{value || 'Not recorded'}</dd>
-      </div>)}
-    </dl>
-  </section>;
+  return (
+    <section className="py-5 first:pt-0 last:pb-0 sm:py-6">
+      <h2 className={patientSectionHeading}>{title}</h2>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 sm:gap-x-6 xl:grid-cols-4">
+        {fields.map(([name, value]) => <Detail key={name} title={name} value={value} />)}
+      </dl>
+    </section>
+  );
 }
-function Row({ title, value }: { title: string; value?: React.ReactNode }) { return <div className="flex items-start justify-between gap-4 border-b border-border py-2.5 text-[13px] last:border-b-0"><dt className="shrink-0 text-muted-foreground">{title}</dt><dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value || <span className="font-normal text-muted-foreground">Not recorded</span>}</dd></div>; }
+
+function Row({ title, value }: { title: string; value?: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-3 py-3 last:pb-0">
+      <dt className="text-xs font-medium leading-5 text-muted-foreground">{title}</dt>
+      <dd className="text-right text-sm font-medium leading-5 [overflow-wrap:anywhere]"><PatientValue value={value} /></dd>
+    </div>
+  );
+}
+
 function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; canBill: boolean; invalidate: () => void }) {
   const [payingInvoice, setPayingInvoice] = useState<Patient360['invoices'][number] | null>(null);
   const [showInvoice, setShowInvoice] = useState(false);
@@ -398,23 +454,14 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
   const pagedInvoices = usePagedList(patient.invoices ?? [], 4);
   const invoices = patient.invoices ?? [];
   return <div className="space-y-4">
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card>
-        <div className="text-sm text-muted-foreground">Total billed</div>
-        <div className="mt-1 text-2xl font-semibold">Rs {invoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount ?? 0), 0).toLocaleString('en-IN')}</div>
-      </Card>
-      <Card>
-        <div className="text-sm text-muted-foreground">Collected</div>
-        <div className="mt-1 text-2xl font-semibold">Rs {invoices.reduce((sum, invoice) => sum + Number(invoice.paidAmount ?? invoice.payments.reduce((paid, payment) => paid + Number(payment.amount), 0)), 0).toLocaleString('en-IN')}</div>
-      </Card>
-      <Card>
-        <div className="text-sm text-muted-foreground">Outstanding</div>
-        <div className="mt-1 text-2xl font-semibold">Rs {patient.summary.outstandingAmount.toLocaleString('en-IN')}</div>
-      </Card>
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Metric title="Total billed" value={`Rs ${invoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount ?? 0), 0).toLocaleString('en-IN')}`} icon={ReceiptText} />
+      <Metric title="Collected" value={`Rs ${invoices.reduce((sum, invoice) => sum + Number(invoice.paidAmount ?? invoice.payments.reduce((paid, payment) => paid + Number(payment.amount), 0)), 0).toLocaleString('en-IN')}`} icon={CircleDollarSign} />
+      <Metric title="Outstanding" value={`Rs ${patient.summary.outstandingAmount.toLocaleString('en-IN')}`} icon={CircleDollarSign} />
     </div>
 
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Invoices and payments</h2><p className="mt-1 text-xs text-muted-foreground">Create GST or non-GST bills, collect payments, and print professional invoices.</p></div>{canBill ? <Button onClick={() => setShowInvoice(true)}><ReceiptText className="size-4" />Generate invoice</Button> : null}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className={patientSectionHeading}>Invoices and payments</h2><p className="mt-1 text-xs text-muted-foreground">Create GST or non-GST bills, collect payments, and print professional invoices.</p></div>{canBill ? <Button onClick={() => setShowInvoice(true)}><ReceiptText className="size-4" />Generate invoice</Button> : null}</div>
       <div className="mt-3 space-y-3">
         {invoices.length ? pagedInvoices.visible.map((invoice) => {
           const paid = Number(invoice.paidAmount ?? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0));
@@ -422,7 +469,7 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
           return <div key={invoice.id} className="rounded-md border p-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="font-medium">{invoice.invoiceNo} - {label(invoice.status)}</div>
+                <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{invoice.invoiceNo}</span><StatusBadge tone={invoice.status === 'PAID' ? 'success' : outstanding > 0 ? 'warning' : 'neutral'}>{label(invoice.status)}</StatusBadge></div>
                 <div className="text-xs text-muted-foreground">{format(invoice.invoiceDate)}</div>
                 {invoice.items?.length ? <div className="mt-2 space-y-1 text-sm">{invoice.items.map((item) => <div key={item.id}>{item.description} · {Number(item.quantity)} × Rs {Number(item.unitPrice).toLocaleString('en-IN')} · Rs {Number(item.totalAmount).toLocaleString('en-IN')}</div>)}</div> : null}
               </div>
@@ -514,18 +561,17 @@ function PaymentModal({ patient, invoice, onClose, onSaved }: { patient: Patient
     </Card>
   </div>;
 }
-function Detail({ title, value }: { title: string; value?: string | null }) { return <div><dt className="text-xs font-medium text-muted-foreground">{title}</dt><dd className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{value || 'Not recorded'}</dd></div>; }
 function MedicalProfile({ patient, canEdit, invalidate }: { patient: Patient360; canEdit: boolean; invalidate: () => void }) {
   const profile = patient.medicalProfile; const [editing, setEditing] = useState(false);
   const [values, setValues] = useState({ skinConcern: profile?.skinConcern ?? '', hairConcern: profile?.hairConcern ?? '', medicalHistory: profile?.medicalHistory ?? '', surgicalHistory: profile?.surgicalHistory ?? '', currentMedications: profile?.currentMedications ?? '', allergyToDrugs: profile?.allergyToDrugs ?? '', productAllergies: profile?.productAllergies ?? '', foodAllergies: profile?.foodAllergies ?? '', familyHistory: profile?.familyHistory ?? '', smokingStatus: profile?.smokingStatus ?? '', alcoholHistory: profile?.alcoholHistory ?? '', pregnancyStatus: profile?.pregnancyStatus ?? '', breastfeedingStatus: profile?.breastfeedingStatus ?? '', previousAestheticProcedures: profile?.previousAestheticProcedures ?? '', clinicalAlerts: profile?.clinicalAlerts ?? '', criticalAlert: Boolean(profile?.criticalAlert), reasonForChange: '' });
   const mutation = useMutation({ mutationFn: () => apiRequest(`/patients/${patient.id}/medical-profile`, { method: 'PUT', body: JSON.stringify(values) }), onSuccess: () => { setEditing(false); invalidate(); } });
-  if (!profile) return <Card className="text-sm text-muted-foreground">Medical profile is unavailable for your role or has not been recorded.</Card>;
+  if (!profile) return <Card><EmptyState title="Medical profile unavailable" description="It may be restricted to another role or have no recorded details." icon={HeartPulse} /></Card>;
   const setProfileValue = (name: string, value: string) => setValues((current) => ({ ...current, [name]: value }));
   if (editing) return <Card><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Clinical record</p><h2 className="text-xl font-semibold">Update medical profile</h2><p className="text-sm text-muted-foreground">Keep safety-critical history current before consultation or treatment.</p></div><Button variant="secondary" onClick={() => setEditing(false)}>Cancel edit</Button></div><div className="mt-5 grid gap-5 lg:grid-cols-2"><ProfileEditor title="Concerns & history"><TextField label="Skin concern" name="skinConcern" values={values} set={setProfileValue} /><TextField label="Hair concern" name="hairConcern" values={values} set={setProfileValue} /><Area label="Medical history" name="medicalHistory" values={values} set={setProfileValue} /><Area label="Surgical history" name="surgicalHistory" values={values} set={setProfileValue} /><Area label="Previous aesthetic procedures" name="previousAestheticProcedures" values={values} set={setProfileValue} /></ProfileEditor><ProfileEditor title="Medicines & allergies"><YesNoOtherField wide label="Current medicines" name="currentMedications" values={values} set={setProfileValue} /><YesNoOtherField wide label="Drug allergies" name="allergyToDrugs" values={values} set={setProfileValue} /><YesNoOtherField wide label="Product allergies" name="productAllergies" values={values} set={setProfileValue} /><YesNoOtherField wide label="Food allergies" name="foodAllergies" values={values} set={setProfileValue} /></ProfileEditor><ProfileEditor title="Lifestyle & family"><TextField label="Family history" name="familyHistory" values={values} set={setProfileValue} /><YesNoOtherField label="Smoking status" name="smokingStatus" values={values} set={setProfileValue} /><YesNoOtherField label="Alcohol history" name="alcoholHistory" values={values} set={setProfileValue} /><YesNoOtherField label="Pregnancy status" name="pregnancyStatus" values={values} set={setProfileValue} /><YesNoOtherField label="Breastfeeding status" name="breastfeedingStatus" values={values} set={setProfileValue} /></ProfileEditor><ProfileEditor title="Safety alerts" alert><Area label="Clinical alerts" name="clinicalAlerts" values={values} set={setProfileValue} /><label className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-900"><input type="checkbox" checked={values.criticalAlert} onChange={(event) => setValues((current) => ({ ...current, criticalAlert: event.target.checked }))} />Show critical alert throughout the patient record</label><TextField label="Reason for change" name="reasonForChange" values={values} set={setProfileValue} /></ProfileEditor></div>{mutation.isError ? <p className="mt-3 text-sm text-red-700">{mutation.error.message}</p> : null}<div className="mt-5 flex justify-end"><Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Saving...' : 'Save medical profile'}</Button></div></Card>;
   return <div className="space-y-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Clinical record</p><h2 className="text-xl font-semibold">Medical profile</h2><p className="text-sm text-muted-foreground">A structured view of concerns, history, medicines, allergies, and safety alerts.</p></div>{canEdit ? <Button variant="secondary" onClick={() => setEditing(true)}>Update profile</Button> : null}</div>{profile.criticalAlert || profile.clinicalAlerts ? <Card className="border-red-200 bg-red-50"><div className="flex gap-3 text-red-900"><ShieldAlert className="mt-0.5 size-5 shrink-0" /><div><div className="font-semibold">Clinical safety alert</div><p className="mt-1 text-sm">{profile.clinicalAlerts || 'Critical alert is enabled for this patient.'}</p></div></div></Card> : null}<div className="grid gap-4 xl:grid-cols-2"><ProfileCard icon={<HeartPulse className="size-5" />} title="Primary concerns & history" fields={[["Skin concern", profile.skinConcern], ["Hair concern", profile.hairConcern], ["Medical history", profile.medicalHistory], ["Surgical history", profile.surgicalHistory], ["Previous aesthetic procedures", profile.previousAestheticProcedures]]} /><ProfileCard icon={<ShieldAlert className="size-5" />} title="Medicines & allergies" fields={[["Current medicines", profile.currentMedications], ["Drug allergies", profile.allergyToDrugs], ["Product allergies", profile.productAllergies], ["Food allergies", profile.foodAllergies]]} /><ProfileCard title="Lifestyle & family" fields={[["Family history", profile.familyHistory], ["Smoking", profile.smokingStatus], ["Alcohol", profile.alcoholHistory]]} /><ProfileCard title="Reproductive health" fields={[["Pregnancy status", profile.pregnancyStatus], ["Breastfeeding status", profile.breastfeedingStatus], ["Menstrual history", profile.menstrualHistory]]} /></div></div>;
 }
-function ProfileEditor({ title, alert = false, children }: { title: string; alert?: boolean; children: React.ReactNode }) { return <section className={`space-y-3 rounded-xl border p-4 ${alert ? 'border-red-200 bg-red-50/40' : ''}`}><h3 className="font-semibold">{title}</h3>{children}</section>; }
-function ProfileCard({ title, icon, fields }: { title: string; icon?: React.ReactNode; fields: Array<[string, string | null | undefined]> }) { return <Card><div className="flex items-center gap-2 text-primary">{icon}<h3 className="font-semibold text-foreground">{title}</h3></div><dl className="mt-4 grid gap-4 sm:grid-cols-2">{fields.map(([field, value]) => <Detail key={field} title={field} value={value} />)}</dl></Card>; }
+function ProfileEditor({ title, alert = false, children }: { title: string; alert?: boolean; children: React.ReactNode }) { return <section className={`space-y-3 rounded-xl border p-4 ${alert ? 'border-red-200 bg-red-50/40' : ''}`}><h3 className={patientSectionHeading}>{title}</h3>{children}</section>; }
+function ProfileCard({ title, icon, fields }: { title: string; icon?: React.ReactNode; fields: Array<[string, string | null | undefined]> }) { return <Card><div className="flex items-center gap-2 text-primary">{icon}<h3 className={patientSectionHeading}>{title}</h3></div><dl className="mt-4 grid gap-4 sm:grid-cols-2">{fields.map(([field, value]) => <Detail key={field} title={field} value={value} />)}</dl></Card>; }
 
 function Prescriptions({ patient, canCreate, onCreate }: { patient: Patient360; canCreate: boolean; onCreate: () => void }) {
   const pdf = usePdfActions((id) => `/clinical/prescriptions/${id}/pdf`, (id) => `prescription-${id}.pdf`);

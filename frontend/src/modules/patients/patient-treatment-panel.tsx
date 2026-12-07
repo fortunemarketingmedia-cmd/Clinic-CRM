@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Card } from '@/components/ui/card';
+import { patientSectionHeading } from './patient-overview-ui';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { RecordDialog } from '@/components/ui/record-actions';
@@ -124,7 +125,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
   }
 
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-xl font-semibold">Treatment plan</h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Choose a treatment, sign its informed consent, then record the sittings — all in one place for {patient.fullName}.</p>
@@ -141,8 +142,8 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
         {courses.map((name) => {
           const state = stepOf(name);
           return <li key={name}>
-            <button type="button" onClick={() => setSelected(name)} aria-current={name === course} className={cn('w-full rounded-2xl border bg-surface p-3.5 text-left shadow-card transition-colors', name === course ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-primary/40')}>
-              <div className="text-sm font-semibold">{name}</div>
+            <button type="button" onClick={() => setSelected(name)} aria-current={name === course} className={cn('w-full rounded-2xl border bg-surface p-3.5 text-left shadow-card transition-colors', name === course ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border hover:border-primary/40')}>
+              <div className="text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{name}</div>
               <div className="mt-2 flex flex-wrap items-center gap-2"><StatusBadge tone={consentTone(state)}>{consentLabel(state)}</StatusBadge><span className="text-xs text-muted-foreground">{sittingCount(name)} sitting{sittingCount(name) === 1 ? '' : 's'}</span></div>
             </button>
           </li>;
@@ -151,7 +152,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
 
       <Card className="space-y-6 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h3 className="text-lg font-semibold">{course}</h3><p className="text-[13px] text-muted-foreground">{[service?.category, service ? `${service.durationMinutes} min` : null, service?.basePrice != null ? `₹${Number(service.basePrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ') || 'Treatment details'}</p></div>
+          <div><h3 className={patientSectionHeading}>{course}</h3><p className="text-[13px] text-muted-foreground">{[service?.category, service ? `${service.durationMinutes} min` : null, service?.basePrice != null ? `₹${Number(service.basePrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ') || 'Treatment details'}</p></div>
           <div className="flex flex-wrap items-center gap-3">
             <ol className="flex items-center gap-2 text-xs font-medium" aria-label="Progress">
               <li className="flex items-center gap-1.5 text-success"><CheckCircle2 className="size-4" aria-hidden />Chosen</li>
@@ -167,9 +168,9 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
           </div>
         </div>
 
-        <section aria-label="Informed consent" className="rounded-2xl bg-muted/50 p-4">
+        <section aria-label="Informed consent" className="rounded-2xl border border-border bg-muted/50 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-white text-primary shadow-card"><ShieldCheck className="size-5" aria-hidden /></span><div><div className="text-sm font-semibold">Informed consent</div><div className="text-xs text-muted-foreground">{step === 'SIGNED' && signedRecord ? `Signed ${formatDateTime(signedRecord.signedAt)}${signedRecord.doctorName ? ` · ${signedRecord.doctorName}` : ''}` : step === 'PENDING' ? 'Patient has signed. The doctor’s signature completes the form.' : 'Required before the first sitting.'}</div></div></div>
+            <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-white text-primary shadow-card"><ShieldCheck className="size-5" aria-hidden /></span><div><div className="flex flex-wrap items-center gap-2"><h4 className="text-base font-semibold">Informed consent</h4><StatusBadge tone={consentTone(step)}>{consentLabel(step)}</StatusBadge></div><div className="mt-1 text-sm leading-relaxed text-muted-foreground">{step === 'SIGNED' && signedRecord ? `Signed ${formatDateTime(signedRecord.signedAt)}${signedRecord.doctorName ? ` · ${signedRecord.doctorName}` : ''}` : step === 'PENDING' ? 'Patient has signed. The doctor’s signature completes the form.' : 'Required before the first sitting.'}</div></div></div>
             <div className="flex flex-wrap gap-2">
               {step === 'SIGNED' && signedRecord ? <Button type="button" variant="secondary" onClick={() => setViewing(signedRecord)}><Eye className="size-4" />View consent</Button> : null}
               {step === 'PENDING' && pendingRecord ? <Button type="button" onClick={() => setCompleting(pendingRecord)}><PenLine className="size-4" />Apply doctor signature</Button> : null}

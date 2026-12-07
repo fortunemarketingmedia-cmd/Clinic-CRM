@@ -1,10 +1,13 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { NotebookPen, NotebookText } from 'lucide-react';
 import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { ClientPagination, usePagedList } from '@/components/ui/client-pagination';
 import { EditButton, EditRecordDialog } from '@/components/ui/record-actions';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PatientSectionHeader } from './patient-overview-ui';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 
@@ -22,21 +25,22 @@ export function PatientNotesPanel({ patientId, adding, onCloseAdd }: { patientId
   const note = adding ? null : editing;
 
   return <Card className="sm:p-6">
-    <h2 className="font-semibold">Patient notes</h2>
+    <PatientSectionHeader title="Patient notes" icon={NotebookPen} />
     {notes.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading notes…</p> : null}
     {notes.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{notes.error.message}</p> : null}
-    {notes.data && !page.total ? <p className="mt-3 text-sm text-muted-foreground">No patient notes yet.</p> : null}
+    {notes.data && !page.total ? <div className="mt-4"><EmptyState title="No patient notes yet" icon={NotebookText} /></div> : null}
     {page.total ? <>
-      <ol className="mt-3 divide-y divide-border">
-        {page.visible.map((item) => <li key={item.id} className="space-y-2 py-3">
+      <ol className="mt-2 divide-y divide-border">
+        {page.visible.map((item) => <li key={item.id} className="py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-muted-foreground">
-              <strong className="text-foreground">{item.author.name}</strong> · <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
-              {item.updatedAt !== item.createdAt ? <> · Edited <time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></> : null}
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-sm font-semibold [overflow-wrap:anywhere]">{item.author.name}</span>
+              <time className="text-xs text-muted-foreground" dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
+              {item.updatedAt !== item.createdAt ? <span className="text-xs text-muted-foreground">Edited <time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></span> : null}
             </div>
             {session?.user.role === 'ADMIN' || session?.user.id === item.author.id ? <EditButton label="Edit note" onClick={() => setEditing(item)} /> : null}
           </div>
-          <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{item.content}</p>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{item.content}</p>
         </li>)}
       </ol>
       <ClientPagination page={page.page} totalPages={page.totalPages} total={page.total} pageSize={page.pageSize} onPageChange={page.setPage} />
