@@ -48,6 +48,11 @@ export const treatmentPlanUpdateSchema = z.object({
 
 const strokes = z.array(z.object({ points: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).min(1).max(1000) })).max(200);
 
+export const treatmentVisibilitySchema = z.object({
+  treatmentName: z.string().min(1).max(200).refine((name) => Boolean(name.trim()), 'Choose a treatment'),
+  removed: z.boolean(),
+});
+
 export const procedureSessionSchema = z.object({
   appointmentId: z.string().optional(), encounterId: z.string().optional(), treatmentPlanId: z.string().optional(),
   treatmentPlanItemId: z.string().optional(), packageId: z.string().optional(), branchId: z.string().min(1),

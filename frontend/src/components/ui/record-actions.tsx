@@ -76,8 +76,8 @@ export function LockedBadge({ label = 'Signed · locked' }: { label?: string }) 
 }
 
 /** Staff Delete button (finance records admin-only) with its own confirmation dialog. Renders nothing for other roles. */
-export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, className, iconOnly = false }: {
-  kind: DeletableRecord; id: string; name: string; what: string; warning?: string; onDeleted?: () => void; className?: string; iconOnly?: boolean;
+export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, className, iconOnly = false, buttonLabel = 'Delete' }: {
+  kind: DeletableRecord; id: string; name: string; what: string; warning?: string; onDeleted?: () => void; className?: string; iconOnly?: boolean; buttonLabel?: string;
 }) {
   const canDelete = useCanDelete(kind);
   const [open, setOpen] = useState(false);
@@ -88,7 +88,7 @@ export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, c
   if (!canDelete) return null;
   return <>
     <Button type="button" variant="secondary" className={cn('h-8 px-2.5 text-xs text-red-700 hover:bg-red-50 hover:text-red-800', className)} onClick={(event) => { event.stopPropagation(); remove.reset(); setOpen(true); }} aria-label={`Delete ${what}`} title={`Delete ${what}`}>
-      <Trash2 className="size-3.5" />{iconOnly ? null : 'Delete'}
+      <Trash2 className="size-3.5" />{iconOnly ? null : buttonLabel}
     </Button>
     {open ? <RecordDialog title={`Delete ${what}?`} subtitle={name} onClose={() => setOpen(false)} footer={<>
       <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>

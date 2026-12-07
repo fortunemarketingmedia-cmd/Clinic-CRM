@@ -1418,6 +1418,7 @@ model Patient {
   assignedDoctor              User?                        @relation("PatientAssignedDoctor", fields: [assignedDoctorId], references: [id])
   clinicalEncounters          ClinicalEncounter[]
   treatmentPlans              TreatmentPlan[]
+  treatmentRemovals           PatientTreatmentRemoval[]
   procedureSessions           ProcedureSession[]
   prescriptions               Prescription[]
   formSubmissions             FormSubmission[]
@@ -1435,6 +1436,15 @@ model Patient {
   @@index([branchId, createdAt])
   @@index([branchId, status, createdAt])
   @@index([deletedAt])
+}
+
+model PatientTreatmentRemoval {
+  patientId     String
+  treatmentName String
+  removedAt     DateTime @default(now())
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@id([patientId, treatmentName])
 }
 
 model PatientIntakeAttestation {

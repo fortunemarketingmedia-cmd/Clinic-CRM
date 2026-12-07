@@ -31,6 +31,7 @@ import { PatientFollowUpsPanel } from './patient-follow-ups-panel';
 const PatientDocumentsPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientDocumentsPanel), { loading: () => <PageSkeleton /> });
 const PatientGalleryPanel = dynamic(() => import('./patient-forms-files-panel').then((module) => module.PatientGalleryPanel), { loading: () => <PageSkeleton /> });
 import { EncounterEditDialog, InvoiceEditDialog, PackageEditDialog, PatientEditDialog, TreatmentRecordEditDialog } from './patient-record-actions';
+const SittingPreviewButton = dynamic(() => import('./patient-stages-panel').then((module) => module.SittingPreviewButton));
 const PatientTreatmentPanel = dynamic(() => import('./patient-treatment-panel').then((module) => module.PatientTreatmentPanel), { loading: () => <PageSkeleton /> });
 import { TreatmentConsentsCard } from './signed-consents';
 
@@ -215,10 +216,11 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
         <Button type="button" variant="secondary" onClick={onChooseTreatment}>Open treatment records</Button>
       </div>
       <ul className="mt-3 divide-y divide-border">
-        {patient.procedureSessions.filter((record) => record.status !== 'CANCELLED').map((record) => <li key={record.id} className="py-3 text-sm">
-          <strong>{record.procedureName}{record.sittingName ? ` · ${record.sittingName}` : ''}</strong>
+        {patient.procedureSessions.filter((record) => record.status !== 'CANCELLED').map((record) => <li key={record.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+          <div><strong>{record.procedureName}{record.sittingName ? ` · ${record.sittingName}` : ''}</strong>
           <div className="text-xs text-muted-foreground">{format(record.performedAt ?? record.createdAt)} · {record.practitioner.name}</div>
-          <div>{[record.treatmentAreas?.map((area) => treatmentAreaLabels[area]).join(', '), record.treatmentArea].filter(Boolean).join(' · ')}</div>
+          <div>{[record.treatmentAreas?.map((area) => treatmentAreaLabels[area]).join(', '), record.treatmentArea].filter(Boolean).join(' · ')}</div></div>
+          {canEditRecords ? <SittingPreviewButton session={record} /> : null}
         </li>)}
       </ul>
     </Card> : null}

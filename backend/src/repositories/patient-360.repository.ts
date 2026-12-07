@@ -33,6 +33,7 @@ export const patient360Repository = {
         sessions: { where: { deletedAt: null }, include: { package: true, files: { where: { deletedAt: null } } }, orderBy: { visitDate: 'desc' } },
         clinicalEncounters: { where: { deletedAt: null }, include: encounterInclude, orderBy: { visitDate: 'desc' } },
         treatmentPlans: { include: { assignedDoctor: { select: { id: true, name: true } }, assignedTherapist: { select: { id: true, name: true } }, items: { include: { service: true, practitioner: { select: { id: true, name: true } } } } }, orderBy: { createdAt: 'desc' } },
+        treatmentRemovals: { select: { treatmentName: true } },
         procedureSessions: { where: { deletedAt: null }, include: { practitioner: { select: { id: true, name: true } }, assistant: { select: { id: true, name: true } }, room: true, device: true }, orderBy: { createdAt: 'desc' } },
         prescriptions: { include: { doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } }, items: true }, orderBy: { prescribedAt: 'desc' } },
         packages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
@@ -98,6 +99,42 @@ export const patient360Repository = {
   },
   updateTreatmentPlan(id: string, data: Prisma.TreatmentPlanUncheckedUpdateInput) {
     return prisma.treatmentPlan.update({ where: { id }, data, include: { items: true, assignedDoctor: { select: { id: true, name: true } }, assignedTherapist: { select: { id: true, name: true } } } });
+  },
+
+  setTreatmentVisibility(patientId: string, treatmentName: string, removed: boolean, actor: {
+    id: string; ipAddress?: string; device?: string; correlationId: string;
+  }) {
+    return prisma.$transaction(async (tx) => {
+      // Serialize changes to the active list so repeated requests log only one transition.
+      await tx.$executeRaw`SELECT id FROM "Patient" WHERE id = ${patientId} FOR UPDATE`;
+      const patient = await tx.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+      if (!patient) throw new HttpError(404, 'Patient not found');
+      const key = { patientId, treatmentName };
+      const existing = await tx.patientTreatmentRemoval.findUnique({ where: { patientId_treatmentName: key } });
+      if (Boolean(existing) === removed) return;
+
+      if (removed) {
+        const [sitting, consent, service] = await Promise.all([
+          tx.procedureSession.findFirst({ where: { patientId, procedureName: treatmentName, status: { not: 'CANCELLED' } }, select: { id: true } }),
+          tx.consentRecord.findFirst({ where: { patientId, treatmentName }, select: { id: true } }),
+          tx.clinicService.findFirst({ where: { name: treatmentName, resourceType: 'TREATMENT_ROOM', active: true,
+            OR: [{ branchId: null }, { branchId: patient.branchId }] }, select: { id: true } }),
+        ]);
+        if (!sitting && !consent && !service) throw new HttpError(404, 'Treatment not found for this patient');
+        await tx.patientTreatmentRemoval.create({ data: key });
+      } else {
+        await tx.patientTreatmentRemoval.delete({ where: { patientId_treatmentName: key } });
+      }
+
+      // Removing a treatment changes its workspace visibility only. Sittings, consents and package ledgers keep their own lifecycles.
+      await tx.auditLog.create({ data: {
+        userId: actor.id, branchId: patient.branchId, ipAddress: actor.ipAddress, device: actor.device, correlationId: actor.correlationId,
+        action: removed ? 'PATIENT_TREATMENT_DELETED' : 'PATIENT_TREATMENT_RESTORED',
+        entity: 'Patient', entityId: patientId,
+        previousValue: { treatmentName, removed: !removed },
+        newValue: { treatmentName, removed },
+      } });
+    });
   },
 
   listProcedureSessions(patientId: string) {

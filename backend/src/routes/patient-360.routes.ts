@@ -22,6 +22,9 @@ patient360Routes.post('/encounters/:id/addendums', requireRole(...prescribingRol
 patient360Routes.get('/patients/:patientId/treatment-plans', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listTreatmentPlans(req, res).catch(next); });
 patient360Routes.post('/patients/:patientId/treatment-plans', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.createTreatmentPlan(req, res).catch(next); });
 patient360Routes.patch('/treatment-plans/:id', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.updateTreatmentPlan(req, res).catch(next); });
+patient360Routes.patch('/patients/:patientId/treatment-visibility', requireRole(...clinicalRoles), (req, res, next) => {
+  patient360Controller.setTreatmentVisibility(req, res).catch(next);
+});
 patient360Routes.get('/patients/:patientId/procedure-sessions', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listProcedureSessions(req, res).catch(next); });
 patient360Routes.post('/patients/:patientId/procedure-sessions', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.createProcedureSession(req, res).catch(next); });
 patient360Routes.patch('/procedure-sessions/:id', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.updateProcedureSession(req, res).catch(next); });

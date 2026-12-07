@@ -19,7 +19,7 @@ function withoutAuthentication(router: Router) {
   return router;
 }
 
-async function request(role: 'ADMIN' | 'RECEPTIONIST', path: string, method = 'GET') {
+async function request(role: 'ADMIN' | 'RECEPTIONIST' | 'DEVELOPER', path: string, method = 'GET') {
   const app = express(); app.use(express.json());
   app.use((req, _res, next) => { req.user = { id: 'test-user', role }; next(); });
   app.use('/api/analytics', withoutAuthentication(analyticsRoutes));
@@ -81,4 +81,13 @@ test('receptionist can view, create and sign prescriptions like an administrator
   assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/pdf')).status, 200);
   assert.equal((await request('RECEPTIONIST', '/api/clinical/patients/patient-1/prescriptions', 'POST')).status, 201);
   assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/sign', 'POST')).status, 200);
+});
+
+
+test('treatment visibility uses the existing clinical role boundary', async (t) => {
+  t.mock.method(patient360Controller, 'setTreatmentVisibility', async (_req: Request, res: Response) => res.status(204).send());
+  const path = '/api/clinical/patients/patient-1/treatment-visibility';
+  assert.equal((await request('ADMIN', path, 'PATCH')).status, 204);
+  assert.equal((await request('RECEPTIONIST', path, 'PATCH')).status, 204);
+  assert.equal((await request('DEVELOPER', path, 'PATCH')).status, 403);
 });

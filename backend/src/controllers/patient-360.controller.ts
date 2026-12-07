@@ -12,6 +12,7 @@ import {
   procedureSessionUpdateSchema,
   treatmentPlanSchema,
   treatmentPlanUpdateSchema,
+  treatmentVisibilitySchema,
 } from '../validations/patient-360.validation.js';
 
 function actor(req: Request) {
@@ -29,6 +30,10 @@ export const patient360Controller = {
   async listTreatmentPlans(req: Request, res: Response) { return res.json({ data: await patient360Service.listTreatmentPlans(req.params.patientId, actor(req)) }); },
   async createTreatmentPlan(req: Request, res: Response) { return res.status(201).json({ data: await patient360Service.createTreatmentPlan(req.params.patientId, treatmentPlanSchema.parse(req.body), actor(req)) }); },
   async updateTreatmentPlan(req: Request, res: Response) { return res.json({ data: await patient360Service.updateTreatmentPlan(req.params.id, treatmentPlanUpdateSchema.parse(req.body), actor(req)) }); },
+  async setTreatmentVisibility(req: Request, res: Response) {
+    await patient360Service.setTreatmentVisibility(req.params.patientId, treatmentVisibilitySchema.parse(req.body), actor(req));
+    return res.status(204).send();
+  },
   async listProcedureSessions(req: Request, res: Response) { return res.json({ data: await patient360Service.listProcedureSessions(req.params.patientId, actor(req)) }); },
   async updateProcedureSession(req: Request, res: Response) { return res.json({ data: await patient360Service.updateProcedureSession(req.params.id, procedureSessionUpdateSchema.parse(req.body), actor(req)) }); },
   async createProcedureSession(req: Request, res: Response) { return res.status(201).json({ data: await patient360Service.createProcedureSession(req.params.patientId, procedureSessionSchema.parse(req.body), actor(req)) }); },

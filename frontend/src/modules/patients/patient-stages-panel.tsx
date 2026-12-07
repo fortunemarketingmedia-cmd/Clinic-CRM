@@ -1,13 +1,13 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarDays, Eraser, Plus, Undo2, X, Zap } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Eraser, Eye, Plus, Undo2, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { DeleteRecordButton, EditButton } from '@/components/ui/record-actions';
+import { DeleteRecordButton, EditButton, RecordDialog } from '@/components/ui/record-actions';
 import { cn } from '@/lib/utils';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
@@ -84,19 +84,14 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
   const mode = session.deviceParameters?.mode;
   const energy = session.deviceParameters?.energyKj;
   const energyNotRequired = session.deviceParameters?.energyNotRequired;
-  const markings = storedMarkings(session, chart);
-  const markedAreas = areaSheets.filter((item) => markings[item]?.length);
+  const hasShading = Object.values(storedMarkings(session, chart)).some((markings) => markings.length > 0);
   const hifuValues = session.chartValues ?? {};
   const areas = session.treatmentAreas ?? [];
-  const details = [chart === 'OTHER' && !markedAreas.length ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
+  const details = [chart === 'OTHER' && !hasShading ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
   return <article className={cn('rounded-xl border bg-white p-4 text-[#263743] shadow-sm', chart === 'HIFU' && 'md:col-span-2')}>
     <div className="flex items-center justify-between gap-2 text-sm"><span className="whitespace-nowrap"><span className="text-neutral-500">Date :- </span><b>{formatDay(session.performedAt ?? session.createdAt)}</b></span><span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Sitting {session.sittingNumber ?? '—'}</span></div>
     <h4 className="mt-2 font-semibold">{session.sittingName || `${chartLabels[chart]} sitting`}</h4>
-    {markedAreas.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{markedAreas.map((item) => <figure key={item} className="rounded-lg border p-2">
-      <figcaption className="mb-1 text-xs font-medium">{treatmentAreaLabels[item]}</figcaption>
-      <ChartDiagram chart={item} markings={markings[item] ?? []} className="mx-auto max-w-[220px]" />
-    </figure>)}</div> : null}
-    {chart === 'HIFU' || Object.keys(hifuValues).length ? <div className="mt-3 overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className="min-w-[640px]" /></div> : null}
+    <SavedSittingCharts session={session} fallbackChart={chart} />
     {chart === 'OTHER' ? <div className="mt-3 rounded-lg border border-dashed bg-neutral-50 p-4 text-sm text-neutral-600"><b>Manual sitting</b><p className="mt-1">{session.treatmentArea || 'No manual details entered.'}</p></div> : null}
     <dl className="mt-3 space-y-1.5 text-sm">
       <div className="flex gap-2"><dt className="w-24 text-neutral-500">Type :-</dt><dd className="font-semibold">{chartLabels[chart]}</dd></div>
@@ -107,8 +102,68 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
     </dl>
     {areas.length ? <ul aria-label="Treatment areas" className="mt-3 flex flex-wrap gap-2">{areas.map((area) => <li key={area} className="rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary">{treatmentAreaLabels[area]}</li>)}</ul> : null}
     {details.length ? <p className="mt-2 border-t pt-2 text-xs text-neutral-600">{details.join(' · ')}</p> : null}
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-neutral-500">By {session.practitioner.name}</p><div className="flex gap-1.5">{canEdit ? <EditButton onClick={onEdit} /> : null}<DeleteRecordButton kind="sitting" id={session.id} what="treatment sitting" name={`${session.sittingName || `${chartLabels[chart]} sitting`} · Sitting ${session.sittingNumber ?? '—'} · ${formatDay(session.performedAt ?? session.createdAt)}`} warning={session.packageId ? 'This sitting was counted against a package; the package session is given back.' : undefined} onDeleted={onDeleted} /></div></div>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] text-neutral-500">By {session.practitioner.name}</p><div className="flex flex-wrap gap-1.5"><SittingPreviewButton session={session} fallbackChart={chart} />{canEdit ? <EditButton onClick={onEdit} /> : null}<DeleteRecordButton kind="sitting" buttonLabel="Delete Sitting" id={session.id} what="treatment sitting" name={`${session.sittingName || `${chartLabels[chart]} sitting`} · Sitting ${session.sittingNumber ?? '—'} · ${formatDay(session.performedAt ?? session.createdAt)}`} warning={session.packageId ? 'This sitting was counted against a package; the package session is given back.' : undefined} onDeleted={onDeleted} /></div></div>
   </article>;
+}
+
+function SavedSittingCharts({ session, fallbackChart }: { session: ProcedureSession; fallbackChart: ChartType }) {
+  const markings = storedMarkings(session, fallbackChart);
+  const markedAreas = areaSheets.filter((item) => markings[item]?.length);
+  const hifuValues = session.chartValues ?? {};
+  return <>
+    {markedAreas.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">{markedAreas.map((item) => <figure key={item} className="rounded-lg border p-2">
+      <figcaption className="mb-1 text-xs font-medium">{treatmentAreaLabels[item]}</figcaption>
+      <ChartDiagram chart={item} markings={markings[item] ?? []} className="mx-auto max-w-[220px]" />
+    </figure>)}</div> : null}
+    {fallbackChart === 'HIFU' || Object.keys(hifuValues).length ? <section className="mt-3" aria-label="HIFU KJ values">
+      <div className="overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className="min-w-[640px]" /></div>
+    </section> : null}
+  </>;
+}
+
+export function SittingPreviewButton({ session, fallbackChart }: { session: ProcedureSession; fallbackChart?: ChartType }) {
+  const [open, setOpen] = useState(false);
+  if (session.status !== 'COMPLETED') return null;
+  const chart = session.chartType ?? fallbackChart ?? defaultChartFor(session.procedureName);
+  const mode = session.deviceParameters?.mode;
+  const energy = session.deviceParameters?.energyKj;
+  const labels = (session.treatmentAreas ?? []).map((item) => treatmentAreaLabels[item]).join(', ');
+  const details: Array<[string, string | undefined | null]> = [
+    ['Treatment', session.procedureName],
+    ['Sitting number', session.sittingNumber?.toString()],
+    ['Date', formatDay(session.performedAt ?? session.createdAt)],
+    ['Treating practitioner', session.practitioner.name],
+    ['Assistant', session.assistant?.name],
+    ['Sitting type', chartLabels[chart]],
+    ['Treatment areas', labels],
+    ['Area details', session.treatmentArea],
+    ['Mode', mode === 'FREE' ? 'Free' : mode === 'FAST' ? 'Fast' : undefined],
+    ['Energy', session.deviceParameters?.energyNotRequired ? 'Not required' : energy != null ? `${energy} KJ` : undefined],
+    ['Room', session.room?.name],
+    ['Device', session.device?.name],
+    ['Device serial number', session.deviceSerialNumber],
+    ['Anaesthesia', session.anaesthesia],
+    ['Patient tolerance', session.patientTolerance],
+    ['Immediate reaction', session.immediateReaction],
+    ['Complication', session.complication],
+  ];
+  return <>
+    <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={() => setOpen(true)}><Eye className="size-3.5" />Preview Sitting</Button>
+    {open ? <RecordDialog wide title="Preview Sitting" subtitle={session.sittingName ?? session.procedureName}
+      onClose={() => setOpen(false)} footer={<Button type="button" variant="secondary" onClick={() => setOpen(false)}>Done</Button>}>
+      <dl className="grid gap-x-5 gap-y-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3">
+        {details.filter(([, value]) => value).map(([title, value]) => <div key={title}>
+          <dt className="text-xs font-medium text-muted-foreground">{title}</dt>
+          <dd className="mt-0.5 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{value}</dd>
+        </div>)}
+      </dl>
+      <SavedSittingCharts session={session} fallbackChart={chart} />
+      <section className="mt-4 space-y-3">
+        <div><h3 className="text-sm font-semibold">Sitting notes</h3><p className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{session.procedureNotes || 'No sitting notes recorded.'}</p></div>
+        {session.postCareInstructions ? <div><h3 className="text-sm font-semibold">Post-care instructions</h3><p className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{session.postCareInstructions}</p></div> : null}
+      </section>
+    </RecordDialog> : null}
+  </>;
 }
 
 const strokePath = (points: Array<[number, number]>) => points.length === 1 ? `M${points[0][0]} ${points[0][1]}l0.0001 0` : points.map(([x, y], index) => `${index ? 'L' : 'M'}${x} ${y}`).join('');

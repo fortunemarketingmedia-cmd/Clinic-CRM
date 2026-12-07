@@ -13,6 +13,7 @@ import type {
   procedureSessionUpdateSchema,
   treatmentPlanSchema,
   treatmentPlanUpdateSchema,
+  treatmentVisibilitySchema,
 } from '../validations/patient-360.validation.js';
 import { accessService } from './access.service.js';
 import { auditService, type AuditContext } from './audit.service.js';
@@ -53,7 +54,7 @@ export const patient360Service = {
     const access = await requirePatient(patientId, actor);
     const record = await patient360Repository.getPatient360(patientId, clinicalRoles.includes(actor.role) ? undefined : access.branchId);
     if (!record) throw new HttpError(404, 'Patient not found');
-    const { formSubmissions, registrationOverrides, intakeAttestations, ...patient } = record;
+    const { formSubmissions, registrationOverrides, intakeAttestations, treatmentRemovals, ...patient } = record;
 
     const outstandingAmount = patient.invoices.filter((invoice) => !['DRAFT', 'CANCELLED'].includes(invoice.status)).reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
     const sessionsRemaining = patient.packages.reduce((sum, treatmentPackage) => sum + Math.max(0, treatmentPackage.totalSessions - treatmentPackage.completedSessions), 0);
@@ -77,7 +78,7 @@ export const patient360Service = {
     }
 
     await audit(actor, { action: 'CLINICAL_RECORD_ACCESSED', entity: 'Patient', entityId: access.id });
-    return { ...patient, intakeAttestation: intakeAttestations[0], legacyDeclaration: legacyDeclaration(formSubmissions[0]?.values), registrationFields: additionalRegistrationFields(formSubmissions[0], registrationOverrides), files: [], summary: { outstandingAmount, sessionsRemaining, activeTreatmentPlan, lastVisit, nextAppointment } };
+    return { ...patient, removedTreatmentNames: treatmentRemovals.map((item) => item.treatmentName), intakeAttestation: intakeAttestations[0], legacyDeclaration: legacyDeclaration(formSubmissions[0]?.values), registrationFields: additionalRegistrationFields(formSubmissions[0], registrationOverrides), files: [], summary: { outstandingAmount, sessionsRemaining, activeTreatmentPlan, lastVisit, nextAppointment } };
   },
 
   async listEncounters(patientId: string, actor: Actor) {
@@ -136,6 +137,12 @@ export const patient360Service = {
     const updated = await patient360Repository.updateTreatmentPlan(id, input);
     await audit(actor, { action: 'TREATMENT_PLAN_UPDATED', entity: 'TreatmentPlan', entityId: id, previousValue: { status: plan.status }, newValue: { status: updated.status } });
     return updated;
+  },
+
+  async setTreatmentVisibility(patientId: string, input: z.infer<typeof treatmentVisibilitySchema>, actor: Actor) {
+    requireClinicalRole(actor);
+    await requirePatient(patientId, actor);
+    await patient360Repository.setTreatmentVisibility(patientId, input.treatmentName, input.removed, actor);
   },
 
   async listProcedureSessions(patientId: string, actor: Actor) { requireClinicalRole(actor); await requirePatient(patientId, actor); return patient360Repository.listProcedureSessions(patientId); },

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronRight, Clipboard, Clock3, Eye, FileSignature, Link2, MessageCircle, PenLine, Plus, RotateCw, Search, ShieldCheck, Unlink, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronRight, Clipboard, Clock3, Eye, FileSignature, Link2, MessageCircle, PenLine, Plus, RotateCw, Search, ShieldCheck, Trash2, Unlink, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { RecordDialog } from '@/components/ui/record-actions';
 import { SignaturePad } from '@/components/ui/signature-pad';
 import { cn } from '@/lib/utils';
 import { filterAndRankSearch } from '@/lib/search';
@@ -47,6 +48,8 @@ type ConsentStep = 'SIGNED' | 'PENDING' | 'REQUIRED';
  * applied automatically), then record sittings. Sittings stay locked until the consent is signed.
  */
 export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient360; canRecord: boolean }) {
+  const client = useQueryClient();
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [extraCourses, setExtraCourses] = useState<string[]>([]);
   const [selected, setSelected] = useState('');
@@ -65,11 +68,12 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
   const procedureRecords = useMemo(() => (recordsQuery.data?.data ?? []).filter(isTreatmentConsent), [recordsQuery.data?.data]);
   const sessions = useMemo(() => (patient.procedureSessions ?? []).filter((session) => session.status !== 'CANCELLED'), [patient.procedureSessions]);
 
+  const removedNames = useMemo(() => new Set(patient.removedTreatmentNames), [patient.removedTreatmentNames]);
   const courses = useMemo(() => [...new Set([
     ...sessions.map((session) => session.procedureName),
     ...procedureRecords.map((record) => record.treatmentName).filter((name): name is string => Boolean(name)),
     ...extraCourses,
-  ])], [sessions, procedureRecords, extraCourses]);
+  ])].filter((name) => !removedNames.has(name)), [sessions, procedureRecords, extraCourses, removedNames]);
   const course = courses.includes(selected) ? selected : courses[0] ?? '';
   const stepOf = (name: string): ConsentStep => {
     const own = procedureRecords.filter((record) => record.treatmentName === name);
@@ -86,11 +90,37 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
   const consentTone = (value: ConsentStep) => value === 'SIGNED' ? 'success' as const : value === 'PENDING' ? 'warning' as const : 'neutral' as const;
   const consentLabel = (value: ConsentStep) => value === 'SIGNED' ? 'Consent signed' : value === 'PENDING' ? 'Doctor signature pending' : 'Consent required';
 
-  function chooseTreatment(name: string) {
+  function openTreatment(name: string) {
     setExtraCourses((current) => current.includes(name) ? current : [...current, name]);
     setSelected(name);
     setCatalogOpen(false);
     if (stepOf(name) === 'REQUIRED') setConsentFor(name);
+  }
+
+  const visibility = useMutation({
+    mutationFn: ({ name, removed }: { name: string; removed: boolean }) =>
+      apiRequest(`/clinical/patients/${patient.id}/treatment-visibility`, {
+        method: 'PATCH', body: JSON.stringify({ treatmentName: name, removed }),
+      }),
+    onSuccess: async (_result, { name, removed }) => {
+      await client.invalidateQueries({ queryKey: ['patient-360', patient.id] });
+      if (removed) {
+        setExtraCourses((current) => current.filter((item) => item !== name));
+        setSelected((current) => current === name ? '' : current);
+        setDeleting(null);
+      } else {
+        openTreatment(name);
+      }
+    },
+  });
+
+  function chooseTreatment(name: string) {
+    if (removedNames.has(name)) {
+      setCatalogOpen(false);
+      visibility.mutate({ name, removed: false });
+    } else {
+      openTreatment(name);
+    }
   }
 
   return <div className="space-y-5">
@@ -101,6 +131,8 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
       </div>
       {canRecord ? <Button type="button" onClick={() => setCatalogOpen(true)}><Plus className="size-4" />Add treatment</Button> : null}
     </div>
+
+    {visibility.isError && !deleting ? <p role="alert" className="text-sm text-red-700">{visibility.error.message}</p> : null}
 
     {!courses.length ? <Card className="grid min-h-56 place-items-center border-dashed text-center">
       <div><FileSignature className="mx-auto size-9 text-primary" aria-hidden /><h3 className="mt-3 font-semibold">No treatment started yet</h3><p className="mt-1 max-w-md text-sm text-muted-foreground">Use “Add treatment” to choose a service. Its consent form opens next, and sittings unlock once it is signed.</p></div>
@@ -120,13 +152,19 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
       <Card className="space-y-6 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h3 className="text-lg font-semibold">{course}</h3><p className="text-[13px] text-muted-foreground">{[service?.category, service ? `${service.durationMinutes} min` : null, service?.basePrice != null ? `₹${Number(service.basePrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ') || 'Treatment details'}</p></div>
-          <ol className="flex items-center gap-2 text-xs font-medium" aria-label="Progress">
-            <li className="flex items-center gap-1.5 text-success"><CheckCircle2 className="size-4" aria-hidden />Chosen</li>
-            <li aria-hidden className="h-px w-5 bg-border" />
-            <li className={cn('flex items-center gap-1.5', step === 'SIGNED' ? 'text-success' : 'text-amber-700')}>{step === 'SIGNED' ? <CheckCircle2 className="size-4" aria-hidden /> : <Clock3 className="size-4" aria-hidden />}Consent</li>
-            <li aria-hidden className="h-px w-5 bg-border" />
-            <li className={cn('flex items-center gap-1.5', step === 'SIGNED' ? 'text-primary' : 'text-muted-foreground')}><CalendarClock className="size-4" aria-hidden />Sittings</li>
-          </ol>
+          <div className="flex flex-wrap items-center gap-3">
+            <ol className="flex items-center gap-2 text-xs font-medium" aria-label="Progress">
+              <li className="flex items-center gap-1.5 text-success"><CheckCircle2 className="size-4" aria-hidden />Chosen</li>
+              <li aria-hidden className="h-px w-5 bg-border" />
+              <li className={cn('flex items-center gap-1.5', step === 'SIGNED' ? 'text-success' : 'text-amber-700')}>{step === 'SIGNED' ? <CheckCircle2 className="size-4" aria-hidden /> : <Clock3 className="size-4" aria-hidden />}Consent</li>
+              <li aria-hidden className="h-px w-5 bg-border" />
+              <li className={cn('flex items-center gap-1.5', step === 'SIGNED' ? 'text-primary' : 'text-muted-foreground')}><CalendarClock className="size-4" aria-hidden />Sittings</li>
+            </ol>
+            {canRecord ? <Button type="button" variant="secondary" className="text-red-700 hover:bg-red-50"
+              onClick={() => { visibility.reset(); setDeleting(course); }} disabled={visibility.isPending}>
+              <Trash2 className="size-4" />Delete Treatment
+            </Button> : null}
+          </div>
         </div>
 
         <section aria-label="Informed consent" className="rounded-2xl bg-muted/50 p-4">
@@ -146,6 +184,17 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
       </Card>
     </div>}
 
+    {deleting ? <RecordDialog title="Delete Treatment?" subtitle={deleting}
+      onClose={() => { if (!visibility.isPending) setDeleting(null); }}
+      footer={<>
+        <Button type="button" variant="secondary" disabled={visibility.isPending} onClick={() => setDeleting(null)}>Cancel</Button>
+        <Button type="button" variant="danger" disabled={visibility.isPending} onClick={() => visibility.mutate({ name: deleting, removed: true })}>
+          {visibility.isPending ? 'Deleting…' : 'Delete Treatment'}
+        </Button>
+      </>}>
+      <p className="text-sm">This treatment will be removed from the active list. Its sittings and consent records stay in the patient’s history. Package balances stay as they are.</p>
+      {visibility.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{visibility.error.message}</p> : null}
+    </RecordDialog> : null}
     {catalogOpen ? <TreatmentCatalog treatments={treatments} loading={servicesQuery.isLoading} error={servicesQuery.error?.message} templatesByKey={templatesByKey} signedNames={new Set(procedureRecords.filter((record) => record.status === 'SIGNED').map((record) => record.treatmentName ?? ''))} onPick={chooseTreatment} onClose={() => setCatalogOpen(false)} /> : null}
     {viewing ? <SignedConsentViewer record={viewing} patient={patient} onClose={() => setViewing(null)} /> : null}
     {completing ? <DoctorCountersignDialog patient={patient} record={completing} onClose={() => setCompleting(null)} onCompleted={() => { setCompleting(null); recordsQuery.refetch(); }} /> : null}
