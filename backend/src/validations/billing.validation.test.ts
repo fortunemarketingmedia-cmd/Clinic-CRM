@@ -23,3 +23,10 @@ test('GST bill cannot omit the service code or tax particulars', () => {
   assert.equal(missingCode.success, false);
   assert.equal(missingPlace.success, false);
 });
+
+test('treatment bill accepts a valid till date separately from payment due date', () => {
+  const parsed = invoiceSchema.parse({ ...taxedBill, validUntil: '2027-03-31', dueDate: '2027-01-31' });
+  assert.equal(parsed.validUntil?.toISOString().slice(0, 10), '2027-03-31');
+  assert.equal(parsed.dueDate?.toISOString().slice(0, 10), '2027-01-31');
+  assert.equal(invoiceSchema.safeParse({ ...taxedBill, validUntil: 'not-a-date' }).success, false);
+});

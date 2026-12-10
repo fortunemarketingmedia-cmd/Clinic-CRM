@@ -1,12 +1,13 @@
 :root {
   /* REVIVE CRM: canvas / ink / single action accent. Keep colour roles here. */
-  --background: 232 38% 96%;
+  --background: 231 36% 95%;
+  --workspace-outer: 228 17% 82%;
   --foreground: 226 39% 16%;
   --surface: 0 0% 100%;
-  --surface-raised: 232 43% 98%;
-  --border: 229 28% 89%;
-  --primary: 226 69% 43%;
-  --primary-hover: 226 72% 35%;
+  --surface-raised: 231 37% 98%;
+  --border: 229 25% 89%;
+  --primary: 226 76% 56%;
+  --primary-hover: 226 70% 44%;
   --primary-soft: 229 90% 96%;
   --primary-foreground: 0 0% 100%;
   --muted: 230 30% 96%;
@@ -27,8 +28,9 @@
   --paper-rule: 220 12% 78%;
 
   --radius-control: 10px;
-  --radius-card: 18px;
-  --radius-dialog: 22px;
+  --radius-card: 22px;
+  --radius-dialog: 26px;
+  --radius-workspace: 28px;
   --shadow-card: 0 1px 2px hsl(226 39% 16% / 0.03), 0 14px 32px -24px hsl(226 39% 16% / 0.25);
   --shadow-popover: 0 18px 48px -20px hsl(226 39% 16% / 0.28);
 

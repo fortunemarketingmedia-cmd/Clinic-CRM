@@ -537,6 +537,8 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold text-foreground">{billTypeLabels[type]} bill</h3><StatusBadge tone={statusTone}>{status}</StatusBadge></div>
                 <div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} <span aria-hidden>·</span> {format(invoice.invoiceDate)}</div>
+                {invoice.validUntil ? <div className="mt-1 text-xs font-medium text-foreground">Valid till {format(invoice.validUntil)}</div> : null}
+                {invoice.treatmentNonRefundable ? <div className="mt-1 text-xs text-muted-foreground">Treatment payments are non-refundable.</div> : null}
                 {(type === 'treatment' || type === 'mixed') && latestPayment ? <div className="mt-1 text-xs font-medium text-primary">Current bill · after payment {paymentVersions.length} <span className="text-muted-foreground">({rupees(Number(latestPayment.amount))} by {label(latestPayment.payment.mode)} on {format(latestPayment.payment.paidAt)})</span></div> : null}
                 {invoice.items?.length ? <div className="mt-3 space-y-1 text-sm text-foreground">{invoice.items.map((item) => <div key={item.id}>{item.description} · {Number(item.quantity)} × {rupees(Number(item.unitPrice))}</div>)}</div> : null}
               </div>

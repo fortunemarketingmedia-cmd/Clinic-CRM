@@ -7,6 +7,7 @@ const config: Config = {
       colors: {
         border: 'hsl(var(--border))',
         background: 'hsl(var(--background))',
+        'workspace-outer': 'hsl(var(--workspace-outer))',
         foreground: 'hsl(var(--foreground))',
         primary: 'hsl(var(--primary))',
         'primary-foreground': 'hsl(var(--primary-foreground))',
@@ -28,6 +29,7 @@ const config: Config = {
         control: 'var(--radius-control)',
         card: 'var(--radius-card)',
         dialog: 'var(--radius-dialog)',
+        workspace: 'var(--radius-workspace)',
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

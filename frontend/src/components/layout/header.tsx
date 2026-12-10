@@ -77,7 +77,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
   }, [popup, reminderQuery.data]);
 
   return (
-    <header className="relative z-30 flex items-center gap-3 border-b border-border/70 bg-surface/90 px-4 py-3 sm:px-6 lg:px-8">
+    <header className="relative z-30 flex items-center gap-3 border-b border-border/60 bg-background/95 px-4 py-3 sm:px-6 lg:px-8">
       <button type="button" onClick={onOpenMenu} aria-label="Open navigation" className="grid size-10 shrink-0 place-items-center rounded-control border border-border bg-surface text-foreground hover:bg-muted lg:hidden"><Menu className="size-5" /></button>
       <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 lg:hidden" aria-label="Revive Clinic home">
         <BrandMark compact className="sm:hidden" />

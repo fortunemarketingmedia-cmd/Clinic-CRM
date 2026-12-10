@@ -2326,6 +2326,7 @@ model Invoice {
   branchId              String
   invoiceDate           DateTime               @default(now())
   dueDate               DateTime?
+  validUntil            DateTime?
   issuedAt              DateTime?
   serviceName           String                 @default("Itemized services")
   consultationFee       Decimal                @default(0) @db.Decimal(12, 2)
@@ -2341,6 +2342,7 @@ model Invoice {
   discountReason        String?
   notes                 String?
   terms                 String?
+  treatmentNonRefundable Boolean                @default(false)
   createdById           String?
   cancelledAt           DateTime?
   cancellationReason    String?

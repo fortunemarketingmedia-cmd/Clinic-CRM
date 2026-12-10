@@ -51,7 +51,7 @@ function billIdentity(patient: { fullName: string; mobile: string; address: stri
   return {
     supplierName: settings.legalName || settings.clinicName,
     supplierAddress: [settings.businessAddress || branch.address, settings.city, settings.state, settings.postalCode].filter(Boolean).join(', '),
-    supplierPhone: settings.businessPhone || branch.phone,
+    supplierPhone: branch.phone || settings.businessPhone,
     supplierGstin: settings.gstNumber,
     supplierRegistration: settings.registrationNumber,
     recipientName: patient.fullName,
@@ -91,9 +91,11 @@ export const billingService = {
 
     const patient = await patientForBranch(input.patientId, input.branchId, actor);
     const serviceIds = input.items?.flatMap((item) => item.serviceId ? [item.serviceId] : []) ?? [];
+    let hasTreatment = false;
     if (serviceIds.length) {
-      const available = new Set((await frontDeskRepository.listServices(input.branchId)).map((service) => service.id));
+      const available = new Map((await frontDeskRepository.listServices(input.branchId)).map((service) => [service.id, service]));
       if (serviceIds.some((id) => !available.has(id))) throw new HttpError(400, 'Select a service available at this branch');
+      hasTreatment = serviceIds.some((id) => available.get(id)?.resourceType === 'TREATMENT_ROOM');
     }
 
     const totals = documentLines(input.items) ?? legacyLines(input);
@@ -113,6 +115,8 @@ export const billingService = {
       patientId: input.patientId,
       branchId: input.branchId,
       dueDate: input.dueDate,
+      validUntil: hasTreatment ? input.validUntil : undefined,
+      treatmentNonRefundable: hasTreatment,
       serviceName: input.serviceName ?? 'Itemized services',
       consultationFee: input.consultationFee,
       packageFee: input.packageFee,

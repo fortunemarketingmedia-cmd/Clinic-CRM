@@ -169,7 +169,7 @@ export function DashboardView() {
     : totals?.pendingFollowups ? `No Appointments Today, ${totals.pendingFollowups} Follow-ups Pending` : 'No Appointments Scheduled Today';
 
   const kpis = [
-    { label: "Today's appointments", value: todayCount, hint: `${totals?.tomorrowAppointments ?? 0} scheduled for tomorrow`, icon: CalendarDays, series: seriesOf('appointments'), variant: 'area' as const, color: 'var(--chart-1)', hero: true },
+    { label: "Today's appointments", value: todayCount, hint: `${totals?.tomorrowAppointments ?? 0} scheduled for tomorrow`, icon: CalendarDays, series: seriesOf('appointments'), variant: 'area' as const, color: 'var(--chart-1)' },
     isAdmin
       ? { label: 'Patients', value: totals?.patients ?? 0, hint: `${data?.analytics ? trend.reduce((sum, p) => sum + p.patients, 0) : 0} new in this period`, icon: UserRoundCheck, series: seriesOf('patients'), variant: 'bars' as const, color: 'var(--chart-3)' }
       : { label: 'Waiting patients', value: totals?.confirmed ?? 0, hint: `${totals?.arrived ?? 0} already arrived`, icon: UserRoundCheck, series: seriesOf('appointments'), variant: 'bars' as const, color: 'var(--chart-3)' },
@@ -214,17 +214,17 @@ export function DashboardView() {
           <p className="mt-2 text-sm text-muted-foreground">{greeting}{firstName ? `, ${firstName}` : ''} — {isAdmin ? 'clinic performance, appointments and lead conversion at a glance.' : "today's front desk work and upcoming appointments."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex h-10 items-center gap-2 rounded-full bg-white/80 pl-4 pr-1 text-sm ring-1 ring-white">
+          <label className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface pl-4 pr-1 text-sm">
             <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
             <Select className="h-9 w-36 border-0 bg-transparent px-1 shadow-none focus:ring-0" aria-label="Dashboard period" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)}>
               <option value="TODAY">Today</option><option value="7_DAYS">Last 7 days</option><option value="30_DAYS">Last 30 days</option><option value="THIS_MONTH">This month</option><option value="ALL">All time</option>
             </Select>
           </label>
-          <button type="button" onClick={() => openQuickAction('appointment')} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-white transition-colors hover:bg-primary-hover"><CalendarDays className="size-4" aria-hidden />Book appointment</button>
+          <Button type="button" onClick={() => openQuickAction('appointment')}><CalendarDays className="size-4" aria-hidden />Book appointment</Button>
         </div>
       </div>
 
-      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden sm:p-6">
           <CardHeader title="My schedule" description="Upcoming visits across the next five weekdays" action={<Link href="/appointments" className="rounded-full bg-muted px-3 py-1.5 text-xs font-medium text-foreground hover:bg-primary-soft hover:text-primary">Full schedule</Link>} />
           <div className="overflow-x-auto">
@@ -246,9 +246,9 @@ export function DashboardView() {
             </div>
           </div>
         </Card>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2">
           {kpis.slice(0, 2).map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
-          <Card className="col-span-2 sm:p-6">
+          <Card className="sm:col-span-2 sm:p-6">
           <CardHeader
             title="Clinic activity"
             description="Appointments, new leads and new patients per day"
@@ -262,11 +262,11 @@ export function DashboardView() {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
         {kpis.slice(2).map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
         <Card className="flex flex-col sm:p-6">
           <CardHeader title="Appointment outcome" description="Current service flow" />
-          <div className="flex flex-1 flex-col justify-center"><DonutChart centerLabel="appointments" centerValue={totals?.appointments ?? 0} data={outcome} /></div>
+          <div><DonutChart centerLabel="appointments" centerValue={totals?.appointments ?? 0} data={outcome} /></div>
           <div className="mt-5 grid grid-cols-3 divide-x divide-border border-t border-border pt-4 text-center">
             {outcome.map((item) => (
               <div key={item.label} className="px-1"><i className="mx-auto mb-1.5 block size-2 rounded-full" style={{ background: item.color }} /><div className="text-lg font-semibold tabular-nums">{pct(item.value, outcomeTotal)}%</div><div className="text-xs text-muted-foreground">{item.label}</div></div>
@@ -276,7 +276,7 @@ export function DashboardView() {
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
         <Card className="overflow-hidden border-deep bg-deep p-0 text-white sm:p-0">
           <div className="px-5 pb-3 pt-5 sm:px-6 sm:pt-6">
             <div className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.025em]"><BellRing className="size-4 text-white/80" aria-hidden />Today&apos;s work</div>

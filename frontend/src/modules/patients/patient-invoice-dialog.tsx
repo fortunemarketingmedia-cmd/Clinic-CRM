@@ -39,6 +39,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
   const [items, setItems] = useState(() => [newItem()]);
   const [notes, setNotes] = useState('');
   const [terms, setTerms] = useState(defaultTerms);
+  const [validUntil, setValidUntil] = useState('');
   const [payingNow, setPayingNow] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [placeOfSupplyState, setPlaceOfSupplyState] = useState('');
@@ -87,7 +88,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
     (payingPaise === 0 || billingPaymentMethods.some(([mode]) => mode === paymentMethod));
   const valid = validRates && Number.isSafeInteger(subtotalPaise + taxPaise) && total > 0 &&
     items.every((item) => item.taxType !== 'GST' || /^[0-9]{4,8}$/.test(item.sacCode.trim())) &&
-    lines.every((line) => line.description) && (!hasGstItem || validGstin) && validTaxDetails && validPayment;
+    lines.every((line) => line.description) && (!hasTreatmentItem || Boolean(validUntil)) && (!hasGstItem || validGstin) && validTaxDetails && validPayment;
   const updateItem = (id: string, changes: Partial<DraftItem>) =>
     setItems((current) => current.map((item) => item.id === id ? { ...item, ...changes } : item));
 
@@ -97,7 +98,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
         const { data } = await apiRequest<{ data: CreatedInvoice }>('/billing/invoices', {
           method: 'POST',
           headers: { 'Idempotency-Key': writeKey },
-          body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, notes: notes.trim() || undefined, terms: terms.trim() || undefined, items: lines, ...(hasGstItem ? { placeOfSupplyState: resolvedPlaceState.trim(), placeOfSupplyCode: resolvedPlaceCode, taxKind, recipientGstin: recipientGstin.trim().toUpperCase() || undefined } : {}) }),
+          body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, notes: notes.trim() || undefined, terms: terms.trim() || undefined, validUntil: hasTreatmentItem ? validUntil : undefined, items: lines, ...(hasGstItem ? { placeOfSupplyState: resolvedPlaceState.trim(), placeOfSupplyCode: resolvedPlaceCode, taxKind, recipientGstin: recipientGstin.trim().toUpperCase() || undefined } : {}) }),
         });
         created.current = data;
         setInvoiceCreated(true);
@@ -194,6 +195,11 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
           </div> : null}
           <Button type="button" variant="secondary" className="border border-border bg-surface" onClick={() => setItems((current) => [...current, newItem()])}><Plus className="size-4" aria-hidden />Add item</Button>
         </fieldset>
+
+        {hasTreatmentItem ? <fieldset disabled={locked} className="grid min-w-0 gap-3 rounded-card border border-border bg-surface p-4 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:items-end">
+          <InvoiceField label="Treatment bill valid till"><Input type="date" required value={validUntil} onChange={(event) => setValidUntil(event.target.value)} /></InvoiceField>
+          <p className="text-sm leading-6 text-muted-foreground">Treatment payments are non-refundable. This will be printed on the bill with its validity date.</p>
+        </fieldset> : null}
 
         <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,0.8fr)]">
           <fieldset disabled={locked} className="grid min-w-0 content-start gap-4 rounded-dialog border border-border bg-surface p-4 shadow-card">

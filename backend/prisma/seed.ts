@@ -42,11 +42,11 @@ async function main() {
 
   const nashikRoadBranch = await prisma.branch.upsert({
     where: { name: 'Nashik Road' },
-    update: {},
+    update: { phone: '9823063063' },
     create: {
       name: 'Nashik Road',
       address: 'Nashik Road, Nashik',
-      phone: '',
+      phone: '9823063063',
     },
   });
 

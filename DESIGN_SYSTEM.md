@@ -23,12 +23,13 @@ External brand marks (such as the WhatsApp action), coordinates and markings tha
 | Role | Token | Intent |
 | --- | --- | --- |
 | Workspace | `background` | Soft lavender-grey behind content |
+| Sign-in surround | `workspace-outer` | Grey surround for the sign-in screen |
 | Content | `surface`, `surface-raised` | White cards and quiet inner surfaces |
 | Typography | `foreground`, `muted-foreground`, `deep` | Navy hierarchy and supporting text |
 | Structure | `border`, `shadow-card`, `shadow-popover` | Subtle separation without heavy elevation |
 | Action | `primary`, `primary-hover`, `primary-soft` | Blue interactive focus and selected state |
 | State | `success`, `warning`, `danger`, `info` and `*-soft` | Meaningful feedback with text or icons |
-| Shape | `radius-control`, `radius-card`, `radius-dialog` | Consistent control, card and dialog corners |
+| Shape | `radius-control`, `radius-card`, `radius-dialog`, `radius-workspace` | Consistent control, card, dialog and workspace corners |
 | Data | `chart-1` through `chart-6` | Ordered chart series, not status meaning |
 | Clinical paper | `paper-ink`, `paper-muted`, `paper-rule` | Stable consent and treatment documents |
 

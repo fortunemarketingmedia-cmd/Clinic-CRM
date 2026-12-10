@@ -187,6 +187,12 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   drawLines(branchName, 310, detailTop + 31, 'Helvetica-Bold', 10.5, 13);
   drawLines(branchDetails, 310, detailTop + 31 + branchName.length * 13 + 3, 'Helvetica', 8.3, 11);
   y = detailTop + infoHeight + 24;
+  if (invoice.validUntil || invoice.treatmentNonRefundable) {
+    doc.roundedRect(LEFT, y - 8, WIDTH, 31, 7).fill(pale);
+    if (invoice.validUntil) doc.font('Helvetica-Bold').fontSize(8.5).fillColor(ink).text('Valid till: ' + date(invoice.validUntil), LEFT + 12, y + 2, { width: 180 });
+    if (invoice.treatmentNonRefundable) doc.font('Helvetica-Bold').fontSize(8.5).fillColor(ink).text('Treatment payments are non-refundable.', invoice.validUntil ? 240 : LEFT + 12, y + 2, { width: invoice.validUntil ? 295 : 485, align: invoice.validUntil ? 'right' : 'left' });
+    y += 38;
+  }
 
   // Item rows are measured before drawing; long descriptions continue in a fresh row.
   const itemHeader = () => {
