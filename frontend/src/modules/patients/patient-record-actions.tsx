@@ -62,8 +62,8 @@ function PatientProfileEditor({ patient, onClose, onSaved }: { patient: Patient;
           {[...options].map(([value, label]) => <option value={value} key={value}>{label}</option>)}
         </Select>
       </label>
-      {branches.isError ? <p className="mt-2 text-sm text-red-700">Branch choices could not be loaded.</p> : null}
-      {save.isError ? <p role="alert" className="mt-2 text-sm text-red-700">{save.error.message}</p> : null}
+      {branches.isError ? <p className="mt-2 text-sm text-danger">Branch choices could not be loaded.</p> : null}
+      {save.isError ? <p role="alert" className="mt-2 text-sm text-danger">{save.error.message}</p> : null}
     </form>
   </RecordDialog>;
 }

@@ -1,8 +1,10 @@
 'use client';
 
+import { Table, TableHead, TableCell } from '@/components/ui/table';
+
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronLeft, ClipboardList, Database, Download, QrCode, Save, Upload, UserCog } from 'lucide-react';
+import { ArrowRight, Building2, ChevronLeft, ClipboardList, Database, Download, QrCode, Save, Upload, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
@@ -32,7 +34,7 @@ const settingsSchema = z.object({
   postalCode: z.string().optional(),
   openingHours: z.string().optional(),
   timezone: z.string().optional(),
-  gstNumber: z.string().optional(),
+  gstNumber: z.string().refine((value) => !value.trim() || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(value.trim().toUpperCase()), 'Enter a GSTIN in the correct 15-character format').optional(),
   qrRegistrationEnabled: z.boolean(),
 });
 
@@ -124,6 +126,9 @@ export function SettingsView() {
   const [importFileName, setImportFileName] = useState('');
   const [importError, setImportError] = useState('');
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: () => apiRequest<{ data: SettingsResponse }>('/settings') });
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('section') === 'clinic') setActiveSection('CLINIC');
+  }, []);
 
   const form = useForm<SettingsValues>({
     resolver: zodResolver(settingsSchema),
@@ -228,6 +233,7 @@ export function SettingsView() {
       </div>
 
       {activeSection === 'OVERVIEW' ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <SettingsTile icon={Building2} title="Clinic profile" description="Business details and invoice GSTIN" onClick={() => setActiveSection('CLINIC')} />
         <SettingsTile icon={ClipboardList} title="Patient intake" description="QR registration and patient form visibility" onClick={() => setActiveSection('INTAKE')} />
         {isAdmin ? <SettingsTile icon={UserCog} title="Team & access" description="Users, roles and branch access" onClick={() => setActiveSection('TEAM')} /> : null}
         <SettingsTile icon={Database} title="Data & exports" description="Export patient and lead records with governance logs" onClick={() => setActiveSection('DATA')} />
@@ -245,7 +251,7 @@ export function SettingsView() {
             <Field label="Mobile Number"><Input {...form.register('businessPhone')} /></Field>
             <Field label="Website"><Input placeholder="https://" {...form.register('website')} /></Field>
             <Field label="Clinic Registration Number"><Input {...form.register('registrationNumber')} /></Field>
-            {isAdmin ? <Field label="GST Number"><Input {...form.register('gstNumber')} /></Field> : null}
+            {isAdmin ? <Field label="GSTIN for invoices"><Input placeholder="15-character GSTIN" maxLength={15} autoCapitalize="characters" {...form.register('gstNumber')} />{form.formState.errors.gstNumber ? <span className="text-xs text-danger">{form.formState.errors.gstNumber.message}</span> : <span className="text-xs text-muted-foreground">Required before issuing an invoice with GST.</span>}</Field> : null}
             <Field label="Clinic Address"><Input {...form.register('businessAddress')} /></Field>
             <Field label="City"><Input {...form.register('city')} /></Field>
             <Field label="State"><Input {...form.register('state')} /></Field>
@@ -263,7 +269,7 @@ export function SettingsView() {
             <h2 className="text-base font-semibold">QR Registration Settings</h2>
           </div>
           <div className="mt-4 grid gap-5 lg:grid-cols-[320px_1fr]">
-            <div className="rounded-md border border-border bg-white p-4">
+            <div className="rounded-control border border-border bg-surface p-4">
               <img src={clinicQrImage} alt="Clinic registration QR code" className="mx-auto size-64" />
             </div>
             <div className="space-y-4">
@@ -282,26 +288,26 @@ export function SettingsView() {
 
         <Card>
           <h2 className="text-base font-semibold">Patient Form Builder</h2>
-          <div className="mt-4 overflow-x-auto rounded-md border border-border">
-            <table className="w-full border-collapse text-left text-sm">
+          <div className="mt-4 overflow-x-auto rounded-control border border-border">
+            <Table className="w-full border-collapse text-left text-sm">
               <thead className="bg-muted text-muted-foreground">
-                <tr><th className="px-4 py-3 font-medium">Field</th><th className="px-4 py-3 font-medium">Visibility</th></tr>
+                <tr><TableHead className="px-4 py-3 font-medium">Field</TableHead><TableHead className="px-4 py-3 font-medium">Visibility</TableHead></tr>
               </thead>
               <tbody>
                 {patientFields.map((field) => (
                   <tr key={field} className="border-t border-border">
-                    <td className="px-4 py-3 font-medium">{field}</td>
-                    <td className="px-4 py-3">
+                    <TableCell className="px-4 py-3 font-medium">{field}</TableCell>
+                    <TableCell className="px-4 py-3">
                       <Select value={fieldModes[field]} onChange={(event) => setFieldModes((current) => ({ ...current, [field]: event.target.value as FieldMode }))}>
                         <option value="REQUIRED">Required</option>
                         <option value="OPTIONAL">Optional</option>
                         <option value="HIDDEN">Hidden</option>
                       </Select>
-                    </td>
+                    </TableCell>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </Card>
         </> : null}
@@ -319,16 +325,16 @@ export function SettingsView() {
         <Card>
           <h2 className="text-base font-semibold">Upload previous patient data</h2>
           <p className="mt-1 text-sm text-muted-foreground">Import past and ongoing patient records into the patient directory. Existing patients with the same mobile or email are safely skipped.</p>
-          <div className="mt-4 rounded-lg border border-dashed border-border bg-muted/20 p-4">
+          <div className="mt-4 rounded-control border border-dashed border-border bg-muted/20 p-4">
             <label className="block text-sm font-medium">Patient CSV file<Input className="mt-2" type="file" accept=".csv,text/csv" onChange={async (event) => { const file = event.target.files?.[0]; setImportError(''); importPatients.reset(); if (!file) { setImportRows([]); setImportFileName(''); return; } try { const rows = patientRowsFromCsv(await file.text()); setImportRows(rows); setImportFileName(file.name); } catch (error) { setImportRows([]); setImportFileName(file.name); setImportError(error instanceof Error ? error.message : 'The CSV could not be read.'); } }} /></label>
             <p className="mt-2 text-xs text-muted-foreground">Required columns: Name, Mobile. Optional: Email, Age, Sex, Address, Occupation, Marital Status, Referred By, Medical History, Notes.</p>
             <Button type="button" variant="secondary" className="mt-3" onClick={() => downloadCsv('revive-patient-import-template.csv', [{ Name: 'Example Patient', Mobile: '9876543210', Email: 'patient@example.com', Age: 32, Sex: 'FEMALE', Address: '', Occupation: '', 'Marital Status': '', 'Referred By': '', 'Medical History': '', Notes: '' }])}><Download className="size-4" />Download CSV template</Button>
           </div>
-          {importFileName && importRows.length ? <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><strong>{importFileName}</strong> is ready: {importRows.length.toLocaleString('en-IN')} patient rows found.</div> : null}
-          {!selectedBranchId ? <p className="mt-3 text-sm font-medium text-amber-700">Choose a specific branch from the top bar before importing patients.</p> : null}
-          {importError ? <p className="mt-3 text-sm text-red-600">{importError}</p> : null}
-          {importPatients.isError ? <p className="mt-3 text-sm text-red-600">{importPatients.error.message}</p> : null}
-          {importPatients.data ? <div className="mt-4 rounded-lg border border-border p-4"><h3 className="font-medium">Import complete</h3><p className="mt-1 text-sm text-muted-foreground">Imported {importPatients.data.data.imported}, skipped {importPatients.data.data.skipped} duplicates, failed {importPatients.data.data.failed}.</p>{importPatients.data.data.errors.length ? <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">View skipped/failed rows</summary><ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-muted-foreground">{importPatients.data.data.errors.map((error) => <li key={`${error.row}-${error.name}`}>Row {error.row}: {error.name} — {error.message}</li>)}</ul></details> : null}</div> : null}
+          {importFileName && importRows.length ? <div className="mt-4 rounded-control border border-success/30 bg-success-soft p-3 text-sm text-success"><strong>{importFileName}</strong> is ready: {importRows.length.toLocaleString('en-IN')} patient rows found.</div> : null}
+          {!selectedBranchId ? <p className="mt-3 text-sm font-medium text-warning">Choose a specific branch from the top bar before importing patients.</p> : null}
+          {importError ? <p className="mt-3 text-sm text-danger">{importError}</p> : null}
+          {importPatients.isError ? <p className="mt-3 text-sm text-danger">{importPatients.error.message}</p> : null}
+          {importPatients.data ? <div className="mt-4 rounded-control border border-border p-4"><h3 className="font-medium">Import complete</h3><p className="mt-1 text-sm text-muted-foreground">Imported {importPatients.data.data.imported}, skipped {importPatients.data.data.skipped} duplicates, failed {importPatients.data.data.failed}.</p>{importPatients.data.data.errors.length ? <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">View skipped/failed rows</summary><ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-muted-foreground">{importPatients.data.data.errors.map((error) => <li key={`${error.row}-${error.name}`}>Row {error.row}: {error.name} — {error.message}</li>)}</ul></details> : null}</div> : null}
           <Button className="mt-4" type="button" disabled={!selectedBranchId || !importRows.length || importPatients.isPending} onClick={() => importPatients.mutate()}><Upload className="size-4" />{importPatients.isPending ? 'Importing patients...' : `Import ${importRows.length || ''} patients`}</Button>
         </Card>
         <Card>
@@ -345,7 +351,7 @@ export function SettingsView() {
 }
 
 function SettingsTile({ icon: Icon, title, description, onClick }: { icon: React.ElementType; title: string; description: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="group flex h-full flex-col items-start rounded-2xl border border-border bg-surface p-5 text-left shadow-card transition-colors hover:border-primary/40"><div className="flex size-10 items-center justify-center rounded-lg bg-primary-soft text-primary"><Icon className="size-5" /></div><h2 className="mt-4 font-semibold">{title}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p><span className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-medium text-primary">Open settings<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden /></span></button>;
+  return <button type="button" onClick={onClick} className="group flex self-start flex-col items-start rounded-dialog border border-border bg-surface p-5 text-left shadow-card transition-colors hover:border-primary/40"><div className="flex size-10 items-center justify-center rounded-control bg-primary-soft text-primary"><Icon className="size-5" /></div><h2 className="mt-4 font-semibold">{title}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p><span className="inline-flex items-center gap-1 pt-4 text-sm font-medium text-primary">Open settings<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden /></span></button>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

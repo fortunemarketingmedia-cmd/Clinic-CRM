@@ -10,7 +10,7 @@ function FullPageLoader({ appChrome = false }: { appChrome?: boolean }) {
   if (appChrome) return <AppChromeSkeleton />;
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-surface p-5 shadow-sm">
+      <div className="w-full max-w-sm space-y-4 rounded-control border border-border bg-surface p-5 shadow-card">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-10 w-full" />
         <Skeleton className="h-10 w-full" />

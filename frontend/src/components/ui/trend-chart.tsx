@@ -49,7 +49,7 @@ export function TrendChart({ data, series }: { data: Array<{ label: string } & R
           const value = (niceMax / 4) * step;
           return (
             <g key={step}>
-              <line x1={left} x2={width - right} y1={y(value)} y2={y(value)} stroke="#DCE8E8" strokeDasharray="3 5" />
+              <line x1={left} x2={width - right} y1={y(value)} y2={y(value)} stroke="hsl(var(--border))" strokeDasharray="3 5" />
               <text x={left - 8} y={y(value) + 3.5} textAnchor="end" className="fill-muted-foreground text-[10px]">{Math.round(value)}</text>
             </g>
           );
@@ -67,8 +67,8 @@ export function TrendChart({ data, series }: { data: Array<{ label: string } & R
         {data.map((row, index) => (index % interval === 0 || index === data.length - 1 ? <text key={row.label} x={x(index)} y={height - 8} textAnchor="middle" className="fill-muted-foreground text-[10px]">{row.label}</text> : null))}
         {hover !== null ? (
           <g>
-            <line x1={x(hover)} x2={x(hover)} y1={top} y2={top + plotH} stroke="#176B78" strokeDasharray="3 4" opacity={0.5} />
-            {series.map((entry) => <circle key={entry.key} cx={x(hover)} cy={y(Number(data[hover][entry.key] ?? 0))} r={4} fill="#fff" stroke={entry.color} strokeWidth={2.25} />)}
+            <line x1={x(hover)} x2={x(hover)} y1={top} y2={top + plotH} stroke="hsl(var(--primary))" strokeDasharray="3 4" opacity={0.5} />
+            {series.map((entry) => <circle key={entry.key} cx={x(hover)} cy={y(Number(data[hover][entry.key] ?? 0))} r={4} fill="hsl(var(--surface))" stroke={entry.color} strokeWidth={2.25} />)}
           </g>
         ) : null}
       </svg>

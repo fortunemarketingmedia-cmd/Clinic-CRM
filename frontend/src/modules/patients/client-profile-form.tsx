@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { SignaturePad } from '@/components/ui/signature-pad';
 import {
-  clinicDateLabel, concernOptions, emptyClientProfile, maritalOptions, medicalHistoryOptions, menstrualOptions,
+  clinicDateLabel, emptyClientProfile, maritalOptions, medicalHistoryOptions, menstrualOptions,
   occupationOptions, patientDeclaration, pregnancyOptions, sexOptions, type ClientProfileValues,
 } from '@/lib/client-profile';
 import type { MedicalProfile, Patient } from '@/types/patient';
@@ -78,10 +78,10 @@ export function ClientProfileForm({ values, onChange, errors, registrationDate, 
     <Field label="Age" error={errors.age}><Input type="number" min={0} max={120} value={values.age} onChange={(event) => set('age', event.target.value === '' ? '' : event.target.valueAsNumber)} /></Field>
     <Field label="Sex" error={errors.sex}>{select('sex', sexOptions)}</Field>
     <Field label="Contact Number" error={errors.mobile}><Input type="tel" {...text('mobile')} autoComplete="tel" required /></Field>
-    <Field label="Address" error={errors.address}><textarea rows={2} className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm" {...text('address')} autoComplete="street-address" /></Field>
+    <Field label="Address" error={errors.address}><textarea rows={2} className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-sm" {...text('address')} autoComplete="street-address" /></Field>
     <Field label="Marital Status" error={errors.maritalStatus}>{select('maritalStatus', maritalOptions)}</Field>
     <Occupation value={values.occupation} onChange={(value) => set('occupation', value)} error={errors.occupation} />
-    <Choices label="Skin or Hair Concern" options={concernOptions} values={values.concerns} onChange={(value) => set('concerns', value)} error={errors.concerns} />
+    <div className="sm:col-span-2"><Field label="Skin or Hair Concern" error={errors.concerns}><textarea rows={3} maxLength={1200} className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm" value={values.concerns.join(', ')} onChange={(event) => set('concerns', event.target.value ? [event.target.value] : [])} placeholder="Describe the patient's skin or hair concern" /></Field></div>
     <Choices label="Medical History" options={medicalHistoryOptions} values={values.medicalHistory} onChange={(value) => set('medicalHistory', value)} error={errors.medicalHistory} otherOption="Any Other" />
     <Field label="Medications" error={errors.medications}><Input {...text('medications')} /></Field>
     <Field label="Allergy to Drugs" error={errors.drugAllergy}>{select('drugAllergy', ['Yes', 'No'])}</Field>
@@ -95,30 +95,30 @@ export function ClientProfileForm({ values, onChange, errors, registrationDate, 
       <Field label="Menstrual History" error={errors.menstrualHistory}>{select('menstrualHistory', menstrualOptions)}</Field>
       <Field label="Pregnancy" error={errors.pregnancy}>{select('pregnancy', pregnancyOptions)}</Field>
     </> : null}
-    <div className="sm:col-span-2">
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={values.declaration} disabled={Boolean(signatureOnFile && !replaceSignature)} onChange={(event) => set('declaration', event.target.checked)} />
-        <span><strong className="block font-medium">Patient Declaration</strong>{patientDeclaration}</span>
-      </label>
-      {errors.declaration ? <p role="alert" className="mt-1 text-xs text-red-700">{errors.declaration}</p> : null}
-    </div>
     <Field label="Date"><Input type="date" value={registrationDate ?? clinicDateLabel()} readOnly /></Field>
     <div className="sm:col-span-2">
       <p className="mb-1 text-sm font-medium">Signature</p>
       {signatureOnFile && !replaceSignature ? (
         <div className="flex flex-wrap items-center gap-3">
-          <img src={signatureOnFile} alt="Patient signature on file" className="h-20 max-w-full rounded-md border bg-white object-contain" />
+          <img src={signatureOnFile} alt="Patient signature on file" className="h-20 max-w-full rounded-control border bg-surface object-contain" />
           <Button type="button" variant="secondary" onClick={() => { setReplaceSignature(true); set('declaration', false); }}>Capture New Signature</Button>
         </div>
       ) : <SignaturePad compact onChange={(signature) => set('signature', signature)} />}
-      {errors.signature ? <p role="alert" className="mt-1 text-xs text-red-700">{errors.signature}</p> : null}
+      {errors.signature ? <p role="alert" className="mt-1 text-xs text-danger">{errors.signature}</p> : null}
+    </div>
+    <div className="sm:col-span-2">
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={values.declaration} disabled={Boolean(signatureOnFile && !replaceSignature)} onChange={(event) => set('declaration', event.target.checked)} />
+        <span><strong className="block font-medium">Patient Declaration</strong>{patientDeclaration}</span>
+      </label>
+      {errors.declaration ? <p role="alert" className="mt-1 text-xs text-danger">{errors.declaration}</p> : null}
     </div>
   </div>;
 }
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return <label className="grid min-w-0 content-start gap-1 text-sm"><span className="font-medium">{label}</span>{children}
-    {error ? <span role="alert" className="text-xs text-red-700">{error}</span> : null}
+    {error ? <span role="alert" className="text-xs text-danger">{error}</span> : null}
   </label>;
 }
 
@@ -153,7 +153,7 @@ function Choices({ label, options, values, onChange, error, otherOption }: {
     if (value && !values.some((item) => item.toLowerCase() === value.toLowerCase())) onChange([...values, value]);
     setCustom('');
   };
-  return <fieldset className="min-w-0 rounded-md border px-2.5 pb-2 sm:col-span-2">
+  return <fieldset className="min-w-0 rounded-control border px-2.5 pb-2 sm:col-span-2">
     <legend className="px-1 text-sm font-medium">{label}</legend>
     <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
       {options.map((option) => <label key={option} className="flex items-center gap-1.5">
@@ -166,6 +166,6 @@ function Choices({ label, options, values, onChange, error, otherOption }: {
         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} />
       <Button type="button" variant="secondary" className="h-8" disabled={!custom.trim()} onClick={add}>Add</Button>
     </div> : null}
-    {error ? <p role="alert" className="mt-1 text-xs text-red-700">{error}</p> : null}
+    {error ? <p role="alert" className="mt-1 text-xs text-danger">{error}</p> : null}
   </fieldset>;
 }

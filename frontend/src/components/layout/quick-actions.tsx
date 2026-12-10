@@ -34,7 +34,7 @@ function Shell({ title, description, onClose, children, side = false }: { title:
   return createPortal(
     <div className={side ? 'fixed inset-0 z-50 flex justify-end' : 'fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6'} role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/45" onClick={onClose} />
-      <div className={side ? 'relative flex h-full w-full max-w-md flex-col bg-background shadow-2xl' : 'relative flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-[20px] bg-background shadow-2xl'}>
+      <div className={side ? 'relative flex h-full w-full max-w-md flex-col bg-background shadow-popover' : 'relative flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-dialog bg-background shadow-popover'}>
         <div className="flex items-start justify-between gap-4 border-b border-border bg-surface px-5 py-4 sm:px-6">
           <div><h2 className="text-lg font-semibold">{title}</h2><p className="text-[13px] text-muted-foreground">{description}</p></div>
           <button type="button" aria-label="Close" onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" /></button>
@@ -47,7 +47,7 @@ function Shell({ title, description, onClose, children, side = false }: { title:
 }
 
 function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: ReactNode }) {
-  return <label className="block space-y-1.5"><span className="text-sm font-medium">{label}{required ? <span className="text-red-600" aria-hidden> *</span> : null}</span>{children}{error ? <span role="alert" className="block text-xs text-red-600">{error}</span> : null}</label>;
+  return <label className="block space-y-1.5"><span className="text-sm font-medium">{label}{required ? <span className="text-danger" aria-hidden> *</span> : null}</span>{children}{error ? <span role="alert" className="block text-xs text-danger">{error}</span> : null}</label>;
 }
 
 function useBranches() {
@@ -95,7 +95,7 @@ function QuickLeadDialog({ onClose }: { onClose: () => void }) {
       <Field label="Source" required><Select value={form.source} onChange={(event) => set('source')(event.target.value)}>{sources.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
       <Field label="Branch" required><Select value={form.branchId || defaultBranch} onChange={(event) => set('branchId')(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select></Field>
       <Field label="Interested treatment"><Input value={form.interestedTreatment} onChange={(event) => set('interestedTreatment')(event.target.value)} placeholder="Service the client asked about" /></Field>
-      {create.isError ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{create.error.message}</p> : null}
+      {create.isError ? <p role="alert" className="text-sm text-danger sm:col-span-2">{create.error.message}</p> : null}
       <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={create.isPending}><UserPlus className="size-4" />Add lead</Button></div>
     </form>
   </Shell>;
@@ -137,7 +137,7 @@ function QuickAppointmentDialog({ onClose }: { onClose: () => void }) {
       <Field label="Visit type"><Select value={form.appointmentType} onChange={(event) => set('appointmentType')(event.target.value)}><option value="CLINIC_VISIT">In-clinic consultation</option><option value="VIDEO_CONSULTATION">Video consultation</option></Select></Field>
       <Field label="Source"><Select value={form.source} onChange={(event) => set('source')(event.target.value)}>{sources.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
       <div className="sm:col-span-2"><Field label="Notes"><Input value={form.notes} onChange={(event) => set('notes')(event.target.value)} placeholder="Optional" /></Field></div>
-      {create.isError ? <p role="alert" className="text-sm text-red-700 sm:col-span-2">{create.error.message}</p> : null}
+      {create.isError ? <p role="alert" className="text-sm text-danger sm:col-span-2">{create.error.message}</p> : null}
       <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={create.isPending}><CalendarPlus className="size-4" />Book appointment</Button></div>
     </form>
   </Shell>;

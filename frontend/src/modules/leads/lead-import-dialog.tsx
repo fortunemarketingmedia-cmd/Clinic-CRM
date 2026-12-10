@@ -47,11 +47,11 @@ export function LeadImportDialog({ branches, initialBranchId, onClose, onImporte
     >
       {result ? (
         <div className="space-y-4">
-          <p role="status" className="rounded-xl border border-emerald-100 bg-success-soft p-3 font-medium text-emerald-900">
+          <p role="status" className="rounded-card border border-success/30 bg-success-soft p-3 font-medium text-success">
             {result.imported} of {result.received} {result.received === 1 ? 'row' : 'rows'} imported
           </p>
           {result.issues.length ? (
-            <ul aria-label="Rows not imported" className="divide-y divide-border rounded-xl border border-border bg-surface">
+            <ul aria-label="Rows not imported" className="divide-y divide-border rounded-card border border-border bg-surface">
               {result.issues.map((issue) => (
                 <li key={issue.row} className="p-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -69,7 +69,7 @@ export function LeadImportDialog({ branches, initialBranchId, onClose, onImporte
           event.preventDefault();
           if (file && branchId && !upload.isPending) upload.mutate(file);
         }}>
-          <div className="rounded-xl border border-sky-100 bg-info-soft p-4 text-sm text-sky-950">
+          <div className="rounded-card border border-sky-100 bg-info-soft p-4 text-sm text-sky-950">
             <p>Use <strong>Name</strong> and <strong>Mobile</strong> as column headers. Format phone numbers as text in Excel to preserve leading zeros. Only the first sheet is imported.</p>
             <a className="mt-2 inline-flex items-center gap-1.5 font-semibold text-primary underline underline-offset-4"
               href={`data:text/csv;charset=utf-8,${encodeURIComponent(template)}`} download="revive-leads-template.csv">
@@ -96,7 +96,7 @@ export function LeadImportDialog({ branches, initialBranchId, onClose, onImporte
               }} />
           </label>
           <p id="lead-import-file-help" className="text-xs leading-relaxed text-muted-foreground">Up to 250 leads and 2 MB per file. Existing contacts in the selected branch are skipped.</p>
-          {fileError || upload.isError ? <p role="alert" className="rounded-xl bg-danger-soft p-3 text-sm text-red-800">{fileError || upload.error?.message}</p> : null}
+          {fileError || upload.isError ? <p role="alert" className="rounded-card bg-danger-soft p-3 text-sm text-danger">{fileError || upload.error?.message}</p> : null}
         </form>
       )}
     </RecordDialog>

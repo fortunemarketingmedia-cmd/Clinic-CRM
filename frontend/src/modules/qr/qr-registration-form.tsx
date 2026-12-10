@@ -43,7 +43,7 @@ export function QrRegistrationForm({ token, onSuccess, initialBranchId, manual =
     },
   });
   if (query.isLoading) return <p className="text-sm text-muted-foreground">Loading registration form…</p>;
-  if (!query.data || query.isError) return <p role="alert" className="text-sm text-red-700">Registration is unavailable.</p>;
+  if (!query.data || query.isError) return <p role="alert" className="text-sm text-danger">Registration is unavailable.</p>;
   return <RegistrationForm preview={query.data.data} path={path} manual={manual} reusable={token === 'clinic'} initialBranchId={initialBranchId} onSuccess={onSuccess} />;
 }
 
@@ -83,7 +83,7 @@ function RegistrationForm({ preview, path, manual, reusable, initialBranchId, on
     setDrafts((current) => current.map((draft) => draft.id === id ? { ...draft, ...patch } : draft));
   }
 
-  return <Card className="w-full max-w-3xl shadow-lg shadow-primary/5 sm:p-6">
+  return <Card className="w-full max-w-3xl shadow-popover shadow-primary/5 sm:p-6">
     <div className="mb-4 border-b border-border pb-3">
       <img src="/revive-logo.png" alt="Revive Clinic" className="mb-3 h-10 w-auto object-contain" />
       <h1 className="text-xl font-semibold">Client Profile Form</h1>
@@ -108,26 +108,26 @@ function RegistrationForm({ preview, path, manual, reusable, initialBranchId, on
       if (registrations.length) save.mutate(registrations);
     }}>
       {drafts.map((draft, index) => draft.result?.submitted ? (
-        <div key={draft.id} role="status" className="flex items-start gap-3 rounded-xl border bg-primary-soft p-3 text-sm">
+        <div key={draft.id} role="status" className="flex items-start gap-3 rounded-card border bg-primary-soft p-3 text-sm">
           <CheckCircle2 className="size-5 shrink-0 text-primary" />
           <div><strong>Patient {index + 1} registered</strong><p>{draft.values.fullName} · Patient ID {draft.result.patientNo}</p></div>
         </div>
       ) : (
-        <fieldset key={draft.id} disabled={save.isPending} className="min-w-0 space-y-3 rounded-xl border border-border p-3">
+        <fieldset key={draft.id} disabled={save.isPending} className="min-w-0 space-y-3 rounded-card border border-border p-3">
           {reusable ? <legend className="px-2 font-semibold">Patient {index + 1}</legend> : null}
           {preview.branches ? <label className="grid max-w-xs gap-1 text-sm font-medium">Branch
             <Select value={draft.branchId ?? ''} onChange={(event) => update(draft.id, { branchId: event.target.value })}>
               <option value="">Select branch</option>
               {preview.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
             </Select>
-            {!draft.branchId && draft.errors ? <span role="alert" className="text-xs text-red-700">Select a branch.</span> : null}
+            {!draft.branchId && draft.errors ? <span role="alert" className="text-xs text-danger">Select a branch.</span> : null}
           </label> : null}
           <ClientProfileForm values={draft.values} onChange={(values) => update(draft.id, { values })} errors={draft.errors ?? {}} />
-          {draft.result?.message ? <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700">{draft.result.message}</p> : null}
+          {draft.result?.message ? <p role="alert" className="rounded-control bg-danger-soft p-2 text-sm text-danger">{draft.result.message}</p> : null}
           {reusable ? <Button type="button" variant="ghost" onClick={() => setDrafts((current) => current.filter((item) => item.id !== draft.id))}>Remove Patient Form</Button> : null}
         </fieldset>
       ))}
-      {save.error ? <p role="alert" className="text-sm text-red-700">{save.error.message} You can retry the remaining forms.</p> : null}
+      {save.error ? <p role="alert" className="text-sm text-danger">{save.error.message} You can retry the remaining forms.</p> : null}
       <div className="flex flex-wrap gap-2">
         {pending.length ? <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Submitting…' : pending.length > 1 ? 'Submit Registrations' : 'Submit Registration'}</Button> : null}
         {reusable ? <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => {

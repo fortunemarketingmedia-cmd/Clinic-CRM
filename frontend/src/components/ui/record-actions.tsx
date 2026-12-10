@@ -54,7 +54,7 @@ export function RecordDialog({ title, subtitle, onClose, children, footer, wide 
   }, [onClose]);
   return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>
     <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
-    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-2xl', wide ? 'max-w-3xl' : 'max-w-lg')}>
+    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-popover', wide ? 'max-w-3xl' : 'max-w-lg')}>
       <header className="flex items-start justify-between gap-3 border-b bg-surface px-5 py-4">
         <div><h2 className="text-lg font-semibold">{title}</h2>{subtitle ? <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p> : null}</div>
         <Button type="button" variant="ghost" className="size-9 p-0" onClick={onClose} aria-label="Close"><X className="size-5" /></Button>
@@ -87,7 +87,7 @@ export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, c
   });
   if (!canDelete) return null;
   return <>
-    <Button type="button" variant="secondary" className={cn('h-8 px-2.5 text-xs text-red-700 hover:bg-red-50 hover:text-red-800', className)} onClick={(event) => { event.stopPropagation(); remove.reset(); setOpen(true); }} aria-label={`Delete ${what}`} title={`Delete ${what}`}>
+    <Button type="button" variant="secondary" className={cn('h-8 px-2.5 text-xs text-danger hover:bg-danger-soft hover:text-danger', className)} onClick={(event) => { event.stopPropagation(); remove.reset(); setOpen(true); }} aria-label={`Delete ${what}`} title={`Delete ${what}`}>
       <Trash2 className="size-3.5" />{iconOnly ? null : buttonLabel}
     </Button>
     {open ? <RecordDialog title={`Delete ${what}?`} subtitle={name} onClose={() => setOpen(false)} footer={<>
@@ -95,8 +95,8 @@ export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, c
       <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}><Trash2 className="size-4" />{remove.isPending ? 'Deleting…' : 'Delete'}</Button>
     </>}>
       <p className="text-sm">This removes the {what} from every list and screen. A copy is kept in the audit log, so it can be recovered by an administrator if needed.</p>
-      {warning ? <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{warning}</p> : null}
-      {remove.isError ? <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{remove.error.message}</p> : null}
+      {warning ? <p className="mt-3 rounded-control border border-warning/30 bg-warning-soft p-3 text-sm text-warning">{warning}</p> : null}
+      {remove.isError ? <p role="alert" className="mt-3 rounded-control bg-danger-soft p-3 text-sm text-danger">{remove.error.message}</p> : null}
     </RecordDialog> : null}
   </>;
 }
@@ -147,6 +147,6 @@ export function EditRecordDialog({ title, subtitle, fields, initial, onSubmit, o
         </label>;
       })}
     </div>
-    {save.isError ? <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{save.error.message}</p> : null}
+    {save.isError ? <p role="alert" className="mt-4 rounded-control bg-danger-soft p-3 text-sm text-danger">{save.error.message}</p> : null}
   </RecordDialog>;
 }

@@ -1,0 +1,41 @@
+:root {
+  /* REVIVE CRM: canvas / ink / single action accent. Keep colour roles here. */
+  --background: 232 38% 96%;
+  --foreground: 226 39% 16%;
+  --surface: 0 0% 100%;
+  --surface-raised: 232 43% 98%;
+  --border: 229 28% 89%;
+  --primary: 226 69% 43%;
+  --primary-hover: 226 72% 35%;
+  --primary-soft: 229 90% 96%;
+  --primary-foreground: 0 0% 100%;
+  --muted: 230 30% 96%;
+  --muted-foreground: 226 16% 39%;
+  --accent: 226 69% 43%;
+  --deep: 226 39% 16%;
+  --success: 151 54% 31%;
+  --success-soft: 148 45% 94%;
+  --warning: 33 72% 34%;
+  --warning-soft: 38 78% 94%;
+  --danger: 355 63% 42%;
+  --danger-soft: 355 72% 96%;
+  --info: 216 73% 38%;
+  --info-soft: 218 82% 95%;
+  /* Signed clinical documents use stable paper roles across viewing and printing. */
+  --paper-ink: 204 28% 21%;
+  --paper-muted: 220 9% 38%;
+  --paper-rule: 220 12% 78%;
+
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-dialog: 22px;
+  --shadow-card: 0 1px 2px hsl(226 39% 16% / 0.03), 0 14px 32px -24px hsl(226 39% 16% / 0.25);
+  --shadow-popover: 0 18px 48px -20px hsl(226 39% 16% / 0.28);
+
+  --chart-1: #355bc9;
+  --chart-2: #192648;
+  --chart-3: #83a3e5;
+  --chart-4: #8f78be;
+  --chart-5: #4b9b87;
+  --chart-6: #cf8b61;
+}

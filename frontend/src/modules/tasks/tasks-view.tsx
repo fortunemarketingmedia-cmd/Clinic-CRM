@@ -174,10 +174,10 @@ export function TasksView() {
 
       {showCreate ? (
         <Card className="border-primary/30 bg-primary/5">
-          <div><h2 className="font-semibold">Create a task</h2><p className="mt-1 text-sm text-muted-foreground">Assign work to an active receptionist or team member of the chosen branch. Fields marked <span className="font-semibold text-red-600">*</span> are required.</p></div>
+          <div><h2 className="font-semibold">Create a task</h2><p className="mt-1 text-sm text-muted-foreground">Assign work to an active receptionist or team member of the chosen branch. Fields marked <span className="font-semibold text-danger">*</span> are required.</p></div>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <label className="block text-xs text-muted-foreground md:col-span-2">Branch <span className="font-semibold text-red-600">*</span><Select className="mt-1 w-full" aria-label="Task branch" value={taskBranchId} onChange={(event) => { setFormBranchId(event.target.value); setTaskForm((current) => ({ ...current, assignedUserId: '' })); }}><option value="">{branchesQuery.isLoading ? 'Loading branches...' : 'Select branch'}</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select>{!selectedBranchId ? <span className="mt-1 block text-amber-700">You are viewing all branches. Choose which branch this task belongs to.</span> : null}</label>
-            <label className="block text-xs text-muted-foreground">Task title <span className="font-semibold text-red-600">*</span><Input className="mt-1" placeholder="e.g. Call patient about HIFU sitting" value={taskForm.title} onChange={(event) => setTaskForm((current) => ({ ...current, title: event.target.value }))} /></label>
+            <label className="block text-xs text-muted-foreground md:col-span-2">Branch <span className="font-semibold text-danger">*</span><Select className="mt-1 w-full" aria-label="Task branch" value={taskBranchId} onChange={(event) => { setFormBranchId(event.target.value); setTaskForm((current) => ({ ...current, assignedUserId: '' })); }}><option value="">{branchesQuery.isLoading ? 'Loading branches...' : 'Select branch'}</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select>{!selectedBranchId ? <span className="mt-1 block text-warning">You are viewing all branches. Choose which branch this task belongs to.</span> : null}</label>
+            <label className="block text-xs text-muted-foreground">Task title <span className="font-semibold text-danger">*</span><Input className="mt-1" placeholder="e.g. Call patient about HIFU sitting" value={taskForm.title} onChange={(event) => setTaskForm((current) => ({ ...current, title: event.target.value }))} /></label>
             <label className="block text-xs text-muted-foreground">Task type<Select className="mt-1 w-full" value={taskForm.type} onChange={(event) => setTaskForm((current) => ({ ...current, type: event.target.value }))}>
               <option value="GENERAL">General task</option>
               <option value="CALL">Call</option>
@@ -186,13 +186,13 @@ export function TasksView() {
               <option value="DOCUMENT_REVIEW">Document review</option>
             </Select></label>
             <label className="block text-xs text-muted-foreground md:col-span-2">Description (optional)<Input className="mt-1" placeholder="Details the assignee needs to know" value={taskForm.description} onChange={(event) => setTaskForm((current) => ({ ...current, description: event.target.value }))} /></label>
-            <label className="block text-xs text-muted-foreground">Due date and time <span className="font-semibold text-red-600">*</span><Input className="mt-1" type="datetime-local" value={taskForm.dueAt} onChange={(event) => setTaskForm((current) => ({ ...current, dueAt: event.target.value }))} /></label>
+            <label className="block text-xs text-muted-foreground">Due date and time <span className="font-semibold text-danger">*</span><Input className="mt-1" type="datetime-local" value={taskForm.dueAt} onChange={(event) => setTaskForm((current) => ({ ...current, dueAt: event.target.value }))} /></label>
             <label className="block text-xs text-muted-foreground">Notification time (optional)<Input className="mt-1" type="datetime-local" value={taskForm.reminderAt} onChange={(event) => setTaskForm((current) => ({ ...current, reminderAt: event.target.value }))} /><span className="mt-1 block">Defaults to 15 minutes before the task is due.</span></label>
             <label className="block text-xs text-muted-foreground">Priority<Select className="mt-1 w-full" value={taskForm.priority} onChange={(event) => setTaskForm((current) => ({ ...current, priority: event.target.value }))}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></Select></label>
-            <label className="block text-xs text-muted-foreground md:col-span-2">Assign to <span className="font-semibold text-red-600">*</span><Select className="mt-1 w-full" value={taskForm.assignedUserId} disabled={!taskBranchId} onChange={(event) => setTaskForm((current) => ({ ...current, assignedUserId: event.target.value }))}><option value="">{!taskBranchId ? 'Select the branch first' : formStaffQuery.isLoading ? 'Loading team...' : 'Select team member'}</option>{formStaff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></label>
+            <label className="block text-xs text-muted-foreground md:col-span-2">Assign to <span className="font-semibold text-danger">*</span><Select className="mt-1 w-full" value={taskForm.assignedUserId} disabled={!taskBranchId} onChange={(event) => setTaskForm((current) => ({ ...current, assignedUserId: event.target.value }))}><option value="">{!taskBranchId ? 'Select the branch first' : formStaffQuery.isLoading ? 'Loading team...' : 'Select team member'}</option>{formStaff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></label>
           </div>
-          {missing.length ? <p className="mt-3 text-sm text-amber-700">Still needed: {missing.join(', ')}.</p> : null}
-          {create.isError ? <p className="mt-3 text-sm text-red-600">{create.error.message}</p> : null}
+          {missing.length ? <p className="mt-3 text-sm text-warning">Still needed: {missing.join(', ')}.</p> : null}
+          {create.isError ? <p className="mt-3 text-sm text-danger">{create.error.message}</p> : null}
           <div className="mt-4 flex gap-2"><Button disabled={missing.length > 0 || create.isPending} onClick={() => create.mutate()}>{create.isPending ? 'Creating...' : 'Create task'}</Button><Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>Cancel</Button></div>
         </Card>
       ) : null}
@@ -236,7 +236,7 @@ export function TasksView() {
             </Button>
           </div>
           {update.isError ? (
-            <p className="mt-2 text-sm text-red-600">{update.error.message}</p>
+            <p className="mt-2 text-sm text-danger">{update.error.message}</p>
           ) : null}
         </Card>
       ) : null}
@@ -277,7 +277,7 @@ export function TasksView() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className={new Date(task.dueAt).getTime() < Date.now() && !['COMPLETED', 'CANCELLED'].includes(task.status) ? 'font-medium text-red-700' : 'text-muted-foreground'}>{new Date(task.dueAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  <span className={new Date(task.dueAt).getTime() < Date.now() && !['COMPLETED', 'CANCELLED'].includes(task.status) ? 'font-medium text-danger' : 'text-muted-foreground'}>{new Date(task.dueAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
                   <StatusBadge tone={task.status === 'COMPLETED' ? 'success' : task.status === 'IN_PROGRESS' ? 'info' : task.status === 'CANCELLED' ? 'neutral' : task.status === 'OVERDUE' ? 'danger' : 'primary'} className="capitalize">
                     {task.status.replaceAll('_', ' ').toLowerCase()}
                   </StatusBadge>

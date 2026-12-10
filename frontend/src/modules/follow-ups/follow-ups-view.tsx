@@ -62,7 +62,7 @@ const activeStages: PipelineStage[] = [
     description: 'Fresh enquiries',
     target: 'ASSIGNED',
     statuses: ['NEW', 'UNASSIGNED', 'ASSIGNED'],
-    marker: 'bg-slate-400',
+    marker: 'bg-muted-foreground',
   },
   {
     id: 'contacted',
@@ -70,7 +70,7 @@ const activeStages: PipelineStage[] = [
     description: 'Patient reached',
     target: 'CONNECTED',
     statuses: ['ATTEMPTING_CONTACT', 'CONNECTED'],
-    marker: 'bg-amber-400',
+    marker: 'bg-warning',
   },
   {
     id: 'follow_up',
@@ -82,8 +82,8 @@ const activeStages: PipelineStage[] = [
   },
 ];
 
-const wonStage: PipelineStage = { id: 'won', label: 'Closed won', description: 'Appointment booked · visible 7 days', target: 'CONVERTED', statuses: ['APPOINTMENT_BOOKED', 'BOOKED', 'CONFIRMED', 'CONVERTED'], marker: 'bg-emerald-600' };
-const lostStage: PipelineStage = { id: 'lost', label: 'Closed lost', description: 'Did not convert · visible 7 days', target: 'LOST', statuses: ['LOST', 'DISQUALIFIED'], marker: 'bg-red-500' };
+const wonStage: PipelineStage = { id: 'won', label: 'Closed won', description: 'Appointment booked · visible 7 days', target: 'CONVERTED', statuses: ['APPOINTMENT_BOOKED', 'BOOKED', 'CONFIRMED', 'CONVERTED'], marker: 'bg-success' };
+const lostStage: PipelineStage = { id: 'lost', label: 'Closed lost', description: 'Did not convert · visible 7 days', target: 'LOST', statuses: ['LOST', 'DISQUALIFIED'], marker: 'bg-danger-soft0' };
 const stages: PipelineStage[] = [...activeStages, wonStage, lostStage];
 
 const closedStatuses = new Set<LeadStatus>(['APPOINTMENT_BOOKED', 'BOOKED', 'CONFIRMED', 'CONVERTED', 'LOST', 'DISQUALIFIED']);
@@ -324,7 +324,7 @@ export function FollowUpsView() {
         </div>
         <a
           href="/leads"
-          className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-muted"
+          className="inline-flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-muted"
         >
           Manage leads
         </a>
@@ -404,7 +404,7 @@ export function FollowUpsView() {
       </Card>
 
       {moveError && (
-        <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
+        <div role="alert" className="flex items-start justify-between gap-3 rounded-control border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground">
           <span className="flex items-center gap-2"><AlertCircle className="size-4 shrink-0 text-primary" />{moveError}</span>
           <button type="button" aria-label="Dismiss error" onClick={() => setMoveError('')}><X className="size-4" /></button>
         </div>
@@ -412,7 +412,7 @@ export function FollowUpsView() {
 
       <div className="-mx-4 overflow-x-auto px-4 pb-3 md:-mx-6 md:px-6 xl:-mx-8 xl:px-8">
         <div
-          className="grid min-w-[1000px] overflow-hidden rounded-xl border border-border bg-muted/20"
+          className="grid min-w-[1000px] overflow-hidden rounded-card border border-border bg-muted/20"
           style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(190px, 1fr))` }}
         >
           {stages.map((stage) => {
@@ -438,9 +438,9 @@ export function FollowUpsView() {
                       <span className={cn('size-2 rounded-full', stage.marker)} />
                       <h2 className="text-xs font-semibold text-foreground">{stage.label}</h2>
                     </div>
-                    <p className="mt-0.5 pl-4 text-[10px] text-muted-foreground">{stage.description}</p>
+                    <p className="mt-0.5 pl-4 text-xs text-muted-foreground">{stage.description}</p>
                   </div>
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                     {stageLeads.length}
                   </span>
                 </div>
@@ -468,7 +468,7 @@ export function FollowUpsView() {
                   ))}
                   {!stageLeads.length && (
                     <div className={cn(
-                      'flex min-h-16 items-center justify-center rounded-md border border-dashed border-border px-3 text-center text-[11px] text-muted-foreground',
+                      'flex min-h-16 items-center justify-center rounded-control border border-dashed border-border px-3 text-center text-xs text-muted-foreground',
                       isDropTarget && 'border-primary text-primary',
                     )}>
                       {draggingId ? `Drop lead in ${stage.label}` : 'No leads in this stage'}
@@ -541,7 +541,7 @@ function LeadCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={cn(
-        'rounded-xl border border-border bg-surface p-3 shadow-card transition hover:border-primary/40 hover:shadow-md',
+        'rounded-card border border-border bg-surface p-3 shadow-card transition hover:border-primary/40 hover:shadow-md',
         moving && 'pointer-events-none opacity-60',
       )}
       onClick={onOpen}
@@ -551,27 +551,27 @@ function LeadCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-1">
             <div className="min-w-0">
-              <h3 className="truncate text-[13px] font-semibold text-foreground">{lead.name}</h3>
-              <p className="truncate text-[11px] text-muted-foreground">
+              <h3 className="break-words text-sm font-semibold text-foreground">{lead.name}</h3>
+              <p className="break-words text-xs text-muted-foreground">
                 {lead.owner?.name || 'Unassigned'} - {lead.mobile}
               </p>
             </div>
             {(lead.scoreCategory === 'HOT' || lead.priority === 'URGENT') && (
-              <span title="Hot lead" className="rounded-md bg-warning-soft p-1 text-amber-700"><Flame className="size-3.5" /></span>
+              <span title="Hot lead" className="rounded-control bg-warning-soft p-1 text-warning"><Flame className="size-3.5" /></span>
             )}
           </div>
 
-          <p className="mt-2 truncate text-xs text-foreground">
+          <p className="mt-2 break-words text-xs text-foreground">
             {lead.interestedTreatment || 'Treatment not specified'}
           </p>
           <div className="mt-1 flex items-center gap-1 overflow-hidden">
-            <span className="truncate rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{sourceLabel(lead.source)}</span>
+            <span className="truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{sourceLabel(lead.source)}</span>
             <span className={cn(
-              'shrink-0 rounded-full px-2 py-0.5 text-[11px] capitalize',
+              'shrink-0 rounded-full px-2 py-0.5 text-xs capitalize',
               lead.priority === 'URGENT'
-                ? 'bg-danger-soft text-red-700'
+                ? 'bg-danger-soft text-danger'
                 : lead.priority === 'HIGH'
-                ? 'bg-warning-soft text-amber-800'
+                ? 'bg-warning-soft text-warning'
                 : 'bg-muted text-muted-foreground',
             )}>
               {lead.priority.toLowerCase()}
@@ -579,7 +579,7 @@ function LeadCard({
           </div>
 
           <div className="mt-1.5 border-t border-border pt-1.5">
-            <p className={cn('flex min-w-0 items-center gap-1 text-[11px]', overdue ? 'font-medium text-red-700' : 'text-muted-foreground')}>
+            <p className={cn('flex min-w-0 items-center gap-1 text-xs', overdue ? 'font-medium text-danger' : 'text-muted-foreground')}>
               {isClosed ? <CheckCircle2 className="size-3 shrink-0" /> : <CalendarCheck className="size-3 shrink-0" />}
               <span className="truncate" title={isClosed ? `Final outcome: ${stageForStatus(lead.status).label}` : `${lead.nextAction || 'No next action'} - ${formatDueDate(lead.nextActionDueAt)}`}>
                 {isClosed ? `Final outcome: ${stageForStatus(lead.status).label}` : lead.nextAction || formatDueDate(lead.nextActionDueAt)}
@@ -587,18 +587,18 @@ function LeadCard({
             </p>
           </div>
 
-          {lead.followupNotes ? <p className="mt-2 line-clamp-2 rounded-lg bg-amber-50 [overflow-wrap:anywhere] px-2 py-1.5 text-[11px] text-amber-900"><MessageSquareText className="mr-1 inline size-3" />{lead.followupNotes}</p> : null}
+          {lead.followupNotes ? <p className="mt-2 rounded-control bg-warning-soft [overflow-wrap:anywhere] px-2 py-1.5 text-xs text-warning"><MessageSquareText className="mr-1 inline size-3" />{lead.followupNotes}</p> : null}
 
           <div className="mt-1.5 flex items-center gap-1">
             <a onClick={(event) => event.stopPropagation()} aria-label={`Call ${lead.name}`} href={`tel:${lead.mobile}`} className="grid size-6 place-items-center rounded border border-border text-muted-foreground transition hover:bg-muted hover:text-foreground">
               <Phone className="size-3" />
             </a>
-            <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(); }} className="inline-flex h-6 items-center gap-1 rounded border border-border px-1.5 text-[9px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"><MessageSquareText className="size-3" />Note / follow-up</button>
+            <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(); }} className="inline-flex h-6 items-center gap-1 rounded border border-border px-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"><MessageSquareText className="size-3" />Note / follow-up</button>
           </div>
 
           <Select
             aria-label={`Move ${lead.name} to another pipeline stage`}
-            className="mt-1.5 h-7 w-full px-1.5 text-[10px]"
+            className="mt-1.5 h-7 w-full px-1.5 text-xs"
             value=""
             onClick={(event) => event.stopPropagation()}
             onChange={(event) => { if (event.target.value) onMove(event.target.value as LeadStatus); }}
@@ -610,8 +610,8 @@ function LeadCard({
           </Select>
           {!isClosed ? (
             <div className="mt-1.5 grid grid-cols-2 gap-1" onClick={(event) => event.stopPropagation()}>
-              <button type="button" onClick={onCloseWon} className="rounded border border-emerald-200 bg-emerald-50 px-1 py-1 text-[9px] font-medium text-emerald-700 hover:bg-emerald-100">Close as won</button>
-              <button type="button" onClick={onCloseLost} className="rounded border border-red-200 bg-red-50 px-1 py-1 text-[9px] font-medium text-red-700 hover:bg-red-100">Close as lost</button>
+              <button type="button" onClick={onCloseWon} className="rounded border border-success/30 bg-success-soft px-1 py-1 text-xs font-medium text-success hover:bg-success-soft">Close as won</button>
+              <button type="button" onClick={onCloseLost} className="rounded border border-danger/30 bg-danger-soft px-1 py-1 text-xs font-medium text-danger hover:bg-danger-soft">Close as lost</button>
             </div>
           ) : null}
         </div>
@@ -745,14 +745,14 @@ function MoveLeadDialog({
             <h2 id="move-lead-title" className="text-lg font-semibold text-foreground">Move to {stage.label}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{lead.name}</p>
           </div>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-muted">
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="rounded-control p-1 text-muted-foreground hover:bg-muted">
             <X className="size-5" />
           </button>
         </div>
 
         <div className="space-y-4 p-5">
           {bookingBlocked ? (
-            <div className="space-y-4 rounded-lg border border-primary/25 bg-primary/5 p-4">
+            <div className="space-y-4 rounded-control border border-primary/25 bg-primary/5 p-4">
               <div>
                 <p className="font-medium text-foreground">Book appointment now</p>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -770,7 +770,7 @@ function MoveLeadDialog({
                   </Select>
                 </Field>
                 <Field label="Visit purpose">
-                  <div className="flex h-10 items-center rounded-md border border-border bg-muted/40 px-3 text-sm">Consultation</div>
+                  <div className="flex h-10 items-center rounded-control border border-border bg-muted/40 px-3 text-sm">Consultation</div>
                 </Field>
               </div>
               <Field label="Notes">
@@ -779,7 +779,7 @@ function MoveLeadDialog({
                   onChange={(event) => setNotes(event.target.value)}
                   rows={3}
                   placeholder="Add appointment instructions or preferred slot details"
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 />
               </Field>
             </div>
@@ -795,7 +795,7 @@ function MoveLeadDialog({
                     <Input type="datetime-local" value={nextActionDueAt} onChange={(event) => setNextActionDueAt(event.target.value)} />
                   </Field>
                   <Field label="Lead note">
-                    <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Add context for the receptionist taking this follow-up" className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" />
+                    <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Add context for the receptionist taking this follow-up" className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" />
                   </Field>
                 </>
               )}
@@ -808,7 +808,7 @@ function MoveLeadDialog({
                       onChange={(event) => setQualificationNotes(event.target.value)}
                       rows={3}
                       placeholder="Why is this lead qualified?"
-                      className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                      className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                     />
                   </Field>
                   <Field label="Lead score (0-100)">
@@ -824,7 +824,7 @@ function MoveLeadDialog({
                     onChange={(event) => setReason(event.target.value)}
                     rows={3}
                     placeholder="Add a clear reason for the team"
-                    className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                    className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                   />
                 </Field>
               )}
@@ -835,7 +835,7 @@ function MoveLeadDialog({
                     onChange={(event) => setNotes(event.target.value)}
                     rows={3}
                     placeholder="Record what converted, such as consultation booked, package selected, or payment received"
-                    className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                    className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                   />
                 </Field>
               )}
@@ -902,11 +902,11 @@ function LeadDetailsDialog({ lead, staff, onClose, onWon, onLost }: { lead: Lead
     schedule.mutate();
   }
   const saving = saveNote.isPending || schedule.isPending;
-  return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><Card className="max-h-[92vh] w-full max-w-2xl overflow-y-auto"><div className="flex min-w-0 items-start justify-between gap-4"><div className="min-w-0 [overflow-wrap:anywhere]"><h2 className="text-xl font-semibold">{lead.name}</h2><p className="mt-1 text-sm text-muted-foreground">{lead.mobile} · {sourceLabel(lead.source)}</p><div className="mt-2 flex flex-wrap gap-1.5"><EditButton label="Edit lead" onClick={() => setEditingLead(true)} /><DeleteRecordButton kind="lead" id={lead.id} what="lead" name={`${lead.name} · ${lead.mobile}`} warning="Its open follow-ups, tasks and upcoming appointments are removed as well." onDeleted={onClose} /></div>{editingLead ? <LeadEditDialog lead={lead} onClose={() => setEditingLead(false)} onSaved={() => { client.invalidateQueries({ queryKey: ['sales-pipeline'] }); onClose(); }} /> : null}</div><button type="button" onClick={onClose} aria-label="Close details" className="rounded-md p-1 text-muted-foreground hover:bg-muted"><X className="size-5" /></button></div><div className="mt-5 grid gap-3 sm:grid-cols-2"><Detail label="Journey stage" value={stageForStatus(lead.status).label} /><Detail label="Assigned to" value={lead.owner?.name ?? 'Unassigned'} /><Detail label="Treatment / service" value={lead.interestedTreatment ?? '-'} /><Detail label="Priority" value={lead.priority} /><Detail label="Next action" value={lead.nextAction ?? '-'} /><Detail label="Due" value={formatDueDate(lead.nextActionDueAt)} /><Detail label="Email" value={lead.email ?? '-'} /></div><div className="mt-5 space-y-4 rounded-lg border border-border bg-muted/20 p-4"><div><h3 className="font-semibold">Lead note & followup</h3><p className="text-sm text-muted-foreground">The note stays with the lead. The assigned team member receives an in-app notification 15 minutes before the scheduled followup.</p></div><Field label="Lead note"><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Write call context, preference, or follow-up instructions" className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Followup date & time"><Input type="datetime-local" value={followUpAt} onChange={(event) => setFollowUpAt(event.target.value)} /></Field><Field label="Assign followup to"><Select className="w-full" value={assignedUserId} onChange={(event) => setAssignedUserId(event.target.value)}><option value="">Select team member</option>{staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></Field></div>{formError ? <p role="alert" className="text-sm text-red-600">{formError}</p> : null}<div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!note.trim() || saving} onClick={() => saveNote.mutate()}>Save note</Button><Button type="button" disabled={saving} onClick={scheduleReminder}><CalendarPlus className="size-4" />{schedule.isPending ? 'Scheduling...' : 'Schedule followup'}</Button></div></div><div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4"><Button type="button" variant="secondary" onClick={onClose}>Close</Button><Button type="button" variant="secondary" className="border-red-200 text-red-700" onClick={onLost}>Close as lost</Button><Button type="button" onClick={onWon}>Close as won</Button></div></Card></div>;
+  return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/35 p-4" role="dialog" aria-modal="true" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><Card className="max-h-[92vh] w-full max-w-2xl overflow-y-auto"><div className="flex min-w-0 items-start justify-between gap-4"><div className="min-w-0 [overflow-wrap:anywhere]"><h2 className="text-xl font-semibold">{lead.name}</h2><p className="mt-1 text-sm text-muted-foreground">{lead.mobile} · {sourceLabel(lead.source)}</p><div className="mt-2 flex flex-wrap gap-1.5"><EditButton label="Edit lead" onClick={() => setEditingLead(true)} /><DeleteRecordButton kind="lead" id={lead.id} what="lead" name={`${lead.name} · ${lead.mobile}`} warning="Its open follow-ups, tasks and upcoming appointments are removed as well." onDeleted={onClose} /></div>{editingLead ? <LeadEditDialog lead={lead} onClose={() => setEditingLead(false)} onSaved={() => { client.invalidateQueries({ queryKey: ['sales-pipeline'] }); onClose(); }} /> : null}</div><button type="button" onClick={onClose} aria-label="Close details" className="rounded-control p-1 text-muted-foreground hover:bg-muted"><X className="size-5" /></button></div><div className="mt-5 grid gap-3 sm:grid-cols-2"><Detail label="Journey stage" value={stageForStatus(lead.status).label} /><Detail label="Assigned to" value={lead.owner?.name ?? 'Unassigned'} /><Detail label="Treatment / service" value={lead.interestedTreatment ?? '-'} /><Detail label="Priority" value={lead.priority} /><Detail label="Next action" value={lead.nextAction ?? '-'} /><Detail label="Due" value={formatDueDate(lead.nextActionDueAt)} /><Detail label="Email" value={lead.email ?? '-'} /></div><div className="mt-5 space-y-4 rounded-control border border-border bg-muted/20 p-4"><div><h3 className="font-semibold">Lead note & followup</h3><p className="text-sm text-muted-foreground">The note stays with the lead. The assigned team member receives an in-app notification 15 minutes before the scheduled followup.</p></div><Field label="Lead note"><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Write call context, preference, or follow-up instructions" className="w-full rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="Followup date & time"><Input type="datetime-local" value={followUpAt} onChange={(event) => setFollowUpAt(event.target.value)} /></Field><Field label="Assign followup to"><Select className="w-full" value={assignedUserId} onChange={(event) => setAssignedUserId(event.target.value)}><option value="">Select team member</option>{staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></Field></div>{formError ? <p role="alert" className="text-sm text-danger">{formError}</p> : null}<div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!note.trim() || saving} onClick={() => saveNote.mutate()}>Save note</Button><Button type="button" disabled={saving} onClick={scheduleReminder}><CalendarPlus className="size-4" />{schedule.isPending ? 'Scheduling...' : 'Schedule followup'}</Button></div></div><div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4"><Button type="button" variant="secondary" onClick={onClose}>Close</Button><Button type="button" variant="secondary" className="border-danger/30 text-danger" onClick={onLost}>Close as lost</Button><Button type="button" onClick={onWon}>Close as won</Button></div></Card></div>;
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0 rounded-md border border-border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 min-w-0 whitespace-pre-wrap text-sm font-medium [overflow-wrap:anywhere]">{value}</div></div>;
+  return <div className="min-w-0 rounded-control border border-border p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-1 min-w-0 whitespace-pre-wrap text-sm font-medium [overflow-wrap:anywhere]">{value}</div></div>;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

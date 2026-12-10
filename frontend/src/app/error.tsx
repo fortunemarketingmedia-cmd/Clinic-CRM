@@ -18,7 +18,7 @@ export default function GlobalError({
   return (
     <main className="flex min-h-[70vh] items-center justify-center p-6">
       <Card className="w-full max-w-lg text-center">
-        <AlertTriangle className="mx-auto size-10 text-red-600" />
+        <AlertTriangle className="mx-auto size-10 text-danger" />
         <h1 className="mt-4 text-xl font-semibold">This screen could not be loaded</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Your data has not been changed. Retry the screen, and contact the administrator if the

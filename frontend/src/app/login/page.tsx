@@ -17,8 +17,8 @@ export default function LoginPage() {
 
   if (!hasHydrated || session) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-sm rounded-lg border border-border bg-surface p-5 shadow-sm">
+      <main className="flex min-h-screen items-center justify-center bg-[#CACEDA] px-4">
+        <div className="w-full max-w-sm rounded-control border border-border bg-surface p-5 shadow-sm">
           <div className="h-5 w-36 rounded bg-muted" />
           <div className="mt-4 h-10 rounded bg-muted" />
           <div className="mt-3 h-10 rounded bg-muted" />
@@ -29,8 +29,8 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4">
-      <LoginForm />
+    <main className="flex min-h-screen items-center justify-center bg-[#CACEDA] p-4 sm:p-8">
+      <div className="flex w-full max-w-[960px] items-center justify-center rounded-[32px] bg-[#ECEEFA] px-4 py-14 sm:px-10 sm:py-20"><LoginForm /></div>
     </main>
   );
 }

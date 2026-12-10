@@ -113,7 +113,7 @@ export function AutomationBuilderView() {
         </Button>
       </div>
       {error ? (
-        <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        <div className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div>
       ) : null}
       {open ? (
         <Card>
@@ -185,7 +185,7 @@ export function AutomationBuilderView() {
                 <div className="flex items-center gap-2">
                   <h2 className="font-semibold">{item.name}</h2>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${item.active ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'}`}
+                    className={`rounded-full px-2 py-0.5 text-xs ${item.active ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground'}`}
                   >
                     {item.active ? 'Active' : item.testMode ? 'Test mode' : 'Disabled'}
                   </span>
@@ -196,7 +196,7 @@ export function AutomationBuilderView() {
               </div>
               <Workflow className="size-5 text-primary" />
             </div>
-            <div className="mt-4 rounded-md bg-muted p-3 text-sm">
+            <div className="mt-4 rounded-control bg-muted p-3 text-sm">
               {item.workflow.map((step, index) => (
                 <div key={index}>
                   {index + 1}. {step.type.replaceAll('_', ' ')}

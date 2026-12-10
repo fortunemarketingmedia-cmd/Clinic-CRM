@@ -106,14 +106,14 @@ export function LeadScoringView() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <Band label="Hot" range="60 points or more" tone="bg-red-50 text-red-700" />
-        <Band label="Warm" range="30-59 points" tone="bg-amber-50 text-amber-700" />
-        <Band label="Cold" range="0-29 points" tone="bg-blue-50 text-blue-700" />
-        <Band label="Unqualified" range="Below 0" tone="bg-slate-100 text-slate-700" />
+        <Band label="Hot" range="60 points or more" tone="bg-danger-soft text-danger" />
+        <Band label="Warm" range="30-59 points" tone="bg-warning-soft text-warning" />
+        <Band label="Cold" range="0-29 points" tone="bg-info-soft text-info" />
+        <Band label="Unqualified" range="Below 0" tone="bg-muted text-muted-foreground" />
       </div>
 
       {message ? (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="rounded-control border border-success/30 bg-success-soft px-4 py-3 text-sm text-success">
           {message}
         </div>
       ) : null}
@@ -171,7 +171,7 @@ export function LeadScoringView() {
               onChange={(event) => setForm({ ...form, points: event.target.value })}
             />
             {create.isError || toggle.isError || recalculate.isError ? (
-              <p className="text-sm text-red-600">
+              <p className="text-sm text-danger">
                 {create.error?.message ??
                   toggle.error?.message ??
                   recalculate.error?.message ??
@@ -214,7 +214,7 @@ export function LeadScoringView() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{rule.name}</span>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase">
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold uppercase">
                         {rule.active ? 'Active' : 'Disabled'}
                       </span>
                     </div>
@@ -225,7 +225,7 @@ export function LeadScoringView() {
                   </div>
                   <div className="flex items-center justify-between gap-4 sm:justify-end">
                     <span
-                      className={`text-lg font-semibold ${rule.points >= 0 ? 'text-emerald-600' : 'text-red-600'}`}
+                      className={`text-lg font-semibold ${rule.points >= 0 ? 'text-success' : 'text-danger'}`}
                     >
                       {rule.points >= 0 ? '+' : ''}
                       {rule.points}

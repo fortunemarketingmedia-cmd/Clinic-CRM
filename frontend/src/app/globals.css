@@ -1,31 +1,8 @@
+@import '../styles/design-tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  /* Clinic design tokens (HSL channels). Canvas #F5F8FA, surface #FFF, primary #176B78. */
-  --background: 180 24% 96%;
-  --foreground: 204 27% 20%;
-  --surface: 0 0% 100%;
-  --border: 191 17% 91%;
-  --primary: 187 68% 28%;
-  --primary-hover: 187 69% 23%;
-  --primary-soft: 171 33% 93%;
-  --primary-foreground: 0 0% 100%;
-  --muted: 190 22% 95%;
-  --muted-foreground: 206 12% 42%;
-  --accent: 176 40% 40%;
-  --deep: 188 68% 22%;
-  --success: 158 61% 36%;
-  --success-soft: 158 40% 94%;
-  --warning: 37 68% 53%;
-  --warning-soft: 40 80% 94%;
-  --danger: 354 60% 61%;
-  --danger-soft: 354 70% 96%;
-  --info: 202 58% 54%;
-  --info-soft: 202 60% 94%;
-  --shadow-card: 0 1px 2px hsl(190 40% 20% / 0.04), 0 10px 28px -14px hsl(190 40% 20% / 0.12);
-}
 
 * {
   box-sizing: border-box;
@@ -65,10 +42,10 @@ table th {
 
 h1 { letter-spacing: -0.01em; }
 
-/* Enterprise table finish: quiet uppercase headers, soft row separators and hover. */
-table th { font-size: 12px; font-weight: 500; letter-spacing: 0.03em; }
+/* Tables share a readable rhythm across operational screens. */
+table th { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; }
 table tbody tr { transition: background-color 150ms; }
-table tbody tr:hover { background-color: hsl(var(--muted) / 0.45); }
+table tbody tr:hover { background-color: hsl(var(--primary-soft) / 0.55); }
 
 table { font-variant-numeric: tabular-nums; }
 
@@ -90,7 +67,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: hsl(var(--muted-foreground) / 0.42);
+  color: hsl(var(--muted-foreground) / 0.65);
 }
 
 input:not([type='checkbox']):not([type='radio']),
@@ -162,14 +139,9 @@ input[type='file'].patient-photo-picker::file-selector-button:hover {
 }
 input[type='checkbox'], input[type='radio'] { accent-color: hsl(var(--primary)); }
 
-/* Reference canvas: aqua wash at the top of every authenticated page, fading to a near-white base. */
-.app-canvas {
-  background:
-    radial-gradient(1100px 420px at 78% -80px, #C6EBE6 0%, rgba(198, 235, 230, 0) 70%),
-    linear-gradient(180deg, #D8F0EC 0px, #E8F6F3 280px, #F1F8F7 620px, #F4F9F9 100%);
-  background-color: #F1F8F7;
-}
+/* One neutral workspace surface keeps content and actions in focus. */
+.app-canvas { background: hsl(var(--background)); }
 
-/* Page titles follow the reference: large, light-medium weight, tight tracking. */
-#main-content h1 { font-size: 30px !important; font-weight: 500 !important; line-height: 1.15; letter-spacing: -0.02em; }
+/* Page titles follow the established workspace hierarchy. */
+#main-content h1 { font-size: 29px !important; font-weight: 650 !important; line-height: 1.2; letter-spacing: -0.035em; }
 @media (max-width: 640px) { #main-content h1 { font-size: 24px !important; } }

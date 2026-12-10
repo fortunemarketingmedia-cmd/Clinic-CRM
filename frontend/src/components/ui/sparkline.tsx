@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { useId } from 'react';
 
 /** Smooth cubic path through points (Catmull-Rom converted to Bézier). */
 export function smoothPath(points: Array<[number, number]>) {
@@ -18,9 +19,10 @@ export function smoothPath(points: Array<[number, number]>) {
 }
 
 /** Tiny trend graphic for KPI cards. Renders real series only; nothing is drawn without data. */
-export function Sparkline({ values, color = '#176B78', variant = 'line', className }: { values: number[]; color?: string; variant?: 'line' | 'area' | 'bars'; className?: string }) {
+export function Sparkline({ values, color = 'var(--chart-1)', variant = 'line', className }: { values: number[]; color?: string; variant?: 'line' | 'area' | 'bars'; className?: string }) {
+  const gradientId = useId().replaceAll(':', '');
   if (values.length < 2 || values.every((value) => value === 0)) {
-    return <div className={cn('h-14 w-full', className)} aria-hidden><div className="mt-auto h-px w-full translate-y-12 border-t border-dashed" style={{ borderColor: `${color}55` }} /></div>;
+    return <div className={cn('h-14 w-full', className)} aria-hidden><div className="mt-auto h-px w-full translate-y-12 border-t border-dashed border-border" /></div>;
   }
   const width = 160;
   const height = 56;
@@ -29,7 +31,6 @@ export function Sparkline({ values, color = '#176B78', variant = 'line', classNa
   const points = values.map((value, index): [number, number] => [index * step, height - 6 - (value / max) * (height - 14)]);
   const line = smoothPath(points);
   const last = points[points.length - 1];
-  const gradientId = `spark-${color.replace('#', '')}-${variant}`;
   return (
     <div className={cn('relative h-14 w-full', className)} aria-hidden>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-full w-full overflow-visible">

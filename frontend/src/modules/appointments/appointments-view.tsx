@@ -4,20 +4,25 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarClock,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Plus,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useForm } from 'react-hook-form';
+import { useForm, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 import { DeleteRecordButton } from '@/components/ui/record-actions';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
+import { DetailField } from '@/components/ui/detail-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -117,9 +122,9 @@ function appointmentSourceFromLead(source: Lead['source']) {
   return 'PHONE_CALL';
 }
 
-function appointmentProblem(error: unknown) {
+function appointmentProblem(error: unknown, action: 'book' | 'update' = 'book') {
   if (!error) return null;
-  const message = error instanceof Error ? error.message : 'Appointment could not be booked.';
+  const message = error instanceof Error ? error.message : `Appointment could not be ${action === 'update' ? 'updated' : 'booked'}.`;
   const status = error instanceof ApiError ? error.status : undefined;
   const lower = message.toLowerCase();
 
@@ -160,7 +165,7 @@ function appointmentProblem(error: unknown) {
   }
 
   return {
-    title: 'Appointment could not be booked',
+    title: action === 'update' ? 'Appointment could not be updated' : 'Appointment could not be booked',
     reason: message,
     guidance: 'Please review the appointment details and try again.',
     kind: 'unknown' as const,
@@ -247,6 +252,16 @@ function monthRange(monthDate: Date) {
   };
 }
 
+function weekRange(date: Date) {
+  const start = new Date(date);
+  start.setDate(start.getDate() - start.getDay());
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+
 function dayRange(date: Date) {
   const start = new Date(date);
   start.setHours(0, 0, 0, 0);
@@ -275,10 +290,18 @@ function buildMonthDays(monthDate: Date) {
 }
 
 function statusClass(status: AppointmentStatus) {
-  if (status === 'CHECKED_IN' || status === 'COMPLETED') return 'bg-emerald-50 text-emerald-700';
-  if (status === 'NO_SHOW' || status === 'CANCELLED') return 'bg-red-50 text-red-700';
-  if (status === 'RESCHEDULED') return 'bg-amber-50 text-amber-700';
+  if (status === 'CHECKED_IN' || status === 'COMPLETED') return 'bg-success-soft text-success';
+  if (status === 'NO_SHOW' || status === 'CANCELLED') return 'bg-danger-soft text-danger';
+  if (status === 'RESCHEDULED') return 'bg-warning-soft text-warning';
   return 'bg-primary/10 text-primary';
+}
+
+function calendarCardClass(appointment: Appointment) {
+  if (appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW') return 'border-danger/30 bg-danger-soft';
+  if (appointment.status === 'COMPLETED' || appointment.status === 'CHECKED_IN') return 'border-success/30 bg-success-soft';
+  if (appointment.appointmentType === 'VIDEO_CONSULTATION') return 'border-info/30 bg-info-soft';
+  if (appointment.status === 'CONFIRMED') return 'border-primary/30 bg-primary-soft';
+  return 'border-border bg-surface-raised';
 }
 
 export function AppointmentsView() {
@@ -288,12 +311,13 @@ export function AppointmentsView() {
   const isAdmin = session?.user.role === 'ADMIN';
   const isReceptionist = session?.user.role === 'RECEPTIONIST';
   const canBookAppointment = isAdmin || isReceptionist;
-  const [calendarMonth] = useState(new Date());
+  const [calendarDate, setCalendarDate] = useState(new Date());
+  const [calendarView, setCalendarView] = useState<'today' | 'week' | 'month' | 'custom'>('week');
   const [selectedDate, setSelectedDate] = useState(localDateKey(new Date()));
   const [showDateAppointments, setShowDateAppointments] = useState(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
-  const [status, setStatus] = useState<AppointmentStatus | ''>('');
+  const [visitTypeFilter, setVisitTypeFilter] = useState('');
   const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null);
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -304,11 +328,6 @@ export function AppointmentsView() {
   const [customTo, setCustomTo] = useState(localDateKey(new Date()));
 
   const openAppointment = (appointment: Appointment) => {
-    const patientId = resolveAppointmentPatientId(appointment);
-    if (patientId) {
-      setSelectedPatientId(patientId);
-      return;
-    }
     setSelectedAppointment(appointment);
   };
 
@@ -344,7 +363,16 @@ export function AppointmentsView() {
     }
   }, [branches, isAdmin, selectedBranchId, setSelectedBranchId]);
 
-  const range = useMemo(() => monthRange(calendarMonth), [calendarMonth]);
+  const range = useMemo(() => {
+    if (calendarView === 'today') return dayRange(calendarDate);
+    if (calendarView === 'week') return weekRange(calendarDate);
+    if (calendarView === 'custom') return {
+      start: dayRange(new Date(`${customFrom}T12:00:00`)).start,
+      end: dayRange(new Date(`${customTo}T12:00:00`)).end,
+    };
+    const days = buildMonthDays(calendarDate);
+    return { start: dayRange(days[0]).start, end: dayRange(days[days.length - 1]).end };
+  }, [calendarDate, calendarView, customFrom, customTo]);
   const filterRange = useMemo(() => {
     const today = new Date();
     if (dateFilter === 'TODAY') return dayRange(today);
@@ -366,20 +394,19 @@ export function AppointmentsView() {
         end: new Date(`${customTo}T23:59:59`),
       };
     }
-    return range;
-  }, [customFrom, customTo, dateFilter, range]);
+    return monthRange(today);
+  }, [customFrom, customTo, dateFilter]);
   const activeRange = viewMode === 'calendar' ? range : filterRange;
   const appointmentQueryString = useMemo(() => {
     const params = new URLSearchParams();
     if (!isAdmin || activeBranchId) params.set('branchId', activeBranchId);
-    if (status) params.set('status', status);
     if (debouncedSearch) params.set('search', debouncedSearch);
     params.set('dateFrom', new Date(`${localDateKey(activeRange.start)}T00:00:00`).toISOString());
     params.set('dateTo', new Date(`${localDateKey(activeRange.end)}T23:59:59`).toISOString());
     // The calendar needs the complete visible date range in one response.
     params.set('pageSize', '500');
     return params.toString();
-  }, [activeBranchId, activeRange.end, activeRange.start, debouncedSearch, isAdmin, status]);
+  }, [activeBranchId, activeRange.end, activeRange.start, debouncedSearch, isAdmin]);
 
   const appointmentsQuery = useQuery({
     queryKey: ['appointments', appointmentQueryString],
@@ -392,11 +419,28 @@ export function AppointmentsView() {
       [...(appointmentsQuery.data?.data ?? [])].sort(
         (first, second) =>
           new Date(first.appointmentAt).getTime() - new Date(second.appointmentAt).getTime(),
-      ).filter((appointment) => appointment.resourceType === 'CONSULTATION'),
-    [appointmentsQuery.data],
+      ).filter((appointment) => appointment.resourceType === 'CONSULTATION'
+        && (!visitTypeFilter || appointment.appointmentType === visitTypeFilter)),
+    [appointmentsQuery.data, visitTypeFilter],
   );
 
-  const monthDays = useMemo(() => buildMonthDays(calendarMonth), [calendarMonth]);
+  const monthDays = useMemo(() => buildMonthDays(calendarDate), [calendarDate]);
+  const weekDays = useMemo(() => Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(range.start);
+    day.setDate(day.getDate() + index);
+    return day;
+  }), [range.start]);
+  const appointmentHours = appointments.map((appointment) => new Date(appointment.appointmentAt).getHours());
+  const firstCalendarHour = Math.min(8, ...appointmentHours);
+  const lastCalendarHour = Math.max(18, ...appointmentHours);
+  const calendarHours = Array.from({ length: lastCalendarHour - firstCalendarHour + 1 }, (_, index) => firstCalendarHour + index);
+  const moveCalendar = (direction: -1 | 1) => {
+    const next = new Date(calendarDate);
+    if (calendarView === 'today') next.setDate(next.getDate() + direction);
+    else if (calendarView === 'week') next.setDate(next.getDate() + direction * 7);
+    else if (calendarView === 'month') next.setMonth(next.getMonth() + direction);
+    setCalendarDate(next);
+  };
   const appointmentsByDate = useMemo(() => {
     return appointments.reduce<Record<string, Appointment[]>>((groups, appointment) => {
       const key = localDateKey(new Date(appointment.appointmentAt));
@@ -409,7 +453,7 @@ export function AppointmentsView() {
   const selectedDateLabel = formatDate(selectedDate);
 
   const form = useForm<AppointmentFormValues>({
-    resolver: zodResolver(appointmentSchema),
+    resolver: zodResolver(appointmentSchema) as Resolver<AppointmentFormValues>,
     defaultValues: {
       name: '',
       leadId: '',
@@ -688,15 +732,19 @@ export function AppointmentsView() {
       }),
     onSuccess: () => {
       setEditingAppointment(null);
+      setShowAppointmentForm(false);
+      setSelectedAppointment(null);
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
     },
   });
-  const bookingError = createAppointment.error ?? updateAppointment.error;
-  const bookingProblem = appointmentProblem(bookingError);
+  const bookingError = editingAppointment ? updateAppointment.error : createAppointment.error;
+  const bookingProblem = appointmentProblem(bookingError, editingAppointment ? 'update' : 'book');
 
   function startEdit(appointment: Appointment) {
-    if (!isReceptionist) return;
+    if (!canBookAppointment) return;
+    updateAppointment.reset();
+    setSelectedAppointment(null);
     setEditingAppointment(appointment);
     setShowAppointmentForm(true);
     form.reset({
@@ -704,10 +752,7 @@ export function AppointmentsView() {
       leadId: '',
       mobile: appointment.lead?.mobile ?? '',
       address: appointment.lead?.address ?? '',
-      source:
-        appointment.lead?.source === 'WHATSAPP'
-          ? 'PHONE_CALL'
-          : (appointment.lead?.source ?? 'PHONE_CALL'),
+      source: appointment.lead?.source ?? 'PHONE_CALL',
       branchId: appointment.branchId,
       appointmentAt: toDateTimeLocal(appointment.appointmentAt),
       appointmentType: appointment.appointmentType,
@@ -741,23 +786,22 @@ export function AppointmentsView() {
       bufferMinutes: STANDARD_CONSULTATION_BUFFER_MINUTES,
     };
     if (editingAppointment) {
-      updateAppointment.mutate({
-        id: editingAppointment.id,
-        values: {
-          branchId: consultationValues.branchId,
-          appointmentAt: consultationValues.appointmentAt,
-          appointmentType: consultationValues.appointmentType,
-          resourceType: 'CONSULTATION',
-          roomNumber: null,
-          notes: consultationValues.notes || undefined,
-          serviceId: null,
-          durationMinutes: STANDARD_CONSULTATION_MINUTES,
-          bufferMinutes: STANDARD_CONSULTATION_BUFFER_MINUTES,
-          doctorId: null,
-          resourceId: null,
-          equipmentId: null,
-        },
-      });
+      const changes = {
+        name: values.name.trim() !== editingAppointment.lead?.name ? values.name.trim() : undefined,
+        mobile: values.mobile.trim() !== editingAppointment.lead?.mobile ? values.mobile.trim() : undefined,
+        address: values.address !== (editingAppointment.lead?.address ?? '') ? values.address : undefined,
+        source: values.source !== editingAppointment.lead?.source ? values.source : undefined,
+        branchId: values.branchId !== editingAppointment.branchId ? values.branchId : undefined,
+        appointmentAt: new Date(values.appointmentAt).getTime() !== new Date(editingAppointment.appointmentAt).getTime() ? values.appointmentAt : undefined,
+        appointmentType: values.appointmentType !== editingAppointment.appointmentType ? values.appointmentType : undefined,
+        notes: values.notes !== (editingAppointment.notes ?? '') ? values.notes : undefined,
+      };
+      if (Object.values(changes).every((value) => value === undefined)) {
+        setEditingAppointment(null);
+        setShowAppointmentForm(false);
+        return;
+      }
+      updateAppointment.mutate({ id: editingAppointment.id, values: changes });
       return;
     }
     createAppointment.mutate(consultationValues);
@@ -766,74 +810,70 @@ export function AppointmentsView() {
   if (appointmentsQuery.isLoading) return <PageSkeleton />;
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-6">
       <PageHeader
         title="Appointments"
         description="Consultation and video-consultation calendar. Treatment-room bookings stay in Schedules & Rooms."
-        actions={canBookAppointment ? <Button type="button" onClick={() => setShowAppointmentForm(true)}><CalendarClock className="size-4" />Create New Appointment</Button> : null}
+        actions={<>
+          <div className="relative w-full sm:w-72 lg:w-80">
+            <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden />
+            <Input className="h-10 pl-9" placeholder="Search name or mobile" aria-label="Search appointments" value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
+          {canBookAppointment ? <Button type="button" onClick={() => setShowAppointmentForm(true)}><Plus className="size-4" />Add new appointment</Button> : null}
+        </>}
       />
 
-      <div role="tablist" aria-label="Appointment views" className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-sm">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === 'calendar'}
-          className={`min-w-28 rounded-lg px-5 py-2.5 text-sm font-semibold transition ${viewMode === 'calendar' ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-          onClick={() => setViewMode('calendar')}
-        >
-          Calendar
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === 'list'}
-          className={`min-w-28 rounded-lg px-5 py-2.5 text-sm font-semibold transition ${viewMode === 'list' ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-          onClick={() => setViewMode('list')}
-        >
-          List
-        </button>
-      </div>
-
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 className="text-base font-semibold">
-              {viewMode === 'calendar' ? 'Universal Calendar' : 'List View'}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(
-                calendarMonth,
-              )}{' '}
-              -{' '}
-              {activeBranchId
-                ? branches.find((branch) => branch.id === activeBranchId)?.name
-                : 'All branches'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                placeholder="Search name or mobile"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
+      <Card className="overflow-hidden p-0 sm:p-0">
+        <div className="grid items-start lg:grid-cols-[240px_minmax(0,1fr)]">
+          <aside className="border-b border-border bg-surface-raised p-5 lg:border-b-0 lg:border-r" aria-label="Appointment filters">
+            <div className="mb-6">
+              <label htmlFor="appointment-type-filter" className="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Visit type</label>
+              <Select id="appointment-type-filter" value={visitTypeFilter} onChange={(event) => setVisitTypeFilter(event.target.value)}>
+                <option value="">All visits</option>
+                {appointmentTypeOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </Select>
             </div>
-            <Select
-              aria-label="Status filter"
-              value={status}
-              onChange={(event) => setStatus(event.target.value as AppointmentStatus | '')}
-            >
-              <option value="">All statuses</option>
-              {appointmentStatuses.map((appointmentStatus) => (
-                <option key={appointmentStatus.value} value={appointmentStatus.value}>
-                  {appointmentStatus.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+            <div className="border-t border-border pt-5">
+              <div className="mb-3 flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Patient queue</p><span className="rounded-control bg-muted px-1.5 text-xs font-semibold text-foreground">{appointments.length}</span></div>
+              <div className="space-y-1">
+                {appointments.slice(0, 7).map((appointment) => (
+                  <button key={appointment.id} type="button" onClick={() => openAppointment(appointment)} className="flex w-full items-center gap-2.5 rounded-card px-2 py-2 text-left transition hover:bg-surface">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">{(appointment.lead?.name ?? 'P').slice(0, 1).toUpperCase()}</span>
+                    <span className="min-w-0"><span className="block truncate text-xs font-semibold text-foreground">{appointment.lead?.name ?? 'Patient'}</span><span className="block truncate text-xs text-muted-foreground">{new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(new Date(appointment.appointmentAt))} · {formatTime(appointment.appointmentAt)}</span></span>
+                  </button>
+                ))}
+                {!appointments.length ? <p className="px-2 py-3 text-xs text-muted-foreground">No appointments in this period.</p> : null}
+              </div>
+            </div>
+          </aside>
+
+          <div className="min-w-0 bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-9 items-center gap-2 rounded-control border border-border bg-surface px-3 text-xs font-semibold text-foreground"><CalendarDays className="size-4 text-muted-foreground" aria-hidden />{viewMode === 'calendar' ? calendarView === 'custom' ? 'Custom range' : new Intl.DateTimeFormat('en-IN', { dateStyle: calendarView === 'today' ? 'medium' : undefined, month: calendarView === 'today' ? undefined : 'long', year: calendarView === 'today' ? undefined : 'numeric' }).format(calendarDate) : 'Appointments'}</span>
+                {viewMode === 'calendar' && calendarView !== 'custom' ? <><button type="button" onClick={() => moveCalendar(-1)} aria-label={`Previous ${calendarView}`} className="grid size-9 place-items-center rounded-control text-muted-foreground hover:bg-muted"><ChevronLeft className="size-4" /></button><button type="button" onClick={() => moveCalendar(1)} aria-label={`Next ${calendarView}`} className="grid size-9 place-items-center rounded-control text-muted-foreground hover:bg-muted"><ChevronRight className="size-4" /></button></> : null}
+                {viewMode === 'calendar' ? <button type="button" onClick={() => { setCalendarDate(new Date()); setCalendarView('today'); }} className="hidden rounded-control px-2.5 py-2 text-xs font-medium text-primary hover:bg-primary-soft sm:inline-flex">Today</button> : null}
+              </div>
+              <div className="flex items-center gap-2">
+                {viewMode === 'calendar' ? <Select aria-label="Calendar layout" className="h-9 w-32 rounded-control text-xs" value={calendarView} onChange={(event) => { const next = event.target.value as 'today' | 'week' | 'month' | 'custom'; setCalendarView(next); if (next === 'today') setCalendarDate(new Date()); }}><option value="today">Today</option><option value="week">Week</option><option value="month">Month</option><option value="custom">Custom range</option></Select> : null}
+                <div role="tablist" aria-label="Appointment views" className="inline-flex rounded-control bg-muted p-1">
+                  <button type="button" role="tab" aria-selected={viewMode === 'calendar'} onClick={() => setViewMode('calendar')} className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${viewMode === 'calendar' ? 'bg-surface text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'}`}>Schedule</button>
+                  <button type="button" role="tab" aria-selected={viewMode === 'list'} onClick={() => setViewMode('list')} className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${viewMode === 'list' ? 'bg-surface text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'}`}>List</button>
+                </div>
+              </div>
+            </div>
+
+            {viewMode === 'calendar' && calendarView === 'custom' ? (
+              <div className="flex flex-wrap items-end gap-3 border-b border-border bg-surface-raised px-5 py-3 sm:px-6">
+                <label className="min-w-[150px] text-xs font-medium text-muted-foreground">From
+                  <Input type="date" className="mt-1" value={customFrom} onChange={(event) => { const next = event.target.value; if (!next) return; setCustomFrom(next); if (next > customTo) setCustomTo(next); }} />
+                </label>
+                <label className="min-w-[150px] text-xs font-medium text-muted-foreground">To
+                  <Input type="date" className="mt-1" value={customTo} min={customFrom} onChange={(event) => { if (event.target.value) setCustomTo(event.target.value); }} />
+                </label>
+                <span className="pb-2 text-xs text-muted-foreground">Appointments from {formatDate(customFrom)} to {formatDate(customTo)}</span>
+              </div>
+            ) : null}
 
         {viewMode === 'list' ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border py-3">
@@ -861,7 +901,7 @@ export function AppointmentsView() {
                   type="date"
                   aria-label="From date"
                   value={customFrom}
-                  onChange={(event) => setCustomFrom(event.target.value)}
+                  onChange={(event) => { const next = event.target.value; if (!next) return; setCustomFrom(next); if (next > customTo) setCustomTo(next); }}
                 />
                 <span className="text-sm text-muted-foreground">to</span>
                 <Input
@@ -869,7 +909,7 @@ export function AppointmentsView() {
                   aria-label="To date"
                   value={customTo}
                   min={customFrom}
-                  onChange={(event) => setCustomTo(event.target.value)}
+                  onChange={(event) => { if (event.target.value) setCustomTo(event.target.value); }}
                 />
               </div>
             ) : null}
@@ -879,12 +919,79 @@ export function AppointmentsView() {
           </div>
         ) : null}
 
-        {viewMode === 'calendar' ? (
-          <div className="mt-4 grid grid-cols-7 overflow-hidden rounded-md border border-border text-sm">
+        {viewMode === 'calendar' && calendarView === 'custom' ? (
+          <div className="max-h-[75vh] overflow-y-auto px-5 py-5 sm:px-6">
+            {appointments.length ? <div className="space-y-6">
+              {Object.entries(appointmentsByDate).sort(([first], [second]) => first.localeCompare(second)).map(([date, dayAppointments]) => (
+                <section key={date} aria-label={`${formatDate(date)} appointments`}>
+                  <div className="mb-3 flex items-center justify-between border-b border-border pb-2"><h3 className="text-sm font-semibold text-foreground">{formatDate(date)}</h3><span className="text-xs text-muted-foreground">{dayAppointments.length} appointment{dayAppointments.length === 1 ? '' : 's'}</span></div>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {dayAppointments.map((appointment) => <button key={appointment.id} type="button" onClick={() => openAppointment(appointment)} className={`rounded-card border p-3 text-left transition hover:brightness-[0.98] ${calendarCardClass(appointment)}`}>
+                      <span className="flex items-center justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold text-foreground">{appointment.lead?.name ?? 'Patient'}</span><span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">{formatTime(appointment.appointmentAt)}</span></span>
+                      <span className="mt-1 block text-xs text-muted-foreground">{appointment.service?.name ?? optionLabel(appointmentTypeOptions, appointment.appointmentType)} · {appointment.durationMinutes} min</span>
+                      <span className="mt-2 block text-xs text-muted-foreground">{optionLabel(appointmentStatuses, appointment.status)}{appointment.doctor?.name ? ` · ${appointment.doctor.name}` : ''}</span>
+                    </button>)}
+                  </div>
+                </section>
+              ))}
+            </div> : <div className="grid min-h-80 place-items-center rounded-dialog border border-dashed border-border px-4 text-center text-sm text-muted-foreground">No appointments in the selected date range.</div>}
+          </div>
+        ) : null}
+
+        {viewMode === 'calendar' && calendarView === 'today' ? (
+          <div className="max-h-[75vh] overflow-y-auto" aria-label={`${formatDate(localDateKey(calendarDate))} appointment timeline`}>
+            <div className="flex items-center justify-between border-b border-border bg-surface-raised px-5 py-3 sm:px-6">
+              <div><h3 className="text-sm font-semibold text-foreground">{formatDate(localDateKey(calendarDate))}</h3><p className="text-xs text-muted-foreground">Detailed daily appointment schedule</p></div>
+              <span className="rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">{(appointmentsByDate[localDateKey(calendarDate)] ?? []).length} appointments</span>
+            </div>
+            {calendarHours.map((hour) => {
+              const visits = (appointmentsByDate[localDateKey(calendarDate)] ?? []).filter((appointment) => new Date(appointment.appointmentAt).getHours() === hour);
+              return <div key={`today-${hour}`} className="grid min-h-24 grid-cols-[72px_minmax(0,1fr)] border-b border-border sm:grid-cols-[92px_minmax(0,1fr)]">
+                <div className="border-r border-border px-2 py-4 text-right text-xs font-medium tabular-nums text-muted-foreground">{new Intl.DateTimeFormat('en-IN', { hour: '2-digit', hour12: true }).format(new Date(2026, 0, 1, hour))}</div>
+                <div className="grid gap-2 p-2 sm:grid-cols-2 sm:p-3 xl:grid-cols-3">
+                  {visits.map((appointment) => <button key={appointment.id} type="button" onClick={() => openAppointment(appointment)} className={`flex min-w-0 flex-col gap-2 rounded-card border p-3 text-left transition hover:brightness-[0.98] ${calendarCardClass(appointment)}`}>
+                    <span className="flex min-w-0 items-center justify-between gap-2"><span className="min-w-0 break-words text-sm font-semibold text-foreground">{appointment.lead?.name ?? 'Patient'}</span><span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">{formatTime(appointment.appointmentAt)}</span></span>
+                    <span className="text-xs text-muted-foreground">{appointment.service?.name ?? optionLabel(appointmentTypeOptions, appointment.appointmentType)} · {appointment.durationMinutes} min</span>
+                    <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>{appointment.doctor?.name ?? appointment.branch?.name ?? 'Clinic'}</span><span className="font-medium text-foreground">{optionLabel(appointmentStatuses, appointment.status)}</span></span>
+                  </button>)}
+                </div>
+              </div>;
+            })}
+          </div>
+        ) : null}
+
+        {viewMode === 'calendar' && calendarView === 'week' ? (
+          <div className="max-h-[75vh] overflow-auto">
+            <div className="grid min-w-[900px] grid-cols-[68px_repeat(7,minmax(112px,1fr))] text-xs">
+              <div className="flex items-center justify-center border-b border-r border-border bg-surface text-xs font-medium text-muted-foreground">GMT+5:30</div>
+              {weekDays.map((day) => {
+                const today = localDateKey(day) === localDateKey(new Date());
+                return <button key={localDateKey(day)} type="button" onClick={() => { setSelectedDate(localDateKey(day)); setShowDateAppointments(true); }} className="border-b border-r border-border bg-surface px-2 py-3 text-center hover:bg-muted/60"><span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">{new Intl.DateTimeFormat('en-IN', { weekday: 'short' }).format(day)}</span><span className={`mx-auto mt-1 grid size-7 place-items-center rounded-full text-sm font-semibold ${today ? 'bg-primary text-white' : 'text-foreground'}`}>{day.getDate()}</span></button>;
+              })}
+              {calendarHours.flatMap((hour) => [
+                <div key={`time-${hour}`} className="border-b border-r border-border bg-surface px-2 pt-2 text-right text-xs font-medium tabular-nums text-muted-foreground">{new Intl.DateTimeFormat('en-IN', { hour: '2-digit', hour12: true }).format(new Date(2026, 0, 1, hour))}</div>,
+                ...weekDays.map((day) => {
+                  const key = localDateKey(day);
+                  const visits = (appointmentsByDate[key] ?? []).filter((appointment) => new Date(appointment.appointmentAt).getHours() === hour);
+                  return <div key={`${key}-${hour}`} className="min-h-24 space-y-1 border-b border-r border-border bg-surface p-1 hover:bg-primary-soft/50">
+                    {visits.map((appointment) => <button key={appointment.id} type="button" onClick={() => openAppointment(appointment)} className={`w-full rounded-control border px-2 py-2 text-left shadow-card transition hover:brightness-[0.98] ${calendarCardClass(appointment)}`}>
+                      <span className="flex items-center gap-1.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/80 text-xs font-bold text-foreground">{(appointment.lead?.name ?? 'P').slice(0, 1).toUpperCase()}</span><span className="truncate text-xs font-semibold text-foreground">{appointment.lead?.name ?? 'Patient'}</span></span>
+                      <span className="mt-1 block truncate text-xs text-muted-foreground">{appointment.service?.name ?? (appointment.appointmentType === 'VIDEO_CONSULTATION' ? 'Video consultation' : 'Consultation')}</span>
+                      <span className="mt-2 block text-xs font-medium tabular-nums text-muted-foreground">{formatTime(appointment.appointmentAt)} · {appointment.durationMinutes} min</span>
+                    </button>)}
+                  </div>;
+                }),
+              ])}
+            </div>
+          </div>
+        ) : null}
+
+        {viewMode === 'calendar' && calendarView === 'month' ? (
+          <div className="grid grid-cols-7 overflow-hidden border-t border-border text-sm">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
               <div
                 key={day}
-                className="border-b border-border bg-muted px-2 py-2 text-center text-xs font-medium text-muted-foreground"
+                className="border-b border-border bg-surface-raised px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground"
               >
                 {day}
               </div>
@@ -892,7 +999,7 @@ export function AppointmentsView() {
             {monthDays.map((day) => {
               const key = localDateKey(day);
               const dayAppointments = appointmentsByDate[key] ?? [];
-              const isCurrentMonth = monthKey(day) === monthKey(calendarMonth);
+              const isCurrentMonth = monthKey(day) === monthKey(calendarDate);
               const isToday = key === localDateKey(new Date());
               const isSelected = key === selectedDate;
 
@@ -903,10 +1010,10 @@ export function AppointmentsView() {
                   aria-pressed={isSelected}
                   aria-label={`${formatDate(key)}${isToday ? ', today' : ''}${isSelected ? ', selected' : ''}`}
                   className={[
-                    'relative min-h-14 min-w-0 border-b border-r border-border p-1 text-left transition hover:bg-muted/60 sm:min-h-32 sm:p-2',
+                    'relative min-h-14 min-w-0 border-b border-r border-border p-1 text-left transition hover:bg-muted/60 sm:min-h-32 sm:p-2.5',
                     !isCurrentMonth ? 'bg-muted/30 text-muted-foreground' : 'bg-surface',
-                    isToday && !isSelected ? 'bg-amber-50/70 ring-1 ring-inset ring-amber-400' : '',
-                    isSelected ? '!bg-primary/10 ring-2 ring-inset ring-primary shadow-sm' : '',
+                    isToday && !isSelected ? 'bg-primary-soft/60 ring-1 ring-inset ring-primary/35' : '',
+                    isSelected ? '!bg-primary/10 ring-2 ring-inset ring-primary shadow-card' : '',
                   ].join(' ')}
                   onClick={() => {
                     setSelectedDate(key);
@@ -918,19 +1025,19 @@ export function AppointmentsView() {
                       className={[
                         'inline-flex size-7 items-center justify-center rounded-full text-xs font-semibold',
                         isSelected ? 'bg-primary text-white' : '',
-                        isToday && !isSelected ? 'bg-amber-500 text-white' : '',
+                        isToday && !isSelected ? 'bg-primary text-white' : '',
                       ].join(' ')}
                     >
                       {day.getDate()}
                     </span>
                     <div className="flex items-center gap-1">
                       {isToday ? (
-                        <span className="hidden rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 sm:inline">
+                        <span className="hidden rounded-full bg-primary-soft px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary sm:inline">
                           Today
                         </span>
                       ) : null}
                       {dayAppointments.length ? (
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px]">
+                        <span className="rounded-control bg-muted px-1.5 py-0.5 text-xs">
                           {dayAppointments.length}
                         </span>
                       ) : null}
@@ -940,7 +1047,7 @@ export function AppointmentsView() {
                     {dayAppointments.slice(0, 4).map((appointment) => (
                       <div
                         key={appointment.id}
-                        className={`truncate rounded-md px-2 py-1 text-xs ${statusClass(appointment.status)}`}
+                        className={`truncate rounded-control px-2 py-1 text-xs ${statusClass(appointment.status)}`}
                       >
                         {formatTime(appointment.appointmentAt)} {appointment.lead?.name}
                         {appointment.resourceType === 'TREATMENT_ROOM'
@@ -970,11 +1077,13 @@ export function AppointmentsView() {
             }
           />
         ) : null}
+          </div>
+        </div>
       </Card>
 
       {showDateAppointments ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="date-appointments-title">
-          <Card className="max-h-[80vh] w-full max-w-2xl overflow-hidden p-0 shadow-2xl">
+          <Card className="max-h-[80vh] w-full max-w-2xl overflow-hidden p-0 shadow-popover">
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div>
                 <h2 id="date-appointments-title" className="text-lg font-semibold">{selectedDateLabel}</h2>
@@ -992,7 +1101,7 @@ export function AppointmentsView() {
                     <button
                       key={appointment.id}
                       type="button"
-                      className="flex w-full items-center gap-3 rounded-xl border border-border p-3 text-left transition hover:border-primary/40 hover:bg-muted/60"
+                      className="flex w-full items-center gap-3 rounded-card border border-border p-3 text-left transition hover:border-primary/40 hover:bg-muted/60"
                       onClick={() => {
                         setShowDateAppointments(false);
                         openAppointment(appointment);
@@ -1003,8 +1112,8 @@ export function AppointmentsView() {
                         {formatTime(appointment.appointmentAt)}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{appointment.lead?.name ?? 'Patient'}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{appointment.lead?.mobile ?? '-'} · {appointment.branch?.name ?? 'Branch not set'}</span>
+                        <span className="block break-words font-medium">{appointment.lead?.name ?? 'Patient'}</span>
+                        <span className="block break-words text-xs text-muted-foreground">{appointment.lead?.mobile ?? '-'} · {appointment.branch?.name ?? 'Branch not set'}</span>
                       </span>
                       <StatusBadge tone={['CHECKED_IN', 'COMPLETED'].includes(appointment.status) ? 'success' : ['NO_SHOW', 'CANCELLED'].includes(appointment.status) ? 'danger' : ['WAITING', 'IN_CONSULTATION'].includes(appointment.status) ? 'info' : 'neutral'} className="shrink-0 capitalize">
                         {(appointment.status === 'CHECKED_IN' ? 'ARRIVED' : appointment.status.replaceAll('_', ' ')).toLowerCase()}
@@ -1013,7 +1122,7 @@ export function AppointmentsView() {
                   ))}
                 </div>
               ) : (
-                <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">No appointments on this date.</div>
+                <div className="rounded-card border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">No appointments on this date.</div>
               )}
             </div>
           </Card>
@@ -1021,8 +1130,8 @@ export function AppointmentsView() {
       ) : null}
 
       {selectedAppointment ? (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/30 p-4">
-          <Card className="mx-auto max-w-3xl">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Appointment details">
+          <Card className="mx-auto my-[5vh] max-w-3xl shadow-popover">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-semibold">
@@ -1041,7 +1150,7 @@ export function AppointmentsView() {
                 Close
               </Button>
             </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <dl className="mt-5 grid gap-3 sm:grid-cols-2">
               <AppointmentDetail label="Mobile" value={selectedAppointment.lead?.mobile ?? '-'} />
               <AppointmentDetail label="Branch" value={selectedAppointment.branch?.name ?? '-'} />
               <AppointmentDetail
@@ -1065,12 +1174,18 @@ export function AppointmentsView() {
                 value={optionLabel(sourceOptions, selectedAppointment.lead?.source as 'PHONE_CALL' | 'WEBSITE' | 'WALK_IN' | undefined)}
               />
               <AppointmentDetail label="Notes" value={selectedAppointment.notes ?? '-'} />
-            </div>
+            </dl>
             <div className="mt-5 flex flex-wrap gap-2">
-              {isReceptionist || session?.user.role === 'ADMIN' ? <Button type="button" onClick={() => startEdit(selectedAppointment)}>
+              {canBookAppointment ? <Button type="button" onClick={() => startEdit(selectedAppointment)}>
                 <RotateCcw className="size-4" />
                 Edit / reschedule
               </Button> : null}
+              {resolveAppointmentPatientId(selectedAppointment) ? <Button type="button" variant="secondary" onClick={() => {
+                const patientId = resolveAppointmentPatientId(selectedAppointment);
+                if (!patientId) return;
+                setSelectedAppointment(null);
+                setSelectedPatientId(patientId);
+              }}>View patient profile</Button> : null}
               <DeleteRecordButton kind="appointment" id={selectedAppointment.id} what="appointment" className="h-10 px-4 text-sm" name={`${selectedAppointment.lead?.name ?? 'Appointment'} · ${formatDate(localDateKey(new Date(selectedAppointment.appointmentAt)))} ${formatTime(selectedAppointment.appointmentAt)}`} onDeleted={() => setSelectedAppointment(null)} />
             </div>
           </Card>
@@ -1084,7 +1199,7 @@ export function AppointmentsView() {
           aria-modal="true"
           aria-label="Patient master record"
         >
-          <div className="mx-auto flex h-full max-w-[1600px] flex-col overflow-hidden rounded-2xl bg-background shadow-2xl">
+          <div className="mx-auto flex h-full max-w-[1600px] flex-col overflow-hidden rounded-dialog bg-background shadow-popover">
             <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3 sm:px-6">
               <div>
                 <h2 className="font-semibold">Patient master record</h2>
@@ -1109,12 +1224,12 @@ export function AppointmentsView() {
 
       {showAppointmentForm || editingAppointment ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="appointment-form-title">
-          <Card className="mx-auto max-w-5xl shadow-2xl sm:p-6">
+          <Card className="mx-auto max-w-5xl shadow-popover sm:p-6">
             <h2 id="appointment-form-title" className="border-b border-border pb-4 text-xl font-semibold">
-              {editingAppointment ? 'Reschedule Appointment' : selectedLeadForBooking ? 'Book Proposed Lead' : 'Create New Appointment'}
+              {editingAppointment ? 'Edit Appointment' : selectedLeadForBooking ? 'Book Proposed Lead' : 'Create New Appointment'}
             </h2>
             {selectedLeadForBooking ? (
-              <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">
+              <div className="mt-3 rounded-control border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">
                 Booking appointment for {selectedLeadForBooking.name}. Saving this form will move the lead out of the active lead pipeline.
               </div>
             ) : null}
@@ -1122,14 +1237,18 @@ export function AppointmentsView() {
               <input type="hidden" {...form.register('leadId')} />
               <label className="order-2 block space-y-2">
                 <span className="text-sm font-medium">Source</span>
-                <Select {...form.register('source')} disabled={Boolean(editingAppointment)}>
+                <Select {...form.register('source')}>
                   <option value="">Select source</option>
+                  {editingAppointment?.lead?.source && !sourceOptions.some((option) => option.value === editingAppointment.lead?.source) ? (
+                    <option value={editingAppointment.lead.source}>{optionLabel([], editingAppointment.lead.source)}</option>
+                  ) : null}
                   {sourceOptions.map((source) => (
                     <option key={source.value} value={source.value}>
                       {source.label}
                     </option>
                   ))}
                 </Select>
+                {form.formState.errors.source ? <span role="alert" className="text-xs text-danger">{form.formState.errors.source.message}</span> : null}
               </label>
               {formResourceType === 'TREATMENT_ROOM' ? (
                 <label className="order-10 block space-y-2">
@@ -1151,7 +1270,7 @@ export function AppointmentsView() {
                     ))}
                   </Select>
                   {form.formState.errors.roomNumber ? (
-                    <span className="text-xs text-red-600">
+                    <span className="text-xs text-danger">
                       {form.formState.errors.roomNumber.message}
                     </span>
                   ) : null}
@@ -1217,7 +1336,7 @@ export function AppointmentsView() {
                     ) : null}
                   </Select>
                   {packageMastersQuery.isError ? (
-                    <span className="text-xs text-red-600">Treatment rates could not be loaded. Please try again.</span>
+                    <span className="text-xs text-danger">Treatment rates could not be loaded. Please try again.</span>
                   ) : null}
                 </label>
               ) : null}
@@ -1226,23 +1345,22 @@ export function AppointmentsView() {
                 <Input
                   placeholder="Full name"
                   {...form.register('name')}
-                  disabled={Boolean(editingAppointment)}
                 />
+                {form.formState.errors.name ? <span role="alert" className="text-xs text-danger">{form.formState.errors.name.message}</span> : null}
               </label>
               <label className="order-6 block space-y-2">
                 <span className="text-sm font-medium">Mobile</span>
                 <Input
                   placeholder="Mobile number"
                   {...form.register('mobile')}
-                  disabled={Boolean(editingAppointment)}
                 />
+                {form.formState.errors.mobile ? <span role="alert" className="text-xs text-danger">{form.formState.errors.mobile.message}</span> : null}
               </label>
               <label className="order-7 block space-y-2">
                 <span className="text-sm font-medium">Address</span>
                 <Input
                   placeholder="Address"
                   {...form.register('address')}
-                  disabled={Boolean(editingAppointment)}
                 />
               </label>
               <label className="order-1 block space-y-2">
@@ -1268,6 +1386,7 @@ export function AppointmentsView() {
                     </option>
                   ))}
                 </Select>
+                {form.formState.errors.branchId ? <span role="alert" className="text-xs text-danger">{form.formState.errors.branchId.message}</span> : null}
               </label>
               <label className="order-4 block space-y-2">
                 <span className="text-sm font-medium">Appointment type</span>
@@ -1282,12 +1401,13 @@ export function AppointmentsView() {
               <label className="order-3 block space-y-2">
                 <span className="text-sm font-medium">Date and time</span>
                 <Input type="datetime-local" {...form.register('appointmentAt')} />
+                {form.formState.errors.appointmentAt ? <span role="alert" className="text-xs text-danger">{form.formState.errors.appointmentAt.message}</span> : null}
               </label>
-              {createAppointment.error || updateAppointment.error ? (
-                <div className="order-[19] rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 lg:col-span-3">
-                  <div className="font-semibold">{bookingProblem?.title ?? 'Appointment could not be booked'}</div>
+              {bookingError ? (
+                <div className="order-[19] rounded-card border border-danger/30 bg-danger-soft p-4 text-sm text-danger lg:col-span-3">
+                  <div className="font-semibold">{bookingProblem?.title ?? (editingAppointment ? 'Appointment could not be updated' : 'Appointment could not be booked')}</div>
                   <p className="mt-1">{bookingProblem?.reason ?? 'Please review the appointment details and try again.'}</p>
-                  <p className="mt-1 text-red-700">{bookingProblem?.guidance}</p>
+                  <p className="mt-1 text-danger">{bookingProblem?.guidance}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {bookingProblem?.kind === 'availability' ? (
                       <>
@@ -1437,36 +1557,36 @@ function AppointmentList({
       {appointments.map((appointment) => (
         <div
           key={appointment.id}
-          className="grid cursor-pointer gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-muted/50 lg:grid-cols-[90px_1fr_180px_180px] lg:items-center"
-          onClick={() => onSelect(appointment)}
+          className="grid gap-3 rounded-dialog border border-border bg-surface p-3.5 transition-colors hover:border-primary/30 sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center"
         >
-          <div className="flex items-center gap-2 font-semibold">
-            <Clock className="size-4 text-primary" />
-            {formatTime(appointment.appointmentAt)}
-          </div>
-          <div>
-            <div className="font-medium">{appointment.lead?.name ?? 'Patient'}</div>
-            <div className="text-xs text-muted-foreground">
-              {appointment.lead?.mobile} - {appointment.branch?.name} -{' '}
-              {appointment.lead?.source?.replace('_', ' ')}
-              {appointment.resourceType === 'TREATMENT_ROOM'
-                ? ` - Room ${appointment.roomNumber}`
-                : ' - Consultation'}
-            </div>
-          </div>
+          <button type="button" className="flex min-w-0 items-start gap-3 rounded-control text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:gap-4" onClick={() => onSelect(appointment)} aria-label={`View appointment for ${appointment.lead?.name ?? 'Patient'}`}>
+            <span className="flex min-w-[92px] shrink-0 items-center gap-2 rounded-card bg-primary-soft px-3 py-2 text-sm font-semibold tabular-nums text-primary">
+              <Clock className="size-4 shrink-0" aria-hidden />
+              {formatTime(appointment.appointmentAt)}
+            </span>
+            <span className="min-w-0 py-0.5">
+              <span className="block text-[15px] font-semibold leading-6 text-foreground [overflow-wrap:anywhere]">{appointment.lead?.name ?? 'Patient'}</span>
+              <span className="mt-1 flex flex-wrap gap-1.5 text-xs leading-5 text-muted-foreground [&>span]:rounded-control [&>span]:bg-muted/60 [&>span]:px-1.5">
+                {appointment.lead?.mobile ? <span>{appointment.lead.mobile}</span> : null}
+                {appointment.branch?.name ? <span>{appointment.branch.name}</span> : null}
+                {appointment.lead?.source ? <span className="capitalize">{appointment.lead.source.replaceAll('_', ' ').toLowerCase()}</span> : null}
+                <span>{appointment.resourceType === 'TREATMENT_ROOM' ? `Room ${appointment.roomNumber}` : 'Consultation'}</span>
+              </span>
+            </span>
+          </button>
           <AppointmentWorkflowActions
             appointment={appointment}
             onReschedule={() => onEdit(appointment)}
             onAction={(action) => onAction(appointment, action)}
             showActionDropdown={false}
           />
-          <div className="flex lg:justify-end" onClick={(event) => event.stopPropagation()}>
+          <div className="flex lg:justify-end">
             <DeleteRecordButton kind="appointment" id={appointment.id} what="appointment" name={`${appointment.lead?.name ?? 'Patient'} · ${formatDate(localDateKey(new Date(appointment.appointmentAt)))} ${formatTime(appointment.appointmentAt)}`} />
           </div>
         </div>
       ))}
       {!appointments.length ? (
-        <div className="rounded-md border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+        <div className="rounded-control border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
           No appointments found.
         </div>
       ) : null}
@@ -1487,10 +1607,5 @@ function AppointmentWorkflowActions({ appointment, onReschedule, onAction, showA
 }
 
 function AppointmentDetail({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="min-w-0 rounded-md border border-border p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 whitespace-pre-wrap text-sm font-medium [overflow-wrap:anywhere]">{value}</div>
-    </div>
-  );
+  return <DetailField label={label} value={value} />;
 }

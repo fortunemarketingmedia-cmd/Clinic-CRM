@@ -94,7 +94,7 @@ export function HifuFaceNeckChart({ values, onChange, className }: { values: Rec
     {hifuBoxes.map(([id, left, top, width, height]) => {
       const style = { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, fontSize: '1.2cqw' };
       return onChange
-        ? <input key={id} value={values[id] ?? ''} onChange={(event) => onChange(id, event.target.value)} inputMode="decimal" maxLength={12} autoComplete="off" aria-label={`KJ for ${describeHifuBox(id)}`} title={describeHifuBox(id)} className="absolute rounded-[3px] border border-[#9e8c91] bg-white p-0 text-center font-semibold leading-none text-[#241417] outline-none focus:border-primary focus:ring-2 focus:ring-primary/30" style={style} />
+        ? <input key={id} value={values[id] ?? ''} onChange={(event) => onChange(id, event.target.value)} inputMode="decimal" maxLength={12} autoComplete="off" aria-label={`KJ for ${describeHifuBox(id)}`} title={describeHifuBox(id)} className="absolute rounded-[3px] border border-[#9e8c91] bg-surface p-0 text-center font-semibold leading-none text-[#241417] outline-none focus:border-primary focus:ring-2 focus:ring-primary/30" style={style} />
         : <span key={id} title={describeHifuBox(id)} className="absolute grid place-items-center overflow-hidden whitespace-nowrap font-semibold leading-none text-[#241417]" style={style}>{values[id] ?? ''}</span>;
     })}
   </div>;

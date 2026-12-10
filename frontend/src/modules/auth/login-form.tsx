@@ -57,16 +57,16 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-md border-primary/10 shadow-lg shadow-primary/5">
+    <Card className="w-full max-w-md border-white p-7 shadow-popover sm:p-9">
       <div className="mb-6">
-        <div className="mb-5 flex h-16 items-center justify-center rounded-md border border-border bg-white p-2">
+        <div className="mb-7 flex h-16 items-center justify-center rounded-dialog bg-muted p-2">
           <img
             alt="Revive Clinic"
             className="h-full w-full object-contain"
             src="/revive-logo.png"
           />
         </div>
-        <h1 className="text-2xl font-semibold">Revive Clinic CRM</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.035em]">Revive Clinic CRM</h1>
         <p className="mt-1 text-sm text-muted-foreground">Sign in to manage clinic operations.</p>
       </div>
 
@@ -83,7 +83,7 @@ export function LoginForm() {
         }
       >
         {mfaRequired ? (
-          <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
+          <div className="rounded-control border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
             Enter the six-digit code from your authenticator app.
           </div>
         ) : null}
@@ -96,7 +96,7 @@ export function LoginForm() {
                 <Input className="pl-9" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} {...form.register('email')} />
               </div>
               {form.formState.errors.email ? (
-                <span className="text-xs text-red-600">{form.formState.errors.email.message}</span>
+                <span className="text-xs text-danger">{form.formState.errors.email.message}</span>
               ) : null}
             </label>
           </>
@@ -125,12 +125,12 @@ export function LoginForm() {
             <Input className="pl-9" type="password" autoComplete="current-password" {...form.register('password')} />
           </div>
           {form.formState.errors.password ? (
-            <span className="text-xs text-red-600">{form.formState.errors.password.message}</span>
+            <span className="text-xs text-danger">{form.formState.errors.password.message}</span>
           ) : null}
         </label>
 
         {error ? (
-          <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+          <div className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div>
         ) : null}
 
         <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>

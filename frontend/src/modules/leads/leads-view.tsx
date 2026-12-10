@@ -1,5 +1,7 @@
 'use client';
 
+import { Table, TableHead, TableCell } from '@/components/ui/table';
+
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, AlertCircle, Edit3, FileSpreadsheet, Link2, Megaphone, Plus, Search, Target, TrendingUp, UserRoundCheck, Users, X } from 'lucide-react';
@@ -14,6 +16,7 @@ import { StatusBadge, leadStatusTone } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
+import { DetailField } from '@/components/ui/detail-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -498,7 +501,7 @@ export function LeadsView() {
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {leadAnalytics.campaignRows.length ? (
                 leadAnalytics.campaignRows.map((campaign) => (
-                  <div key={`${campaign.platform}-${campaign.label}`} className="rounded-md border border-border p-3">
+                  <div key={`${campaign.platform}-${campaign.label}`} className="rounded-control border border-border p-3">
                     <div className="text-xs font-medium text-muted-foreground">{campaign.platform === 'GOOGLE' ? 'Google Ads' : 'Meta Ads'}</div>
                     <div className="mt-1 text-sm font-semibold">{campaign.label}</div>
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
@@ -511,7 +514,7 @@ export function LeadsView() {
                   </div>
                 ))
               ) : (
-                <div className="rounded-md border border-dashed border-border py-8 text-center text-sm text-muted-foreground sm:col-span-2">
+                <div className="rounded-control border border-dashed border-border py-8 text-center text-sm text-muted-foreground sm:col-span-2">
                   Campaign data will appear as soon as Google or Meta starts sending leads.
                 </div>
               )}
@@ -521,7 +524,7 @@ export function LeadsView() {
           {isStaff ? (
             <Card className="xl:col-span-2">
               <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <div className="flex size-10 items-center justify-center rounded-control bg-primary text-primary-foreground">
                   <TrendingUp className="size-5" />
                 </div>
                 <div>
@@ -540,24 +543,24 @@ export function LeadsView() {
 
       {showLeadForm || editingLead ? (
         <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/45 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="lead-form-title" onMouseDown={(event) => { if (event.target === event.currentTarget) { setShowLeadForm(false); resetCreateForm(); } }}>
-        <Card className="mx-auto max-w-3xl shadow-2xl">
+        <Card className="mx-auto max-w-3xl shadow-popover">
           <div className="flex items-start justify-between gap-4 border-b border-border pb-4"><div><h2 id="lead-form-title" className="text-xl font-semibold">{editingLead ? 'Edit Lead' : 'Add New Lead'}</h2><p className="mt-1 text-sm text-muted-foreground">{editingLead ? 'Update the lead contact and treatment interest.' : 'Capture the essential details for a new enquiry.'}</p></div><Button type="button" variant="secondary" className="w-10 shrink-0 px-0" aria-label="Close lead form" onClick={() => { setShowLeadForm(false); resetCreateForm(); }}><X className="size-4" /></Button></div>
 
           <form className="mt-5 grid gap-4 md:grid-cols-2 " onSubmit={form.handleSubmit(onSubmit)}>
             <div className="grid gap-3 sm:grid-cols-2 md:col-span-2 ">
               <label className="block space-y-2">
-                <span className="text-sm font-medium">Name <span className="text-red-600" aria-hidden>*</span></span>
+                <span className="text-sm font-medium">Name <span className="text-danger" aria-hidden>*</span></span>
                 <Input {...form.register('name')} />
                 {form.formState.errors.name ? (
-                  <span className="text-xs text-red-600">{form.formState.errors.name.message}</span>
+                  <span className="text-xs text-danger">{form.formState.errors.name.message}</span>
                 ) : null}
               </label>
 
               <label className="block space-y-2">
-                <span className="text-sm font-medium">Mobile <span className="text-red-600" aria-hidden>*</span></span>
+                <span className="text-sm font-medium">Mobile <span className="text-danger" aria-hidden>*</span></span>
                 <Input {...form.register('mobile')} />
                 {form.formState.errors.mobile ? (
-                  <span className="text-xs text-red-600">{form.formState.errors.mobile.message}</span>
+                  <span className="text-xs text-danger">{form.formState.errors.mobile.message}</span>
                 ) : null}
               </label>
             </div>
@@ -568,7 +571,7 @@ export function LeadsView() {
             </label>
 
             {duplicateMatches && (duplicateMatches.leads.length || duplicateMatches.patients.length) ? (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2 ">
+              <div className="rounded-control border border-warning/30 bg-warning-soft p-3 text-sm text-warning md:col-span-2 ">
                 <div className="font-semibold">Existing record found</div>
                 <div className="mt-2 space-y-1">
                   {duplicateMatches.patients.map((patient) => (
@@ -612,7 +615,7 @@ export function LeadsView() {
             </label>
 
             {createLead.error || updateLead.error ? (
-              <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2 ">
+              <div className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger md:col-span-2 ">
                 {createLead.error?.message ?? updateLead.error?.message}
               </div>
             ) : null}
@@ -704,68 +707,68 @@ export function LeadsView() {
 
           {activeTab === 'ARCHIVED' ? <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4"><Select aria-label="Closed outcome" value={archiveOutcome} onChange={(event) => setArchiveOutcome(event.target.value)}><option value="">Closed won & lost</option><option value="WON">Closed won</option><option value="LOST">Closed lost</option></Select><Select aria-label="Assigned staff" value={archiveOwner} onChange={(event) => setArchiveOwner(event.target.value)}><option value="">All assigned staff</option>{Array.from(new Map((leadsQuery.data?.data ?? []).filter((lead) => lead.owner).map((lead) => [lead.owner!.id, lead.owner!])).values()).map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}</Select><Input aria-label="Treatment or service" placeholder="Treatment or service" value={archiveTreatment} onChange={(event) => setArchiveTreatment(event.target.value)} /><Input aria-label="Lost reason" placeholder="Lost reason" value={archiveLostReason} onChange={(event) => setArchiveLostReason(event.target.value)} /></div> : null}
 
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="min-w-[760px] w-full border-collapse text-left text-sm">
+          <div className="overflow-x-auto rounded-control border border-border">
+            <Table className="min-w-[760px] w-full border-collapse text-left text-sm">
               <thead className="bg-muted text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Mobile / Source</th>
-                  <th className="px-4 py-3 font-medium">Branch</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Edit / delete</th>
+                  <TableHead className="px-4 py-3 font-medium">Name</TableHead>
+                  <TableHead className="px-4 py-3 font-medium">Mobile / Source</TableHead>
+                  <TableHead className="px-4 py-3 font-medium">Branch</TableHead>
+                  <TableHead className="px-4 py-3 font-medium">Status</TableHead>
+                  <TableHead className="px-4 py-3 font-medium">Edit / delete</TableHead>
                 </tr>
               </thead>
 
               <tbody>
                 {leads.map((lead) => (
                   <tr key={lead.id} className="cursor-pointer border-t border-border hover:bg-muted/50" onClick={() => setSelectedLead(lead)}>
-                    <td className="px-4 py-3 font-medium">
+                    <TableCell className="px-4 py-3 font-medium">
                       <button type="button" className="text-left hover:text-primary" onClick={() => setSelectedLead(lead)}>{lead.name}</button>
                       <div className="text-xs text-muted-foreground">
                         {lead.priority ?? 'MEDIUM'} - {lead.interestedTreatment ?? 'No treatment set'}
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="px-4 py-3">
                       <div className="text-muted-foreground">{lead.mobile}</div>
                       <div className="text-xs text-muted-foreground">{lead.email ?? '-'}</div>
                       <div className="text-xs text-muted-foreground">{sourceLabel(lead.source)}</div>
-                    </td>
-                    <td className="px-4 py-3">{lead.branch?.name ?? 'Branch'}</td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="px-4 py-3">{lead.branch?.name ?? 'Branch'}</TableCell>
+                    <TableCell className="px-4 py-3">
                       <StatusBadge tone={leadStatusTone(lead.status)}>
                         {leadStatuses.find((leadStatus) => leadStatus.value === lead.status)?.label ?? lead.status.replaceAll('_', ' ')}
                       </StatusBadge>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="px-4 py-3">
                       <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
                         <Button type="button" variant="secondary" aria-label="Edit lead" title="Edit lead" className="w-10 px-0" onClick={() => startEdit(lead)}>
                           <Edit3 className="size-4" />
                         </Button>
                         <DeleteRecordButton kind="lead" id={lead.id} what="lead" name={`${lead.name} · ${lead.mobile}`} iconOnly className="h-10 w-10 px-0" warning="Its open follow-ups, tasks and upcoming appointments are removed as well." />
                       </div>
-                    </td>
+                    </TableCell>
                   </tr>
                 ))}
 
                 {leadsQuery.isError ? (
                   <tr>
-                    <td className="px-4 py-8" colSpan={5}>
+                    <TableCell className="px-4 py-8" colSpan={5}>
                       <EmptyState icon={AlertCircle} title="Leads could not be loaded" description="Check your connection and try again." action={<Button type="button" variant="secondary" onClick={() => void leadsQuery.refetch()}>Try again</Button>} />
-                    </td>
+                    </TableCell>
                   </tr>
                 ) : !leadsQuery.isLoading && leads.length === 0 ? (
                   <tr>
-                    <td className="px-4 py-8" colSpan={5}>
+                    <TableCell className="px-4 py-8" colSpan={5}>
                       <EmptyState icon={Users} title="No leads found" description="Try changing the filters, or add a new lead." />
-                    </td>
+                    </TableCell>
                   </tr>
                 ) : null}
 
                 {leadsQuery.isLoading ? (
-                  Array.from({ length: 7 }, (_, row) => <tr key={row} className="border-t border-border">{Array.from({ length: 5 }, (_, column) => <td key={column} className="px-4 py-4"><Skeleton className={column === 0 ? 'h-5 w-32' : 'h-4 w-24'} /></td>)}</tr>)
+                  Array.from({ length: 7 }, (_, row) => <tr key={row} className="border-t border-border">{Array.from({ length: 5 }, (_, column) => <TableCell key={column} className="px-4 py-4"><Skeleton className={column === 0 ? 'h-5 w-32' : 'h-4 w-24'} /></TableCell>)}</tr>)
                 ) : null}
               </tbody>
-            </table>
+            </Table>
           </div>
           <PaginationControls meta={leadsQuery.data?.meta} onPageChange={setPage} />
         </Card>
@@ -793,7 +796,7 @@ export function LeadsView() {
               </div>
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Detail label="Priority" value={selectedLead.priority ?? 'MEDIUM'} />
               <Detail label="Status" value={selectedLead.status.replace('_', ' ')} />
               <Detail label="Interested treatment" value={selectedLead.interestedTreatment ?? '-'} />
@@ -802,13 +805,13 @@ export function LeadsView() {
               <Detail label="Email" value={selectedLead.email ?? '-'} />
               <Detail label="Campaign" value={selectedLead.adLeads?.[0]?.campaignName ?? '-'} />
               <Detail label="Follow-up notes" value={selectedLead.followupNotes ?? '-'} className="sm:col-span-2 lg:col-span-4" />
-            </div>
+            </dl>
 
             <div className="mt-6">
               <h3 className="font-semibold">Timeline</h3>
               <div className="mt-3 space-y-3">
                 {selectedLeadTimelineQuery.data?.data.map((event) => (
-                  <div key={event.id} className="rounded-md border border-border p-3 text-sm">
+                  <div key={event.id} className="rounded-control border border-border p-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0 font-medium [overflow-wrap:anywhere]">{event.title}</div>
                       <div className="text-xs text-muted-foreground">{formatDateTime(event.createdAt)}</div>
@@ -817,7 +820,7 @@ export function LeadsView() {
                   </div>
                 ))}
                 {!selectedLeadTimelineQuery.isLoading && selectedLeadTimelineQuery.data?.data.length === 0 ? (
-                  <div className="rounded-md border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+                  <div className="rounded-control border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
                     No timeline events yet.
                   </div>
                 ) : null}
@@ -833,7 +836,7 @@ export function LeadsView() {
 
 function Endpoint({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-muted/40 p-3 text-sm">
+    <div className="rounded-control border border-border bg-muted/40 p-3 text-sm">
       <div className="flex items-center gap-2 font-medium">
         <Link2 className="size-4 text-primary" />
         {label}
@@ -845,7 +848,7 @@ function Endpoint({ label, value }: { label: string; value: string }) {
 
 function Metric({ label, value, suffix = '' }: { label: string; value: number; suffix?: string }) {
   return (
-    <div className="rounded-md border border-border bg-white p-3">
+    <div className="rounded-control border border-border bg-surface p-3">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1 text-xl font-semibold">{value}{suffix}</div>
     </div>
@@ -853,10 +856,5 @@ function Metric({ label, value, suffix = '' }: { label: string; value: number; s
 }
 
 function Detail({ label, value, className = '' }: { label: string; value: string | number; className?: string }) {
-  return (
-    <div className={`min-w-0 rounded-md border border-border p-3 ${className}`}>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 min-w-0 whitespace-pre-wrap text-sm font-medium [overflow-wrap:anywhere]">{value}</div>
-    </div>
-  );
+  return <DetailField label={label} value={value} className={className} />;
 }

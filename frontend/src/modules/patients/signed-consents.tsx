@@ -59,50 +59,50 @@ export function SignedConsentDocument({ record, patient, className }: { record: 
       <Button type="button" variant="secondary" className="h-8 px-3 text-xs" disabled={pdf.isPending} onClick={print}><Printer className="size-3.5" />Print</Button>
       <Button type="button" variant="secondary" className="h-8 px-3 text-xs" disabled={pdf.isPending} onClick={download}><Download className="size-3.5" />{pdf.isPending ? 'Preparing…' : 'Download PDF'}</Button>
     </div>
-    {pdf.isError ? <p role="alert" className="pb-2 text-right text-xs text-red-700">{pdf.error.message}</p> : null}
-    <article className="mx-auto w-full max-w-[720px] rounded-xl border bg-white px-5 py-7 text-[#263743] shadow-sm sm:px-10">
+    {pdf.isError ? <p role="alert" className="pb-2 text-right text-xs text-danger">{pdf.error.message}</p> : null}
+    <article className="mx-auto w-full max-w-[720px] rounded-card border bg-surface px-5 py-7 text-paper-ink shadow-card sm:px-10">
       <header className="text-center">
         <img src="/revive-logo.png" alt="Revive Skin & Hair Clinic, Laser Center" className="mx-auto h-16 w-auto object-contain sm:h-20" />
         <h3 className="mx-auto mt-4 max-w-xl text-base font-bold uppercase leading-snug tracking-wide sm:text-lg">{record.template.name}</h3>
-        <div className="mx-auto mt-3 h-px w-3/5 bg-[#263743]" />
-        <p className="mt-2 text-[11px] text-neutral-500">Version {record.templateVersion}</p>
+        <div className="mx-auto mt-3 h-px w-3/5 bg-paper-ink" />
+        <p className="mt-2 text-xs text-paper-muted">Version {record.templateVersion}</p>
       </header>
-      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-[#263743]/70 px-4 py-3.5 text-sm sm:grid-cols-3">
+      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 rounded-control border border-paper-ink/70 px-4 py-3.5 text-sm sm:grid-cols-3">
         <PaperField label="Name of Patient" value={`${patient.fullName} (${patient.patientNo})`} className="col-span-2 sm:col-span-3" />
         <PaperField label="Date" value={signedDay} />
         <PaperField label="Age" value={patient.age != null ? `${patient.age} years` : 'Not recorded'} />
         <PaperField label="Sex" value={patient.sex ? patient.sex.charAt(0) + patient.sex.slice(1).toLowerCase() : 'Not recorded'} />
-        {record.treatmentName ? <PaperField label="Treatment" value={record.treatmentName} className="col-span-2 border-t border-neutral-200 pt-3 sm:col-span-3" /> : null}
+        {record.treatmentName ? <PaperField label="Treatment" value={record.treatmentName} className="col-span-2 border-t border-paper-rule pt-3 sm:col-span-3" /> : null}
       </dl>
       <div className="mt-5 space-y-1">{blocks.map((block, index) => {
         if (block.kind === 'heading') return <h4 key={index} className="pt-3 text-xs font-bold uppercase tracking-wider text-primary">{block.text}</h4>;
-        if (block.kind === 'paragraph') return <p key={index} className="px-1 pt-1 text-[15px] leading-relaxed text-neutral-700">{block.text}</p>;
+        if (block.kind === 'paragraph') return <p key={index} className="px-1 pt-1 text-[15px] leading-relaxed text-paper-ink">{block.text}</p>;
         return <div key={index} className="flex items-start gap-3 px-2 py-1.5 text-[15px] leading-relaxed"><span aria-label="Acknowledged" className="mt-1 grid size-[18px] shrink-0 place-items-center rounded border-2 border-primary bg-primary text-white"><Check className="size-3" strokeWidth={3} /></span><span>{block.text}</span></div>;
       })}</div>
-      <p className="mt-4 text-xs italic text-neutral-500">Each statement above was read, understood and individually acknowledged by the patient before signing.</p>
-      <div className="mt-6 grid gap-6 border-t border-dashed border-neutral-300 pt-6 sm:grid-cols-2">
+      <p className="mt-4 text-xs italic text-paper-muted">Each statement above was read, understood and individually acknowledged by the patient before signing.</p>
+      <div className="mt-6 grid gap-6 border-t border-dashed border-paper-rule pt-6 sm:grid-cols-2">
         <SignatureBlock title="Signature of Patient" name={record.signerName} signature={patientSignature} date={signedDay} />
         {record.doctorName ? <SignatureBlock title="Signature of Doctor" name={record.doctorName} signature={doctorSignature} date={signedDay} alignRight /> : null}
       </div>
-      {record.status === 'PENDING' ? <p className="mt-5 rounded-md bg-amber-50 p-3 text-sm text-amber-800">Patient signature received. This consent becomes complete after the treating doctor countersigns it.</p> : null}
-      {record.status === 'WITHDRAWN' ? <p className="mt-5 rounded-md bg-red-50 p-3 text-sm text-red-700">Withdrawn{record.withdrawnAt ? ` on ${formatConsentDate(record.withdrawnAt)}` : ''}{record.withdrawalReason ? `: ${record.withdrawalReason}` : ''}</p> : null}
-      <p className="mt-6 text-center text-[11px] text-neutral-500">Digitally signed {formatConsentDate(record.signedAt)} · Immutable consent record</p>
+      {record.status === 'PENDING' ? <p className="mt-5 rounded-control bg-warning-soft p-3 text-sm text-warning">Patient signature received. This consent becomes complete after the treating doctor countersigns it.</p> : null}
+      {record.status === 'WITHDRAWN' ? <p className="mt-5 rounded-control bg-danger-soft p-3 text-sm text-danger">Withdrawn{record.withdrawnAt ? ` on ${formatConsentDate(record.withdrawnAt)}` : ''}{record.withdrawalReason ? `: ${record.withdrawalReason}` : ''}</p> : null}
+      <p className="mt-6 text-center text-xs text-paper-muted">Digitally signed {formatConsentDate(record.signedAt)} · Immutable consent record</p>
     </article>
   </div>;
 }
 
 function PaperField({ label, value, className }: { label: string; value: string; className?: string }) {
-  return <div className={className}><dt className="text-[11px] text-neutral-500">{label}</dt><dd className="font-semibold">{value}</dd></div>;
+  return <div className={className}><dt className="text-xs text-paper-muted">{label}</dt><dd className="font-semibold">{value}</dd></div>;
 }
 
 function SignatureBlock({ title, name, signature, date, alignRight = false }: { title: string; name: string; signature: { url: string; failed: boolean }; date: string; alignRight?: boolean }) {
   return <div className={cn(alignRight && 'sm:text-right')}>
     <div className={cn('flex h-20 items-end', alignRight && 'sm:justify-end')}>
-      {signature.url ? <img src={signature.url} alt={`${title}: ${name}`} className="max-h-20 max-w-[220px] object-contain" /> : <span className="text-xs text-neutral-400">{signature.failed ? 'Signature stored in the signed PDF' : 'Loading signature…'}</span>}
+      {signature.url ? <img src={signature.url} alt={`${title}: ${name}`} className="max-h-20 max-w-[220px] object-contain" /> : <span className="text-xs text-paper-muted">{signature.failed ? 'Signature stored in the signed PDF' : 'Loading signature…'}</span>}
     </div>
-    <div className="mt-1 border-t border-dotted border-neutral-400 pt-1.5 font-semibold">{title}</div>
+    <div className="mt-1 border-t border-dotted border-paper-rule pt-1.5 font-semibold">{title}</div>
     <div className="text-sm">{name}</div>
-    <div className="text-xs text-neutral-500">Date: {date}</div>
+    <div className="text-xs text-paper-muted">Date: {date}</div>
   </div>;
 }
 
@@ -117,7 +117,7 @@ export function SignedConsentViewer({ record, patient, onClose }: { record: Cons
   // Portalled to <body>: page-transition wrappers apply transforms that would otherwise trap position: fixed.
   return createPortal(<div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Signed consent">
     <button type="button" aria-label="Close signed consent" className="absolute inset-0 bg-black/40 animate-fade-in" onClick={onClose} />
-    <div className="relative flex h-full w-full max-w-[860px] flex-col bg-background shadow-2xl animate-drawer-in">
+    <div className="relative flex h-full w-full max-w-[860px] flex-col bg-background shadow-popover animate-drawer-in">
       <header className="flex items-start justify-between gap-3 border-b bg-surface px-5 py-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2"><p className="text-xs font-semibold uppercase tracking-wider text-primary">{record.status === 'PENDING' ? 'Patient-signed consent' : 'Signed consent'}</p><ConsentStatusChip status={record.status} /></div>
@@ -140,9 +140,9 @@ export function TreatmentConsentsCard({ patient, title = 'Treatments chosen', de
   return <Card>
     <PatientSectionHeader title={title} description={description} icon={FileSignature} accent="consent" action={onOpenTreatmentTab
       ? <Button type="button" variant="secondary" className={patientActionAccent.treatment} onClick={onOpenTreatmentTab}>Choose treatment</Button> : undefined} />
-    <div className="mt-4 divide-y divide-border rounded-xl border border-border">
+    <div className="mt-4 divide-y divide-border rounded-card border border-border">
       {consentsQuery.isLoading ? <div className="h-16 animate-pulse bg-muted/50" /> : null}
-      {consentsQuery.isError ? <p className="p-3 text-sm text-red-700">{consentsQuery.error.message}</p> : null}
+      {consentsQuery.isError ? <p className="p-3 text-sm text-danger">{consentsQuery.error.message}</p> : null}
       {records.map((record) => <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><span className="font-semibold [overflow-wrap:anywhere]">{record.treatmentName ?? record.template.name}</span><ConsentStatusChip status={record.status} /></div>

@@ -27,10 +27,10 @@ export function PatientNotesPanel({ patientId, adding, onCloseAdd }: { patientId
   return <Card className="sm:p-6">
     <PatientSectionHeader title="Patient notes" icon={NotebookPen} accent="notes" />
     {notes.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading notes…</p> : null}
-    {notes.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{notes.error.message}</p> : null}
+    {notes.isError ? <p role="alert" className="mt-3 text-sm text-danger">{notes.error.message}</p> : null}
     {notes.data && !page.total ? <div className="mt-4"><EmptyState title="No patient notes yet" icon={NotebookText} /></div> : null}
     {page.total ? <>
-      <ol className="mt-4 divide-y divide-violet-100 rounded-xl bg-violet-50/70 px-3.5 sm:px-4">
+      <ol className="mt-4 divide-y divide-violet-100 rounded-card bg-violet-50/70 px-3.5 sm:px-4">
         {page.visible.map((item) => <li key={item.id} className="py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">

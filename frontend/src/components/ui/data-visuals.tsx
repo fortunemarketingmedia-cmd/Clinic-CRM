@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 export type ChartDatum = { label: string; value: number; color?: string; secondaryValue?: number };
 export type LineChartDatum = { label: string; [key: string]: string | number };
 
-const palette = ['#176B78', '#D99B38', '#24966F', '#4D9CCB', '#8B7FC7', '#D96370'];
+const palette = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)'];
 
 export function DonutChart({
   data,
@@ -31,7 +31,7 @@ export function DonutChart({
     <div className="flex flex-col gap-5">
       <div
         className="relative mx-auto size-40 shrink-0 rounded-full"
-        style={{ background: data.some((item) => item.value > 0) ? `conic-gradient(${segments.join(',')})` : '#E4ECEE' }}
+        style={{ background: data.some((item) => item.value > 0) ? `conic-gradient(${segments.join(',')})` : 'hsl(var(--muted))' }}
       >
         <div className="absolute inset-5 flex flex-col items-center justify-center rounded-full bg-surface text-center shadow-inner">
           <strong className="text-2xl">{centerValue}</strong>

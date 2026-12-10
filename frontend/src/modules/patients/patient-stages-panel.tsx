@@ -87,7 +87,7 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h4 className={patientSectionHeading}>Sittings</h4>
-        <p className="text-[13px] text-muted-foreground">{chartLabels[chartType]} sitting sheet · {courseSessions.length} recorded{courseSessions.length ? ` · last on ${formatDay(courseSessions.at(-1)?.performedAt ?? courseSessions.at(-1)?.createdAt)}` : ''}</p>
+        <p className="text-sm text-muted-foreground">{chartLabels[chartType]} sitting sheet · {courseSessions.length} recorded{courseSessions.length ? ` · last on ${formatDay(courseSessions.at(-1)?.performedAt ?? courseSessions.at(-1)?.createdAt)}` : ''}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {sittingCount > 1 ? <div className="flex gap-1.5">
@@ -97,13 +97,13 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
         {canStart ? <Button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })}><Plus className="size-4" />Record sitting {nextSitting}</Button> : null}
       </div>
     </div>
-    {!hasConsent ? <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><p><b>Consent required.</b> Sittings can be recorded once the informed consent for this treatment is signed by the patient and the doctor.</p></div> : null}
+    {!hasConsent ? <div className="flex items-start gap-3 rounded-dialog border border-warning/30 bg-warning-soft p-4 text-sm text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><p><b>Consent required.</b> Sittings can be recorded once the informed consent for this treatment is signed by the patient and the doctor.</p></div> : null}
     {sittingCount ? <div ref={track} id={trackId} role="region" aria-label="Recorded sittings" tabIndex={sittingCount > 1 ? 0 : undefined}
       onScroll={updateScroll}
-      className={cn('relative grid min-w-0 grid-flow-col snap-x snap-mandatory items-start gap-4 overflow-x-auto scroll-smooth rounded-2xl pb-3 motion-reduce:scroll-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+      className={cn('relative grid min-w-0 grid-flow-col snap-x snap-mandatory items-start gap-4 overflow-x-auto scroll-smooth rounded-dialog pb-3 motion-reduce:scroll-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
         sittingCount === 1 ? 'auto-cols-[100%]' : 'auto-cols-[88%] md:auto-cols-[70%] xl:auto-cols-[60%]')}>
       {courseSessions.map((session) => <SittingCard key={session.id} session={session} fallbackChart={chartType} canEdit={canRecord} onEdit={() => setEditing(session)} onDeleted={refresh} />)}
-    </div> : <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No sittings recorded for this treatment yet.</p>}
+    </div> : <p className="rounded-dialog border border-dashed border-border py-10 text-center text-sm text-muted-foreground">No sittings recorded for this treatment yet.</p>}
 
     {recording ? <RecordSittingDialog patient={patient} course={recording.course} defaultChart={recording.chart} sittingNumber={recording.sitting} hasConsent onClose={() => setRecording(null)} /> : null}
     {editing ? <RecordSittingDialog patient={patient} course={editing.procedureName} defaultChart={editing.chartType ?? chartType} sittingNumber={editing.sittingNumber ?? 1} hasConsent existing={editing} onClose={() => setEditing(null)} /> : null}
@@ -119,7 +119,7 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
   const hifuValues = session.chartValues ?? {};
   const areas = session.treatmentAreas ?? [];
   const details = [chart === 'OTHER' && !hasShading ? null : session.treatmentArea, session.procedureNotes].filter(Boolean);
-  return <article className="min-w-0 snap-start rounded-2xl border border-border bg-surface p-4 sm:p-5">
+  return <article className="min-w-0 snap-start rounded-dialog border border-border bg-surface p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
         <h5 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{session.sittingName || `${chartLabels[chart]} sitting`}</h5>
@@ -130,8 +130,8 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
       </StatusBadge>
     </div>
     <SavedSittingCharts session={session} fallbackChart={chart} compact />
-    {chart === 'OTHER' ? <div className="mt-4 rounded-xl border border-dashed border-border bg-muted/40 p-4 text-sm"><strong className="font-semibold">Manual sitting</strong><p className={cn('mt-1', !session.treatmentArea && 'text-muted-foreground')}>{session.treatmentArea || 'No manual details entered.'}</p></div> : null}
-    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-3 sm:p-4">
+    {chart === 'OTHER' ? <div className="mt-4 rounded-card border border-dashed border-border bg-muted/40 p-4 text-sm"><strong className="font-semibold">Manual sitting</strong><p className={cn('mt-1', !session.treatmentArea && 'text-muted-foreground')}>{session.treatmentArea || 'No manual details entered.'}</p></div> : null}
+    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-card bg-muted/50 p-3 sm:grid-cols-3 sm:p-4">
       <PatientDetail title="Type" value={chartLabels[chart]} />
       <PatientDetail title="Sitting number" value={session.sittingNumber} />
       <PatientDetail title="Mode" value={mode === 'FREE' ? 'Free' : mode === 'FAST' ? 'Fast' : undefined} />
@@ -149,12 +149,12 @@ function SavedSittingCharts({ session, fallbackChart, compact = false }: { sessi
   const markedAreas = areaSheets.filter((item) => markings[item]?.length);
   const hifuValues = session.chartValues ?? {};
   return <>
-    {markedAreas.length ? <div className={cn('mt-3 grid gap-3', markedAreas.length > 1 && 'grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]')}>{markedAreas.map((item) => <figure key={item} className="rounded-lg border p-2">
+    {markedAreas.length ? <div className={cn('mt-3 grid gap-3', markedAreas.length > 1 && 'grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]')}>{markedAreas.map((item) => <figure key={item} className="rounded-control border p-2">
       <figcaption className="mb-1 text-xs font-medium">{treatmentAreaLabels[item]}</figcaption>
       <ChartDiagram chart={item} markings={markings[item] ?? []} className="mx-auto max-w-[220px]" />
     </figure>)}</div> : null}
     {fallbackChart === 'HIFU' || Object.keys(hifuValues).length ? <section className="mt-3" aria-label="HIFU KJ values">
-      <div className="overflow-x-auto rounded-lg border"><HifuFaceNeckChart values={hifuValues} className={compact ? 'mx-auto max-w-[640px]' : 'min-w-[640px]'} /></div>
+      <div className="overflow-x-auto rounded-control border"><HifuFaceNeckChart values={hifuValues} className={compact ? 'mx-auto max-w-[640px]' : 'min-w-[640px]'} /></div>
     </section> : null}
   </>;
 }
@@ -189,7 +189,7 @@ export function SittingPreviewButton({ session, fallbackChart }: { session: Proc
     <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={() => setOpen(true)}><Eye className="size-3.5" />Preview Sitting</Button>
     {open ? <RecordDialog wide title="Preview Sitting" subtitle={session.sittingName ?? session.procedureName}
       onClose={() => setOpen(false)} footer={<Button type="button" variant="secondary" onClick={() => setOpen(false)}>Done</Button>}>
-      <dl className="grid gap-x-5 gap-y-3 rounded-xl border border-border bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-x-5 gap-y-3 rounded-card border border-border bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-3">
         {details.filter(([, value]) => value).map(([title, value]) => <PatientDetail key={title} title={title} value={value} />)}
       </dl>
       <SavedSittingCharts session={session} fallbackChart={chart} />
@@ -322,7 +322,7 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
 
   return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`Record sitting for ${course}`}>
     <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40 animate-fade-in" onClick={onClose} />
-    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-2xl animate-fade-in', sheet === 'HIFU' ? 'max-w-6xl' : 'max-w-5xl')}>
+    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-dialog bg-background shadow-popover animate-fade-in', sheet === 'HIFU' ? 'max-w-6xl' : 'max-w-5xl')}>
       <header className="flex items-start justify-between gap-3 border-b bg-surface px-5 py-4">
         <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{existing ? 'Edit sitting' : 'Record sitting'}</p><h2 className="text-lg font-semibold">{course}</h2></div>
         <Button type="button" variant="ghost" className="size-9 p-0" onClick={onClose} aria-label="Close"><X className="size-5" /></Button>
@@ -330,10 +330,10 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
       <div className={cn('grid min-h-0 flex-1 gap-5 overflow-y-auto p-5', sheet !== 'HIFU' && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]')}>
         <section>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-0.5 rounded-lg border bg-surface p-0.5" role="radiogroup" aria-label="Treatment charts">
+            <div className="flex flex-wrap gap-0.5 rounded-control border bg-surface p-0.5" role="radiogroup" aria-label="Treatment charts">
               {([...(/^hifu\b/i.test(course) || defaultChart === 'HIFU' ? ['HIFU' as const] : []), ...areaSheets, 'MANUAL'] as Sheet[]).map((item) => (
                 <button key={item} type="button" role="radio" aria-checked={sheet === item} onClick={() => setSheet(item)}
-                  className={cn('rounded-md px-2.5 py-1.5 text-xs font-semibold', sheet === item ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                  className={cn('rounded-control px-2.5 py-1.5 text-xs font-semibold', sheet === item ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
                   {sheetLabels[item]}{isDiagram(item) && areaMarkings[item]?.length ? ` (${areaMarkings[item]?.length})` : ''}
                 </button>
               ))}
@@ -344,9 +344,9 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
             </div> : null}
             {sheet === 'HIFU' ? <Button type="button" variant="ghost" className="h-8 px-2 text-xs" disabled={!Object.keys(filledHifuValues).length} onClick={() => setHifuValues({})}><Eraser className="size-3.5" />Clear boxes</Button> : null}
           </div>
-          {isDiagram(sheet) ? <div className="mt-3 rounded-xl border bg-white p-4"><div className={cn('mx-auto', sheet === 'FACE' ? 'max-w-[360px]' : 'max-w-[380px]')}><MarkingCanvas key={sheet} chart={sheet} markings={markings} onChange={setMarkings} /></div></div> : null}
-          {sheet === 'HIFU' ? <div className="mt-3 overflow-x-auto rounded-xl border bg-white"><HifuFaceNeckChart values={hifuValues} onChange={(id, value) => setHifuValues((current) => ({ ...current, [id]: value }))} className="min-w-[760px]" /></div> : null}
-          {sheet === 'MANUAL' ? <div className="mt-3 grid min-h-64 place-items-center rounded-xl border border-dashed bg-muted/30 p-8 text-center"><div><CalendarDays className="mx-auto size-9 text-primary" /><h3 className="mt-3 font-semibold">Manual sitting</h3><p className="mt-1 max-w-sm text-sm text-muted-foreground">No chart or image is used. Add the sitting name and details in the form.</p></div></div> : null}
+          {isDiagram(sheet) ? <div className="mt-3 rounded-card border bg-surface p-4"><div className={cn('mx-auto', sheet === 'FACE' ? 'max-w-[360px]' : 'max-w-[380px]')}><MarkingCanvas key={sheet} chart={sheet} markings={markings} onChange={setMarkings} /></div></div> : null}
+          {sheet === 'HIFU' ? <div className="mt-3 overflow-x-auto rounded-card border bg-surface"><HifuFaceNeckChart values={hifuValues} onChange={(id, value) => setHifuValues((current) => ({ ...current, [id]: value }))} className="min-w-[760px]" /></div> : null}
+          {sheet === 'MANUAL' ? <div className="mt-3 grid min-h-64 place-items-center rounded-card border border-dashed bg-muted/30 p-8 text-center"><div><CalendarDays className="mx-auto size-9 text-primary" /><h3 className="mt-3 font-semibold">Manual sitting</h3><p className="mt-1 max-w-sm text-sm text-muted-foreground">No chart or image is used. Add the sitting name and details in the form.</p></div></div> : null}
           {isDiagram(sheet) ? <p className="mt-2 text-xs text-muted-foreground">Shade the treated area on the original {sheetLabels[sheet].toLowerCase()} image with your finger, stylus or mouse.</p> : null}
           {sheet === 'HIFU' ? <p className="mt-2 text-xs text-muted-foreground">Type the KJ in each box of the Face &amp; Neck record that was treated · {Object.keys(filledHifuValues).length} filled. Leave untreated boxes empty.</p> : null}
         </section>
@@ -356,10 +356,10 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
             <label className="grid gap-1 text-sm"><span className="font-medium">Date</span><Input type="date" value={date} max={toDateInput(new Date())} onChange={(event) => setDate(event.target.value)} /></label>
             <label className="grid gap-1 text-sm"><span className="font-medium">Sitting No</span><Input type="number" min={1} value={sitting} onChange={(event) => setSitting(event.target.value)} /></label>
           </div>
-          <div className="grid gap-1 text-sm"><span className="font-medium">Mode</span><div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Mode">{(['FREE', 'FAST'] as const).map((item) => <button key={item} type="button" role="radio" aria-checked={mode === item} onClick={() => setMode(item)} className={cn('h-10 rounded-md border text-sm font-semibold transition', mode === item ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary/40')}>{item === 'FREE' ? 'Free' : 'Fast'}</button>)}</div></div>
-          <div className="grid gap-1 text-sm"><span className="font-medium">Energy</span><div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"><div className="relative"><Zap className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="number" inputMode="decimal" min={0} step="0.1" disabled={energyNotRequired} className="pl-9 pr-10" value={energy} onChange={(event) => setEnergy(event.target.value)} placeholder={energyNotRequired ? 'Not Required' : '0'} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">KJ</span></div><button type="button" aria-pressed={energyNotRequired} onClick={() => setEnergyNotRequired((current) => !current)} className={cn('rounded-md border px-3 text-sm font-semibold transition', energyNotRequired ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary/40')}>Not Required</button></div></div>
+          <div className="grid gap-1 text-sm"><span className="font-medium">Mode</span><div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Mode">{(['FREE', 'FAST'] as const).map((item) => <button key={item} type="button" role="radio" aria-checked={mode === item} onClick={() => setMode(item)} className={cn('h-10 rounded-control border text-sm font-semibold transition', mode === item ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary/40')}>{item === 'FREE' ? 'Free' : 'Fast'}</button>)}</div></div>
+          <div className="grid gap-1 text-sm"><span className="font-medium">Energy</span><div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"><div className="relative"><Zap className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="number" inputMode="decimal" min={0} step="0.1" disabled={energyNotRequired} className="pl-9 pr-10" value={energy} onChange={(event) => setEnergy(event.target.value)} placeholder={energyNotRequired ? 'Not Required' : '0'} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">KJ</span></div><button type="button" aria-pressed={energyNotRequired} onClick={() => setEnergyNotRequired((current) => !current)} className={cn('rounded-control border px-3 text-sm font-semibold transition', energyNotRequired ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary/40')}>Not Required</button></div></div>
           <label className="grid gap-1 text-sm"><span className="font-medium">Treating doctor</span><Select value={effectiveDoctorId} onChange={(event) => setDoctorId(event.target.value)}><option value="">{staffQuery.isLoading ? 'Loading doctors…' : 'Select doctor'}</option>{doctors.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></label>
-          <fieldset className="rounded-xl border p-3 lg:col-span-2">
+          <fieldset className="rounded-card border p-3 lg:col-span-2">
             <legend className="px-1 text-sm font-medium">Treatment areas</legend>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {(Object.keys(treatmentAreaLabels) as TreatmentArea[]).map((item) => (
@@ -374,15 +374,15 @@ function RecordSittingDialog({ patient, course, defaultChart, sittingNumber, has
           </fieldset>
           <label className="grid gap-1 text-sm"><span className="font-medium">{sheet === 'MANUAL' ? 'Manual sitting details' : 'Area details'} {sheet !== 'MANUAL' ? <span className="font-normal text-muted-foreground">(optional)</span> : null}</span><Input value={area} onChange={(event) => setArea(event.target.value)} placeholder={sheet === 'MANUAL' ? 'Describe the treatment area or sitting' : 'e.g. Upper lip, chin'} /></label>
           {packages.length && !existing ? <label className="grid gap-1 text-sm"><span className="font-medium">Count against package <span className="font-normal text-muted-foreground">(optional)</span></span><Select value={packageId} onChange={(event) => setPackageId(event.target.value)}><option value="">Do not deduct a package session</option>{packages.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.totalSessions - item.completedSessions} left</option>)}</Select></label> : null}
-          <label className="grid gap-1 text-sm"><span className="font-medium">Notes <span className="font-normal text-muted-foreground">(optional)</span></span><textarea className="min-h-20 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Skin reaction, patient tolerance, advice" /></label>
-          {existing ? null : <label className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm', hasConsent ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')}><input type="checkbox" className="mt-0.5 size-4 accent-[hsl(var(--primary))]" checked={consentVerified} onChange={(event) => setConsentVerified(event.target.checked)} /><span>{hasConsent ? 'Signed consent for this treatment is on file.' : 'No digital consent is signed for this treatment. Tick only if a paper consent has been verified.'}</span></label>}
+          <label className="grid gap-1 text-sm"><span className="font-medium">Notes <span className="font-normal text-muted-foreground">(optional)</span></span><textarea className="min-h-20 rounded-control border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Skin reaction, patient tolerance, advice" /></label>
+          {existing ? null : <label className={cn('flex items-start gap-2 rounded-control border p-3 text-sm', hasConsent ? 'border-success/30 bg-success-soft text-success' : 'border-warning/30 bg-warning-soft text-warning')}><input type="checkbox" className="mt-0.5 size-4 accent-[hsl(var(--primary))]" checked={consentVerified} onChange={(event) => setConsentVerified(event.target.checked)} /><span>{hasConsent ? 'Signed consent for this treatment is on file.' : 'No digital consent is signed for this treatment. Tick only if a paper consent has been verified.'}</span></label>}
         </section>
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t bg-surface px-5 py-3">
         <p className="text-xs text-muted-foreground">{problems[0] ?? 'Ready to save.'}</p>
         <div className="flex gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="button" disabled={problems.length > 0 || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : existing ? 'Save changes' : `Save sitting ${sitting || ''}`}</Button></div>
       </footer>
-      {save.isError ? <p role="alert" className="border-t bg-red-50 px-5 py-2 text-sm text-red-700">{save.error.message}</p> : null}
+      {save.isError ? <p role="alert" className="border-t bg-danger-soft px-5 py-2 text-sm text-danger">{save.error.message}</p> : null}
     </div>
   </div>, document.body);
 }

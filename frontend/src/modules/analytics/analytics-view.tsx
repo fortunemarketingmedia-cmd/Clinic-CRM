@@ -1,5 +1,7 @@
 'use client';
 
+import { Table, TableHead, TableCell } from '@/components/ui/table';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -256,7 +258,7 @@ export function AnalyticsView({ mode = 'CRM' }: { mode?: AnalyticsMode }) {
       ) : analyticsQuery.isLoading ? (
         <PageSkeleton />
       ) : analyticsQuery.isError ? (
-        <Card className="border-red-200 bg-red-50 p-6 text-red-700">
+        <Card className="border-danger/30 bg-danger-soft p-6 text-danger">
           {analyticsQuery.error.message}
         </Card>
       ) : (
@@ -324,9 +326,9 @@ function ExecutiveTab({
           <LineChart
             data={trend}
             series={[
-              { key: 'leads', label: 'Leads', color: '#4D9CCB' },
-              { key: 'patients', label: 'Patients', color: '#24966F' },
-              { key: 'appointments', label: 'Appointments', color: '#176B78' },
+              { key: 'leads', label: 'Leads', color: 'var(--chart-1)' },
+              { key: 'patients', label: 'Patients', color: 'var(--chart-3)' },
+              { key: 'appointments', label: 'Appointments', color: 'var(--chart-2)' },
             ]}
           />
         </ChartCard>
@@ -341,7 +343,7 @@ function ExecutiveTab({
               overview?.analytics.appointments.byStatus.map((item, index) => ({
                 label: friendly(item.name),
                 value: item.count,
-                color: ['#4D9CCB', '#24966F', '#D99B38', '#176B78', '#0ea5e9'][index % 5],
+                color: ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'][index % 5],
               })) ?? []
             }
           />
@@ -380,7 +382,7 @@ function LeadsTab({
         />
       </div>
       <ChartCard title="Lead acquisition trend" subtitle="New enquiries received each day">
-        <LineChart data={trend} series={[{ key: 'leads', label: 'New leads', color: '#4D9CCB' }]} />
+        <LineChart data={trend} series={[{ key: 'leads', label: 'New leads', color: 'var(--chart-1)' }]} />
       </ChartCard>
       <div className="grid gap-5 xl:grid-cols-2">
         <BreakdownCard title="Lead funnel by stage" data={data?.byStatus ?? []} />
@@ -424,7 +426,7 @@ function PatientsTab({
         <ChartCard title="Patient acquisition trend" subtitle="Patients registered each day">
           <LineChart
             data={trend}
-            series={[{ key: 'patients', label: 'New patients', color: '#24966F' }]}
+            series={[{ key: 'patients', label: 'New patients', color: 'var(--chart-3)' }]}
           />
         </ChartCard>
         <ChartCard title="Patient status mix" subtitle="Current patient lifecycle">
@@ -476,7 +478,7 @@ function FollowUpsTab({
       >
         <LineChart
           data={trend}
-          series={[{ key: 'followUps', label: 'Follow-ups due', color: '#D99B38' }]}
+          series={[{ key: 'followUps', label: 'Follow-ups due', color: 'var(--chart-4)' }]}
         />
       </ChartCard>
       <div className="grid gap-5 xl:grid-cols-3">
@@ -692,7 +694,7 @@ function FinanceExportModal({
                   onBlur={() => window.setTimeout(() => setShowRecipients(false), 150)}
                 />
                 {showRecipients && recipients.length ? (
-                  <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border bg-surface shadow-sm">
+                  <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-control border bg-surface shadow-card">
                     {recipients.map((email) => (
                       <button
                         key={email}
@@ -710,7 +712,7 @@ function FinanceExportModal({
           )}
 
           {status ? (
-            <p className={`text-sm ${status.type === 'error' ? 'text-red-700' : 'text-emerald-700'}`}>{status.message}</p>
+            <p className={`text-sm ${status.type === 'error' ? 'text-danger' : 'text-success'}`}>{status.message}</p>
           ) : null}
         </div>
 
@@ -781,8 +783,8 @@ function FinancialTab({
         <LineChart
           data={trend}
           series={[
-            { key: 'billed', label: 'Billed', color: '#4D9CCB' },
-            { key: 'collected', label: 'Collected', color: '#24966F' },
+            { key: 'billed', label: 'Billed', color: 'var(--chart-1)' },
+            { key: 'collected', label: 'Collected', color: 'var(--chart-3)' },
           ]}
           valueFormatter={(value) => money(value, true)}
         />
@@ -857,28 +859,28 @@ function BranchesTab({ overview }: { overview?: AnalyticsOverview }) {
           <h2 className="font-semibold">Branch performance table</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <Table className="w-full text-left text-sm">
             <thead className="bg-muted/40 text-muted-foreground">
               <tr>
-                <th className="px-4 py-3">Branch</th>
-                <th className="px-4 py-3">Leads</th>
-                <th className="px-4 py-3">Active leads</th>
-                <th className="px-4 py-3">Patients</th>
-                <th className="px-4 py-3">Appointments</th>
+                <TableHead className="px-4 py-3">Branch</TableHead>
+                <TableHead className="px-4 py-3">Leads</TableHead>
+                <TableHead className="px-4 py-3">Active leads</TableHead>
+                <TableHead className="px-4 py-3">Patients</TableHead>
+                <TableHead className="px-4 py-3">Appointments</TableHead>
               </tr>
             </thead>
             <tbody>
               {branches.map((branch) => (
                 <tr key={branch.id} className="border-t">
-                  <td className="px-4 py-3 font-medium">{branch.name}</td>
-                  <td className="px-4 py-3">{branch._count.leads}</td>
-                  <td className="px-4 py-3">{branch.activeLeads}</td>
-                  <td className="px-4 py-3">{branch._count.patients}</td>
-                  <td className="px-4 py-3">{branch._count.appointments}</td>
+                  <TableCell className="px-4 py-3 font-medium">{branch.name}</TableCell>
+                  <TableCell className="px-4 py-3">{branch._count.leads}</TableCell>
+                  <TableCell className="px-4 py-3">{branch.activeLeads}</TableCell>
+                  <TableCell className="px-4 py-3">{branch._count.patients}</TableCell>
+                  <TableCell className="px-4 py-3">{branch._count.appointments}</TableCell>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       </Card>
     </>

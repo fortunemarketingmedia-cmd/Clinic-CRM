@@ -37,7 +37,7 @@ export function PatientDirectorySearch({ branchId, title, description }: Patient
     <>
       <Card>
         <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+          <span className="grid size-10 shrink-0 place-items-center rounded-control bg-primary/10 text-primary">
             <UserRound className="size-5" />
           </span>
           <div>
@@ -56,11 +56,11 @@ export function PatientDirectorySearch({ branchId, title, description }: Patient
           />
         </label>
         {term.trim().length >= 1 ? (
-          <div className="mt-3 overflow-hidden rounded-lg border border-border">
+          <div className="mt-3 overflow-hidden rounded-control border border-border">
             {term.trim() !== debouncedTerm || query.isLoading || query.isFetching ? (
               <p className="p-4 text-sm text-muted-foreground">Searching Patient Master...</p>
             ) : query.isError ? (
-              <p className="p-4 text-sm text-red-700">Patient Master could not be searched. Please try again.</p>
+              <p className="p-4 text-sm text-danger">Patient Master could not be searched. Please try again.</p>
             ) : patients.length ? (
               patients.map((patient) => (
                 <div key={patient.id} className="flex flex-col gap-3 border-b border-border p-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
@@ -90,7 +90,7 @@ export function PatientDirectorySearch({ branchId, title, description }: Patient
             if (event.target === event.currentTarget) setSelectedPatientId(null);
           }}
         >
-          <Card className="mx-auto min-h-[calc(100vh-2rem)] max-w-[1500px]">
+          <Card className="mx-auto max-w-[1500px]">
             <div className="sticky top-0 z-10 mb-4 flex justify-end border-b border-border bg-surface py-2">
               <Button
                 type="button"

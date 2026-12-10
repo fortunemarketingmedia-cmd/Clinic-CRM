@@ -6,7 +6,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function TableSkeleton({ rows = 6, columns = 5 }: { rows?: number; columns?: number }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+    <div className="overflow-hidden rounded-control border border-border bg-surface">
       <div className="grid gap-4 border-b border-border bg-muted/40 p-4" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {Array.from({ length: columns }, (_, index) => <Skeleton key={index} className="h-4 w-3/4" />)}
       </div>
@@ -21,7 +21,7 @@ export function TableSkeleton({ rows = 6, columns = 5 }: { rows?: number; column
 
 export function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+    <div className="divide-y divide-border overflow-hidden rounded-control border border-border bg-surface">
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center justify-between gap-4 p-4">
           <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-3 w-2/3" /></div>
@@ -49,7 +49,7 @@ export function BoardSkeleton({ columns = 4 }: { columns?: number }) {
   return (
     <div className="grid gap-4 xl:grid-cols-4" aria-label="Loading board" aria-busy="true">
       {Array.from({ length: columns }, (_, column) => (
-        <div key={column} className="min-h-56 rounded-lg border border-border bg-surface p-3">
+        <div key={column} className="min-h-56 rounded-control border border-border bg-surface p-3">
           <div className="mb-4 flex justify-between"><Skeleton className="h-4 w-24" /><Skeleton className="size-5 rounded-full" /></div>
           <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-24" /></div>
         </div>

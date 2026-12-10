@@ -1,5 +1,7 @@
 'use client';
 
+import { Table, TableHead, TableCell } from '@/components/ui/table';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
@@ -262,7 +264,7 @@ export function SchedulesView() {
             description="Search Patient Master after treatment, open the full patient profile, and continue with treatment records, follow-ups, or billing."
           />
 
-          {updateRoomStatus.isError ? <p role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{updateRoomStatus.error.message}</p> : null}
+          {updateRoomStatus.isError ? <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">{updateRoomStatus.error.message}</p> : null}
 
           <Card className="p-0">
             <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -356,41 +358,41 @@ export function SchedulesView() {
               <State text="No scheduled appointments." />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <Table className="w-full text-left text-sm">
                   <thead className="bg-muted/40">
                     <tr>
-                      <th className="px-4 py-3">Busy time</th>
-                      {allRoomBranches ? <th className="px-4 py-3">Branch</th> : null}
-                      <th className="px-4 py-3">Client/lead</th>
-                      <th className="px-4 py-3">Practitioner</th>
-                      <th className="px-4 py-3">Resource</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Actions</th>
+                      <TableHead className="px-4 py-3">Busy time</TableHead>
+                      {allRoomBranches ? <TableHead className="px-4 py-3">Branch</TableHead> : null}
+                      <TableHead className="px-4 py-3">Client/lead</TableHead>
+                      <TableHead className="px-4 py-3">Practitioner</TableHead>
+                      <TableHead className="px-4 py-3">Resource</TableHead>
+                      <TableHead className="px-4 py-3">Status</TableHead>
+                      <TableHead className="px-4 py-3">Actions</TableHead>
                     </tr>
                   </thead>
                   <tbody>
                     {nextSevenRoomAppointments.map((appointment) => (
                       <tr key={appointment.id} className="border-t border-border">
-                        <td className="whitespace-nowrap px-4 py-3">
+                        <TableCell className="whitespace-nowrap px-4 py-3">
                           <div className="font-medium">{formatTimeRange(appointment)}</div>
                           <div className="text-xs text-muted-foreground">
                             {new Date(appointment.appointmentAt).toLocaleDateString('en-IN')} - {busyDurationLabel(appointment)}
                           </div>
-                        </td>
+                        </TableCell>
                         {allRoomBranches ? (
-                          <td className="px-4 py-3">{appointment.branch?.name ?? '-'}</td>
+                          <TableCell className="px-4 py-3">{appointment.branch?.name ?? '-'}</TableCell>
                         ) : null}
-                        <td className="px-4 py-3 font-medium">{appointment.lead?.name ?? '-'}</td>
-                        <td className="px-4 py-3">
+                        <TableCell className="px-4 py-3 font-medium">{appointment.lead?.name ?? '-'}</TableCell>
+                        <TableCell className="px-4 py-3">
                           {appointment.doctor?.name ?? appointment.therapist?.name ?? '-'}
-                        </td>
-                        <td className="px-4 py-3">{appointmentResourceLabel(appointment)}</td>
-                        <td className="px-4 py-3">{roomStatusLabel(appointment)}</td>
-                        <td className="px-4 py-3"><RoomWorkflowActions appointment={appointment} saving={updateRoomStatus.isPending && updateRoomStatus.variables?.id === appointment.id} onAction={(action) => updateRoomStatus.mutate({ id: appointment.id, action })} onReschedule={() => setReschedulingRoom(appointment)} /></td>
+                        </TableCell>
+                        <TableCell className="px-4 py-3">{appointmentResourceLabel(appointment)}</TableCell>
+                        <TableCell className="px-4 py-3">{roomStatusLabel(appointment)}</TableCell>
+                        <TableCell className="px-4 py-3"><RoomWorkflowActions appointment={appointment} saving={updateRoomStatus.isPending && updateRoomStatus.variables?.id === appointment.id} onAction={(action) => updateRoomStatus.mutate({ id: appointment.id, action })} onReschedule={() => setReschedulingRoom(appointment)} /></TableCell>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             )}
           </Card>
@@ -479,7 +481,7 @@ function RoomBoard({
   return (
     <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
       {slots.map((slot) => (
-        <div key={slot.id} className="overflow-hidden rounded-lg border border-border bg-muted/20">
+        <div key={slot.id} className="overflow-hidden rounded-control border border-border bg-muted/20">
           <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">
             <div>
               <div className="flex items-center gap-2 font-semibold">
@@ -497,7 +499,7 @@ function RoomBoard({
               <div
                 key={appointment.id}
                 className={cn(
-                  'rounded-md border border-border bg-surface p-3',
+                  'rounded-control border border-border bg-surface p-3',
                   ['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(appointment.status) && 'opacity-65',
                 )}
               >
@@ -510,14 +512,14 @@ function RoomBoard({
                   {roomStatusLabel(appointment)}
                   {appointment.service?.name ? ` - ${appointment.service.name}` : ''}
                 </div>
-                <div className="mt-1 text-[11px] font-medium text-muted-foreground">
+                <div className="mt-1 text-xs font-medium text-muted-foreground">
                   Busy for {busyDurationLabel(appointment)}
                 </div>
                 <RoomWorkflowActions appointment={appointment} saving={savingId === appointment.id} onAction={(action) => onAction(appointment, action)} onReschedule={() => onReschedule(appointment)} />
               </div>
             ))}
             {!slot.appointments.length ? (
-              <div className="grid min-h-24 place-items-center rounded-md border border-dashed border-border px-3 text-center text-xs text-muted-foreground">
+              <div className="grid min-h-24 place-items-center rounded-control border border-dashed border-border px-3 text-center text-xs text-muted-foreground">
                 Available
               </div>
             ) : null}
@@ -554,7 +556,7 @@ function RoomRescheduleDialog({ appointment, resources, onClose, onSaved }: { ap
     mutationFn: () => apiRequest(`/appointments/${appointment.id}`, { method: 'PATCH', body: JSON.stringify({ appointmentAt: new Date(appointmentAt).toISOString(), resourceType: 'TREATMENT_ROOM', roomNumber: Number(roomNumber), resourceId: selectedResource?.id ?? null, rescheduleReason: 'Rescheduled from Schedules & Rooms' }) }),
     onSuccess: onSaved,
   });
-  return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><Card className="w-full max-w-md"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Reschedule room booking</h2><p className="mt-1 text-sm text-muted-foreground">{appointment.lead?.name ?? 'Client'} · Treatment-room workflow</p></div><Button type="button" variant="ghost" onClick={onClose}>Close</Button></div><div className="mt-5 grid gap-4"><label className="space-y-2 text-sm font-medium">New date and time<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label><label className="space-y-2 text-sm font-medium">Treatment room<Select value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)}><option value="">Select room</option>{Array.from(new Set(roomNumbers)).sort().map((room) => <option key={room} value={room}>Treatment Room {room}</option>)}</Select></label>{mutation.isError ? <p className="text-sm text-red-700">{mutation.error.message}</p> : null}</div><div className="mt-5 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="button" disabled={!appointmentAt || !roomNumber || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Saving...' : 'Save reschedule'}</Button></div></Card></div>;
+  return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><Card className="w-full max-w-md"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Reschedule room booking</h2><p className="mt-1 text-sm text-muted-foreground">{appointment.lead?.name ?? 'Client'} · Treatment-room workflow</p></div><Button type="button" variant="ghost" onClick={onClose}>Close</Button></div><div className="mt-5 grid gap-4"><label className="space-y-2 text-sm font-medium">New date and time<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label><label className="space-y-2 text-sm font-medium">Treatment room<Select value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)}><option value="">Select room</option>{Array.from(new Set(roomNumbers)).sort().map((room) => <option key={room} value={room}>Treatment Room {room}</option>)}</Select></label>{mutation.isError ? <p className="text-sm text-danger">{mutation.error.message}</p> : null}</div><div className="mt-5 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="button" disabled={!appointmentAt || !roomNumber || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Saving...' : 'Save reschedule'}</Button></div></Card></div>;
 }
 
 function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointments: Appointment[]; selectedDate: Date; onSelectDate: (date: Date) => void }) {
@@ -568,7 +570,7 @@ function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointmen
   }, {});
   return (
     <div className="overflow-x-auto p-4">
-      <div className="grid min-w-[700px] grid-cols-7 overflow-hidden rounded-lg border border-border text-sm">
+      <div className="grid min-w-[700px] grid-cols-7 overflow-hidden rounded-control border border-border text-sm">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <div key={day} className="border-b border-border bg-muted/50 p-2 text-center text-xs font-medium text-muted-foreground">{day}</div>)}
         {days.map((day) => {
           const key = localDateKey(day);
@@ -576,7 +578,7 @@ function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointmen
           const selected = key === localDateKey(selectedDate);
           return <button key={key} type="button" onClick={() => onSelectDate(startOfDay(day))} className={cn('min-h-28 border-b border-r border-border p-2 text-left hover:bg-muted/40', day.getMonth() !== selectedDate.getMonth() && 'bg-muted/20 text-muted-foreground', selected && 'bg-primary/10 ring-2 ring-inset ring-primary')}>
             <span className={cn('inline-grid size-7 place-items-center rounded-full text-xs font-semibold', selected && 'bg-primary text-white')}>{day.getDate()}</span>
-            <div className="mt-2 space-y-1">{bookings.slice(0, 3).map((item) => <div key={item.id} className="truncate rounded bg-primary/10 px-1.5 py-1 text-[11px] text-primary">{new Date(item.appointmentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · R{item.roomNumber} · {item.lead?.name ?? 'Client'} · {roomStatusLabel(item)}</div>)}{bookings.length > 3 ? <div className="text-[11px] text-muted-foreground">+{bookings.length - 3} more</div> : null}</div>
+            <div className="mt-2 space-y-1">{bookings.slice(0, 3).map((item) => <div key={item.id} className="truncate rounded bg-primary/10 px-1.5 py-1 text-xs text-primary">{new Date(item.appointmentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · R{item.roomNumber} · {item.lead?.name ?? 'Client'} · {roomStatusLabel(item)}</div>)}{bookings.length > 3 ? <div className="text-xs text-muted-foreground">+{bookings.length - 3} more</div> : null}</div>
           </button>;
         })}
       </div>
@@ -616,7 +618,7 @@ export function RoomBookingDialog({ branches, resources, initialBranchId, initia
         <label className="space-y-2 text-sm font-medium">Source<Select value={source} onChange={(event) => setSource(event.target.value)}><option value="PHONE_CALL">Phone call</option><option value="WALK_IN">Walk-in</option><option value="WEBSITE">Website</option></Select></label>
         <label className="space-y-2 text-sm font-medium sm:col-span-2">Treatment service<Select value={serviceId} onChange={(event) => setServiceId(event.target.value)}><option value="">General room treatment (30 min)</option>{roomServices.map((service) => <option key={service.id} value={service.id}>{service.name} · {service.durationMinutes} min</option>)}</Select></label>
         <label className="space-y-2 text-sm font-medium sm:col-span-2">Booking notes<Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Treatment or room preparation notes" /></label>
-        {booking.isError ? <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700 sm:col-span-2">{booking.error.message}</p> : null}
+        {booking.isError ? <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm text-danger sm:col-span-2">{booking.error.message}</p> : null}
         <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={!valid || booking.isPending}>{booking.isPending ? 'Booking...' : 'Book room appointment'}</Button><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button></div>
       </form>
     </Card>
@@ -627,7 +629,7 @@ function State({ text, error = false }: { text: string; error?: boolean }) {
   if (text.startsWith('Loading')) return <RowsSkeleton rows={4} />;
   return (
     <p
-      className={`col-span-full p-4 text-center text-sm ${error ? 'text-red-600' : 'text-muted-foreground'}`}
+      className={`col-span-full p-4 text-center text-sm ${error ? 'text-danger' : 'text-muted-foreground'}`}
     >
       {text}
     </p>
