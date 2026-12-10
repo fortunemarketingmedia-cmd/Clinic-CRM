@@ -1,0 +1,11 @@
+ALTER TABLE "Invoice" ADD COLUMN "supplierName" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "supplierAddress" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "supplierPhone" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "supplierGstin" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "supplierRegistration" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "recipientName" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "recipientAddress" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "recipientMobile" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "branchName" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "branchAddress" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "branchPhone" TEXT;

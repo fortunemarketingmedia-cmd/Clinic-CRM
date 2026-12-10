@@ -2283,6 +2283,7 @@ model EstimateItem {
   estimateId      String
   type            BillingItemType
   description     String
+  sacCode         String?
   serviceId       String?
   packageMasterId String?
   productName     String?
@@ -2305,6 +2306,21 @@ model Invoice {
   idempotencyHash String?
   id                    String                 @id @default(cuid())
   invoiceNo             String                 @unique
+  supplierName          String?
+  supplierAddress       String?
+  supplierPhone         String?
+  supplierGstin         String?
+  supplierRegistration  String?
+  recipientName         String?
+  recipientAddress      String?
+  recipientMobile       String?
+  branchName            String?
+  branchAddress         String?
+  branchPhone           String?
+  recipientGstin        String?
+  placeOfSupplyState    String?
+  placeOfSupplyCode     String?
+  taxKind               String?
   estimateId            String?                @unique
   patientId             String
   branchId              String
@@ -2364,6 +2380,7 @@ model InvoiceItem {
   invoiceId        String
   type             BillingItemType
   description      String
+  sacCode          String?
   serviceId        String?
   packageMasterId  String?
   patientPackageId String?
@@ -3710,4 +3727,12 @@ model ClinicSettings {
 model PatientNumberCounter {
   year      Int @id
   lastValue Int @default(0)
+}
+
+model InvoiceNumberCounter {
+  prefix        String
+  financialYear Int
+  lastValue     Int @default(0)
+
+  @@id([prefix, financialYear])
 }

@@ -33,6 +33,10 @@ export const createAppointmentSchema = z.object({
 
 export const updateAppointmentSchema = z
   .object({
+    name: z.string().trim().min(2).optional(),
+    mobile: z.string().trim().min(8).optional(),
+    address: z.string().optional(),
+    source: z.nativeEnum(EnquirySource).optional(),
     branchId: z.string().min(1).optional(),
     appointmentAt: clinicDate().optional(),
     appointmentType: z.nativeEnum(AppointmentType).optional(),

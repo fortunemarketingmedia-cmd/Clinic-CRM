@@ -2,8 +2,6 @@ import crypto from 'node:crypto';
 import type { Prisma, Role } from '@prisma/client';
 import { Role as RoleEnum } from '@prisma/client';
 import PDFDocument from 'pdfkit';
-import { amountInWords } from '../utils/amount-in-words.js';
-import { cleanPhone } from './pdf-theme.js';
 import type { z } from 'zod';
 import { env } from '../config/env.js';
 import { billingRepository } from '../repositories/billing.repository.js';
@@ -15,6 +13,7 @@ import type { cashClosingDecisionSchema, cashClosingQuerySchema, cashClosingSche
 import { accessService } from './access.service.js';
 import { auditService, type AuditContext } from './audit.service.js';
 import { agingBucket, assertPackageAction, calculateDocument, discountLimit, money, requiredApproval } from './billing-policy.js';
+import { renderInvoicePdf } from './invoice-pdf.js';
 
 type Actor = AuditContext & { id: string; role: Role };
 // Patient billing is operational; approvals and financial management remain administrator-only.
@@ -36,6 +35,33 @@ function documentLines(items: z.infer<typeof invoiceSchema>['items']) {
 }
 function legacyLines(input: z.infer<typeof invoiceSchema>) { const subtotal = money(input.consultationFee + input.packageFee); const totalAmount = money(subtotal - input.discount + input.gstAmount); if (input.discount > subtotal) throw new HttpError(400, 'Discount cannot exceed subtotal'); return { subtotal, discount: input.discount, taxAmount: input.gstAmount, totalAmount, items: [{ type: 'CUSTOM' as const, description: input.serviceName ?? 'Itemized services', quantity: 1, unitPrice: subtotal, discount: input.discount, taxPercent: 0, taxAmount: input.gstAmount, totalAmount, sortOrder: 10 }] }; }
 function approvalFor(total: { subtotal: number; discount: number }, reason: string | undefined, actor: Actor) { const percent = total.subtotal ? money(total.discount / total.subtotal * 100) : 0; if (total.discount > 0 && !reason?.trim()) throw new HttpError(400, 'A discount reason is required'); if (percent <= discountLimit(actor.role)) return undefined; return { requestedById: actor.id, discountAmount: total.discount, discountPercent: percent, reason: reason!, requiredLevel: requiredApproval(percent) }; }
+function assertGstinForTax(taxAmount: number, gstNumber?: string | null) {
+  if (taxAmount > 0 && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test((gstNumber || '').trim().toUpperCase())) {
+    throw new HttpError(400, 'Set a valid 15-character GSTIN in Settings > Clinic profile before creating a GST invoice');
+  }
+}
+function assertTaxParticulars(taxAmount: number, gstNumber: string | null | undefined, details: { placeOfSupplyState?: string; placeOfSupplyCode?: string; taxKind?: string }) {
+  if (taxAmount <= 0) return;
+  assertGstinForTax(taxAmount, gstNumber);
+  if (!details.placeOfSupplyState || !details.placeOfSupplyCode || !details.taxKind) throw new HttpError(400, 'GST bills need a place of supply and tax type');
+  const intraState = gstNumber!.slice(0, 2) === details.placeOfSupplyCode;
+  if ((intraState && details.taxKind !== 'CGST_SGST') || (!intraState && details.taxKind !== 'IGST')) throw new HttpError(400, 'Select CGST and SGST for the supplier state, or IGST for another state');
+}
+function billIdentity(patient: { fullName: string; mobile: string; address: string | null }, branch: { name: string; address: string; phone: string }, settings: Awaited<ReturnType<typeof settingsRepository.getOrCreate>>) {
+  return {
+    supplierName: settings.legalName || settings.clinicName,
+    supplierAddress: [settings.businessAddress || branch.address, settings.city, settings.state, settings.postalCode].filter(Boolean).join(', '),
+    supplierPhone: settings.businessPhone || branch.phone,
+    supplierGstin: settings.gstNumber,
+    supplierRegistration: settings.registrationNumber,
+    recipientName: patient.fullName,
+    recipientAddress: patient.address,
+    recipientMobile: patient.mobile,
+    branchName: branch.name,
+    branchAddress: branch.address,
+    branchPhone: branch.phone,
+  };
+}
 
 function pdfBuffer(render: (doc: PDFKit.PDFDocument) => void) { return new Promise<Buffer>((resolve, reject) => { const doc = new PDFDocument({ size: 'A4', margin: 48 }); const chunks: Buffer[] = []; doc.on('data', (chunk: Buffer) => chunks.push(chunk)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); render(doc); doc.end(); }); }
 
@@ -52,7 +78,7 @@ export const billingService = {
   async listEstimates(query: z.infer<typeof estimateQuerySchema>, actor: Actor) { requireBilling(actor); await requirePatientScope(actor, query.patientId, query.branchId); await accessService.assertBranchAccess(actor.id, actor.role, query.branchId); return billingRepository.listEstimates(query); },
   async createEstimate(input: z.infer<typeof estimateSchema>, actor: Actor) { requireBilling(actor); const patient = await patientForBranch(input.patientId, input.branchId, actor); const totals = calculateDocument(input.items); const estimate = await billingRepository.createEstimate({ estimateNo: billingRepository.nextNumber('EST'), patientId: input.patientId, branchId: input.branchId, validUntil: input.validUntil, subtotal: totals.subtotal, discount: totals.discount, taxAmount: totals.taxAmount, totalAmount: totals.totalAmount, status: input.status, notes: input.notes, terms: input.terms, createdById: actor.id }, input.items.map((item, index) => ({ ...item, ...totals.items[index], sortOrder: item.sortOrder || (index + 1) * 10 }))); await timeline(patient, actor, 'ESTIMATE_CREATED', 'Estimate created', `${estimate.estimateNo} - Rs ${estimate.totalAmount}`); await audit(actor, { action: 'ESTIMATE_CREATED', entity: 'Estimate', entityId: estimate.id, newValue: { totalAmount: totals.totalAmount, status: estimate.status } }); return estimate; },
   async updateEstimateStatus(id: string, input: z.infer<typeof estimateStatusSchema>, actor: Actor) { requireBilling(actor); const estimate = await billingRepository.findEstimate(id); if (!estimate) throw new HttpError(404, 'Estimate not found'); await accessService.assertBranchAccess(actor.id, actor.role, estimate.branchId); const allowed: Record<string, string[]> = { DRAFT: ['SENT', 'CANCELLED'], SENT: ['ACCEPTED', 'REJECTED', 'EXPIRED', 'CANCELLED'], ACCEPTED: ['CONVERTED', 'CANCELLED'] }; if (!allowed[estimate.status]?.includes(input.status)) throw new HttpError(409, `Estimate cannot move from ${estimate.status} to ${input.status}`); const updated = await billingRepository.updateEstimateStatus(id, input.status); await audit(actor, { action: 'ESTIMATE_STATUS_CHANGED', entity: 'Estimate', entityId: id, previousValue: { status: estimate.status }, newValue: { status: input.status } }); return updated; },
-  async convertEstimate(id: string, input: z.infer<typeof invoiceIssueSchema>, actor: Actor) { requireBilling(actor); const estimate = await billingRepository.findEstimate(id); if (!estimate) throw new HttpError(404, 'Estimate not found'); if (!['SENT', 'ACCEPTED'].includes(estimate.status)) throw new HttpError(409, 'Only sent or accepted estimates can become invoices'); await accessService.assertBranchAccess(actor.id, actor.role, estimate.branchId); const settings = await settingsRepository.getOrCreate(); const totals = { subtotal: Number(estimate.subtotal), discount: Number(estimate.discount) }; const approval = approvalFor(totals, estimate.notes ?? 'Estimate discount', actor); const invoice = await billingRepository.convertEstimate(id, { invoiceNo: billingRepository.nextNumber(settings.invoicePrefix), patientId: estimate.patientId, branchId: estimate.branchId, dueDate: input.dueDate, serviceName: 'Estimate conversion', subtotal: estimate.subtotal, discount: estimate.discount, taxAmount: estimate.taxAmount, gstAmount: estimate.taxAmount, totalAmount: estimate.totalAmount, outstandingAmount: estimate.totalAmount, terms: input.terms ?? estimate.terms, notes: estimate.notes, createdById: actor.id }, estimate.items.map((item) => ({ type: item.type, description: item.description, serviceId: item.serviceId, packageMasterId: item.packageMasterId, productName: item.productName, quantity: item.quantity, unitPrice: item.unitPrice, discount: item.discount, taxPercent: item.taxPercent, taxAmount: item.taxAmount, totalAmount: item.totalAmount, sortOrder: item.sortOrder })), approval); await audit(actor, { action: 'ESTIMATE_CONVERTED', entity: 'Invoice', entityId: invoice.id, newValue: { estimateId: id, invoiceNo: invoice.invoiceNo } }); return invoice; },
+  async convertEstimate(id: string, input: z.infer<typeof invoiceIssueSchema>, actor: Actor) { requireBilling(actor); const estimate = await billingRepository.findEstimate(id); if (!estimate) throw new HttpError(404, 'Estimate not found'); if (!['SENT', 'ACCEPTED'].includes(estimate.status)) throw new HttpError(409, 'Only sent or accepted estimates can become invoices'); await accessService.assertBranchAccess(actor.id, actor.role, estimate.branchId); if (estimate.items.some((item) => Number(item.taxPercent) > 0 && !item.sacCode)) throw new HttpError(409, 'Add a SAC or HSN code to each GST item before converting this estimate'); const settings = await settingsRepository.getOrCreate(); assertTaxParticulars(Number(estimate.taxAmount), settings.gstNumber, input); const totals = { subtotal: Number(estimate.subtotal), discount: Number(estimate.discount) }; const approval = approvalFor(totals, estimate.notes ?? 'Estimate discount', actor); const invoice = await billingRepository.convertEstimate(id, { invoiceNo: await billingRepository.nextInvoiceNumber(settings.invoicePrefix), ...billIdentity(estimate.patient, estimate.branch, settings), recipientGstin: input.recipientGstin, placeOfSupplyState: input.placeOfSupplyState, placeOfSupplyCode: input.placeOfSupplyCode, taxKind: input.taxKind, patientId: estimate.patientId, branchId: estimate.branchId, dueDate: input.dueDate, serviceName: 'Estimate conversion', subtotal: estimate.subtotal, discount: estimate.discount, taxAmount: estimate.taxAmount, gstAmount: estimate.taxAmount, totalAmount: estimate.totalAmount, outstandingAmount: estimate.totalAmount, terms: input.terms ?? estimate.terms, notes: estimate.notes, createdById: actor.id }, estimate.items.map((item) => ({ type: item.type, description: item.description, sacCode: item.sacCode, serviceId: item.serviceId, packageMasterId: item.packageMasterId, productName: item.productName, quantity: item.quantity, unitPrice: item.unitPrice, discount: item.discount, taxPercent: item.taxPercent, taxAmount: item.taxAmount, totalAmount: item.totalAmount, sortOrder: item.sortOrder })), approval); await audit(actor, { action: 'ESTIMATE_CONVERTED', entity: 'Invoice', entityId: invoice.id, newValue: { estimateId: id, invoiceNo: invoice.invoiceNo } }); return invoice; },
 
   async listInvoices(query: z.infer<typeof invoiceQuerySchema>, actor: Actor) { requireBilling(actor); await requirePatientScope(actor, query.patientId, query.branchId); await accessService.assertBranchAccess(actor.id, actor.role, query.branchId); await billingRepository.markOverdue(query.branchId); return billingRepository.listInvoices(query); },
   async createInvoice(input: z.infer<typeof invoiceSchema>, actor: Actor) {
@@ -73,9 +99,17 @@ export const billingService = {
     const totals = documentLines(input.items) ?? legacyLines(input);
     const approval = approvalFor(totals, input.discountReason, actor);
     const settings = await settingsRepository.getOrCreate();
+    assertTaxParticulars(totals.taxAmount, settings.gstNumber, input);
+    const branch = await billingRepository.findBranch(input.branchId);
+    if (!branch) throw new HttpError(404, 'Branch not found');
     const { record: invoice, created } = await billingRepository.createInvoice({
       ...retry,
-      invoiceNo: billingRepository.nextNumber(settings.invoicePrefix),
+      invoiceNo: await billingRepository.nextInvoiceNumber(settings.invoicePrefix),
+      ...billIdentity(patient, branch, settings),
+      recipientGstin: input.recipientGstin,
+      placeOfSupplyState: input.placeOfSupplyState,
+      placeOfSupplyCode: input.placeOfSupplyCode,
+      taxKind: input.taxKind,
       patientId: input.patientId,
       branchId: input.branchId,
       dueDate: input.dueDate,
@@ -101,8 +135,8 @@ export const billingService = {
     });
     return invoice;
   },
-  async issueInvoice(id: string, input: z.infer<typeof invoiceIssueSchema>, actor: Actor) { requireBilling(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); if (['ISSUED', 'PARTIAL', 'PAID', 'OVERDUE'].includes(invoice.status) && (!input.terms || input.terms === invoice.terms) && (!input.dueDate || input.dueDate.getTime() === invoice.dueDate?.getTime())) return invoice; if (invoice.status !== 'DRAFT') throw new HttpError(409, 'Only draft invoices can be issued'); if (invoice.discountApproval && invoice.discountApproval.status !== 'APPROVED') throw new HttpError(409, 'Discount approval is required before issue'); const updated = await billingRepository.updateInvoice(id, { status: input.dueDate && input.dueDate < new Date() ? 'OVERDUE' : 'ISSUED', issuedAt: new Date(), dueDate: input.dueDate ?? invoice.dueDate, terms: input.terms ?? invoice.terms }); await audit(actor, { action: 'INVOICE_ISSUED', entity: 'Invoice', entityId: id }); return updated; },
-  async updateInvoice(id: string, input: z.infer<typeof invoiceUpdateSchema>, actor: Actor) { requireBilling(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); const updated = await billingRepository.updateInvoice(id, input); await audit(actor, { action: 'INVOICE_UPDATED', entity: 'Invoice', entityId: id, previousValue: { invoiceDate: invoice.invoiceDate.toISOString(), dueDate: invoice.dueDate?.toISOString() ?? null, notes: invoice.notes, terms: invoice.terms }, newValue: JSON.parse(JSON.stringify(input)) }); return updated; },
+  async issueInvoice(id: string, input: z.infer<typeof invoiceIssueSchema>, actor: Actor) { requireBilling(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); if (['ISSUED', 'PARTIAL', 'PAID', 'OVERDUE'].includes(invoice.status) && (!input.terms || input.terms === invoice.terms) && (!input.dueDate || input.dueDate.getTime() === invoice.dueDate?.getTime())) return invoice; if (invoice.status !== 'DRAFT') throw new HttpError(409, 'Only draft invoices can be issued'); if (invoice.discountApproval && invoice.discountApproval.status !== 'APPROVED') throw new HttpError(409, 'Discount approval is required before issue'); if (Number(invoice.taxAmount) > 0) { const settings = await settingsRepository.getOrCreate(); assertGstinForTax(Number(invoice.taxAmount), settings.gstNumber); } const updated = await billingRepository.updateInvoice(id, { status: input.dueDate && input.dueDate < new Date() ? 'OVERDUE' : 'ISSUED', issuedAt: new Date(), dueDate: input.dueDate ?? invoice.dueDate, terms: input.terms ?? invoice.terms }); await audit(actor, { action: 'INVOICE_ISSUED', entity: 'Invoice', entityId: id }); return updated; },
+  async updateInvoice(id: string, input: z.infer<typeof invoiceUpdateSchema>, actor: Actor) { requireBilling(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); if (invoice.status !== 'DRAFT' && (input.invoiceDate !== undefined || input.notes !== undefined || input.terms !== undefined)) throw new HttpError(409, 'Issued bill details cannot be changed; use a credit note or a new bill'); const updated = await billingRepository.updateInvoice(id, input); await audit(actor, { action: 'INVOICE_UPDATED', entity: 'Invoice', entityId: id, previousValue: { invoiceDate: invoice.invoiceDate.toISOString(), dueDate: invoice.dueDate?.toISOString() ?? null, notes: invoice.notes, terms: invoice.terms }, newValue: JSON.parse(JSON.stringify(input)) }); return updated; },
   async updatePatientPackage(id: string, input: z.infer<typeof patientPackageUpdateSchema>, actor: Actor) { requireBilling(actor); const current = await billingRepository.findPatientPackage(id); if (!current) throw new HttpError(404, 'Package not found'); await accessService.assertBranchAccess(actor.id, actor.role, current.branchId); if (input.totalSessions !== undefined && input.totalSessions < current.completedSessions + current.reservedSessions) throw new HttpError(409, `Total sessions cannot be less than the ${current.completedSessions + current.reservedSessions} already used or reserved`); const updated = await billingRepository.updatePatientPackage(id, input); await audit(actor, { action: 'PATIENT_PACKAGE_UPDATED', entity: 'TreatmentPackage', entityId: id, previousValue: { name: current.name, expiryDate: current.expiryDate?.toISOString() ?? null, totalSessions: current.totalSessions, notes: current.notes }, newValue: JSON.parse(JSON.stringify(input)) }); return updated; },
   async cancelInvoice(id: string, input: z.infer<typeof invoiceCancelSchema>, actor: Actor) { requireManager(actor); const invoice = await billingRepository.findInvoice(id); if (!invoice) throw new HttpError(404, 'Invoice not found'); await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId); if (Number(invoice.paidAmount) > 0) throw new HttpError(409, 'Paid invoices require a refund or credit note'); const updated = await billingRepository.updateInvoice(id, { status: 'CANCELLED', cancelledAt: new Date(), cancellationReason: input.reason }); await audit(actor, { action: 'INVOICE_CANCELLED', entity: 'Invoice', entityId: id, newValue: { reason: input.reason } }); return updated; },
 
@@ -142,126 +176,15 @@ export const billingService = {
   async submitCashClosing(id: string, input: z.infer<typeof cashClosingSubmitSchema>, actor: Actor) { requireAdmin(actor); const closing = await billingRepository.findCashClosing(id); if (!closing) throw new HttpError(404, 'Cash closing not found'); await accessService.assertBranchAccess(actor.id, actor.role, closing.branchId); if (!['DRAFT', 'REJECTED'].includes(closing.status)) throw new HttpError(409, 'Cash closing cannot be submitted'); const updated = await billingRepository.updateCashClosing(id, { status: 'SUBMITTED', actualClosingCash: input.actualClosingCash, difference: money(input.actualClosingCash - Number(closing.expectedClosingCash)), closingNotes: input.closingNotes, submittedById: actor.id, submittedAt: new Date(), rejectionReason: null }); await audit(actor, { action: 'CASH_CLOSING_SUBMITTED', entity: 'DailyCashClosing', entityId: id }); return updated; },
   async decideCashClosing(id: string, input: z.infer<typeof cashClosingDecisionSchema>, actor: Actor) { requireManager(actor); const closing = await billingRepository.findCashClosing(id); if (!closing) throw new HttpError(404, 'Cash closing not found'); await accessService.assertBranchAccess(actor.id, actor.role, closing.branchId); if (closing.status !== 'SUBMITTED') throw new HttpError(409, 'Only submitted cash closings can be reviewed'); const updated = await billingRepository.updateCashClosing(id, { status: input.approved ? 'APPROVED' : 'REJECTED', approvedById: input.approved ? actor.id : undefined, approvedAt: input.approved ? new Date() : undefined, rejectionReason: input.approved ? null : input.notes }); await audit(actor, { action: input.approved ? 'CASH_CLOSING_APPROVED' : 'CASH_CLOSING_REJECTED', entity: 'DailyCashClosing', entityId: id, newValue: { notes: input.notes } }); return updated; },
 
-  async getInvoicePdf(id: string, actor: Actor) {
+  async getInvoicePdf(id: string, actor: Actor, version?: string) {
     requireBilling(actor);
     const invoice = await billingRepository.findInvoice(id);
     if (!invoice) throw new HttpError(404, 'Invoice not found');
     await accessService.assertBranchAccess(actor.id, actor.role, invoice.branchId);
     const settings = await settingsRepository.getOrCreate();
     await audit(actor, { action: 'INVOICE_PDF_VIEWED', entity: 'Invoice', entityId: id });
-    return pdfBuffer((doc) => {
-      const hasGst = Number(invoice.taxAmount) > 0;
-      const brand = settings.clinicName || 'Revive Clinic';
-      const legalName = settings.legalName || brand;
-      const address = settings.businessAddress || invoice.branch.address || invoice.branch.name;
-      const phone = cleanPhone(settings.businessPhone) || cleanPhone(invoice.branch.phone);
-      const line = (y: number) => doc.moveTo(48, y).lineTo(548, y).strokeColor('#D5E2E4').lineWidth(0.7).stroke();
-      const amount = (value: unknown) => `Rs ${Number(value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-      doc.font('Helvetica-Bold').fontSize(22).fillColor('#176B78').text(brand, 48, 42, { width: 320 });
-      doc.font('Helvetica-Bold').fontSize(13).fillColor('#253640').text(hasGst ? 'TAX INVOICE' : 'INVOICE', 380, 45, { width: 168, align: 'right' });
-      doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(legalName, 48, 72).text(address, 48, 86, { width: 320 });
-      if (phone) doc.text(`Phone: ${phone}`, 48, 112);
-      if (settings.clinicEmail) doc.text(`Email: ${settings.clinicEmail}`, 48, 126);
-      if (hasGst && settings.gstNumber) doc.font('Helvetica-Bold').text(`GSTIN: ${settings.gstNumber}`, 380, 72, { width: 168, align: 'right' });
-      if (settings.registrationNumber) doc.font('Helvetica').text(`Registration: ${settings.registrationNumber}`, 380, 88, { width: 168, align: 'right' });
-      line(148);
-
-      doc.font('Helvetica-Bold').fontSize(10).fillColor('#253640').text('BILL TO', 48, 166);
-      doc.font('Helvetica').fontSize(10).text(invoice.patient.fullName, 48, 184).fontSize(9).fillColor('#5F6F7B').text(`Patient No: ${invoice.patient.patientNo}`, 48, 200).text(`Branch: ${invoice.branch.name}`, 48, 216);
-      doc.font('Helvetica-Bold').fontSize(9).fillColor('#253640').text('Invoice number', 350, 166).text('Invoice date', 350, 188).text('Status', 350, 210);
-      doc.font('Helvetica').fillColor('#5F6F7B').text(invoice.invoiceNo, 440, 166, { width: 108, align: 'right' }).text(invoice.invoiceDate.toLocaleDateString('en-IN'), 440, 188, { width: 108, align: 'right' }).text(invoice.status.replaceAll('_', ' '), 440, 210, { width: 108, align: 'right' });
-
-      type InvoiceLine = (typeof invoice.items)[number];
-      const showQuantity = invoice.items.some((item) => Number(item.quantity) !== 1);
-      const showDiscount = invoice.items.some((item) => Number(item.discount) > 0);
-      const numericColumns = [
-        ...(showQuantity ? [{ title: 'QTY', width: 36, value: (item: InvoiceLine) => String(item.quantity) }] : []),
-        { title: 'RATE', width: 82, value: (item: InvoiceLine) => amount(item.unitPrice).slice(3) },
-        ...(showDiscount ? [{ title: 'DISC.', width: 64, value: (item: InvoiceLine) => amount(item.discount).slice(3) }] : []),
-        ...(hasGst ? [{ title: 'GST', width: 44, value: (item: InvoiceLine) => `${Number(item.taxPercent)}%` }] : []),
-        { title: 'AMOUNT', width: 88, value: (item: InvoiceLine) => amount(item.totalAmount).slice(3) },
-      ];
-      const descriptionWidth = 484 - numericColumns.reduce((sum, column) => sum + column.width, 0);
-
-      let y = 256;
-      const nextPage = () => {
-        doc.addPage();
-        doc.font('Helvetica-Bold').fontSize(11).fillColor('#176B78').text(brand, 48, 45, { width: 300 });
-        doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(invoice.invoiceNo, 350, 46, { width: 198, align: 'right' });
-        y = 72;
-      };
-      const tableHeading = () => {
-        doc.rect(48, y, 500, 26).fill('#176B78');
-        doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff').text('DESCRIPTION', 56, y + 9, { width: descriptionWidth });
-        let x = 56 + descriptionWidth;
-        for (const column of numericColumns) {
-          doc.text(column.title, x, y + 9, { width: column.width, align: 'right' });
-          x += column.width;
-        }
-        y += 26;
-      };
-      tableHeading();
-      invoice.items.forEach((item, index) => {
-        doc.font('Helvetica').fontSize(9);
-        const rowHeight = Math.max(28, doc.heightOfString(item.description, { width: descriptionWidth - 8 }) + 14);
-        if (y + rowHeight > 730) {
-          nextPage();
-          tableHeading();
-        }
-        if (index % 2 === 0) doc.rect(48, y, 500, rowHeight).fill('#F1F8F7');
-        doc.font('Helvetica').fontSize(9).fillColor('#253640').text(item.description, 56, y + 7, { width: descriptionWidth - 8 });
-        let x = 56 + descriptionWidth;
-        for (const column of numericColumns) {
-          doc.text(column.value(item), x, y + 7, { width: column.width, align: 'right' });
-          x += column.width;
-        }
-        y += rowHeight;
-      });
-      line(y);
-      if (y > 490) nextPage();
-      y += 16;
-      const totalRow = (title: string, value: unknown, bold = false) => { doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 11 : 9).fillColor('#253640').text(title, 350, y, { width: 90 }).text(amount(value), 440, y, { width: 108, align: 'right' }); y += bold ? 20 : 16; };
-      const totalsTop = y;
-      totalRow('Subtotal', invoice.subtotal);
-      if (Number(invoice.discount) > 0) totalRow('Discount', invoice.discount);
-      if (hasGst) {
-        const centralTax = money(Number(invoice.taxAmount) / 2);
-        totalRow('CGST', centralTax);
-        totalRow('SGST', money(Number(invoice.taxAmount) - centralTax));
-      }
-      totalRow('Grand total', invoice.totalAmount, true);
-      totalRow('Paid', invoice.paidAmount);
-      totalRow('Balance due', invoice.outstandingAmount, true);
-
-      // Left column beside the totals: amount in words and the payments received against this invoice.
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#253640').text('Amount in words', 48, totalsTop, { width: 280 });
-      doc.font('Helvetica').fontSize(8.5).fillColor('#5F6F7B').text(amountInWords(Number(invoice.totalAmount)), 48, totalsTop + 13, { width: 280 });
-      const received = invoice.payments.filter((payment) => payment.status === 'COMPLETED').slice(0, 4);
-      if (received.length) {
-        let paymentY = totalsTop + 46;
-        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#253640').text('Payments received', 48, paymentY);
-        paymentY += 13;
-        received.forEach((payment) => {
-          doc.font('Helvetica').fontSize(8).fillColor('#5F6F7B').text(`${payment.paidAt.toLocaleDateString('en-IN')} · ${payment.mode.replaceAll('_', ' ')}${payment.reference ? ` · Ref ${payment.reference}` : ''}`, 48, paymentY, { width: 200, lineBreak: false }).text(amount(payment.amount), 250, paymentY, { width: 80, align: 'right' });
-          paymentY += 12;
-        });
-      }
-      y = Math.max(y, totalsTop + 46 + (received.length ? 13 + received.length * 12 : 0));
-
-      const notesY = Math.max(y + 8, 540);
-      if (invoice.notes) doc.font('Helvetica-Bold').fontSize(9).text('Notes', 48, notesY).font('Helvetica').fontSize(8.5).fillColor('#5F6F7B').text(invoice.notes, 48, notesY + 14, { width: 280, height: 34, ellipsis: true });
-      if (invoice.terms || settings.invoiceTerms) {
-        const termsY = notesY + (invoice.notes ? 48 : 0);
-        doc.font('Helvetica-Bold').fontSize(9).fillColor('#253640').text('Terms & conditions', 48, termsY)
-          .font('Helvetica').fontSize(8).fillColor('#5F6F7B').text(invoice.terms || settings.invoiceTerms || '', 48, termsY + 14, { width: 320, height: 38, ellipsis: true });
-      }
-      // Authorised signatory block (legal name from the clinic profile).
-      doc.moveTo(388, 694).lineTo(548, 694).strokeColor('#253640').lineWidth(0.6).stroke();
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#253640').text(`For ${legalName}`, 388, 664, { width: 160, align: 'right' });
-      doc.font('Helvetica').fontSize(8).fillColor('#5F6F7B').text('Authorised signatory', 388, 699, { width: 160, align: 'right' });
-      doc.font('Helvetica').fontSize(8).fillColor('#6B7B86').text(settings.invoiceFooter || 'This is a computer-generated invoice.', 48, 724, { width: 500, align: 'center', height: 20 });
-    });
+    if (version && version !== 'original' && !invoice.paymentAllocations.some((allocation) => allocation.paymentId === version && allocation.payment.status === 'COMPLETED')) throw new HttpError(404, 'Bill payment version not found');
+    return pdfBuffer((doc) => renderInvoicePdf(doc, invoice, settings, version));
   },
   async getPaymentReceiptPdf(id: string, actor: Actor) { requireBilling(actor); const payment = await billingRepository.findPayment(id); if (!payment) throw new HttpError(404, 'Payment not found'); await accessService.assertBranchAccess(actor.id, actor.role, payment.branchId); const settings = await settingsRepository.getOrCreate(); await audit(actor, { action: 'PAYMENT_RECEIPT_VIEWED', entity: 'Payment', entityId: id }); return pdfBuffer((doc) => { doc.fontSize(20).text(settings.clinicName, { align: 'center' }).fontSize(14).text('PAYMENT RECEIPT', { align: 'center' }).moveDown(); doc.fontSize(11).text(`Receipt: ${payment.paymentNo}`).text(`Patient: ${payment.patient.fullName}`).text(`Date: ${payment.paidAt.toLocaleString('en-IN')}`).text(`Mode: ${payment.mode.replaceAll('_', ' ')}`).text(`Amount: Rs ${payment.amount}`).text(`Allocated: Rs ${payment.allocatedAmount}`).text(`Advance / unallocated: Rs ${money(Number(payment.amount) - Number(payment.allocatedAmount))}`).text(`Reference: ${payment.reference ?? '-'}`).text(`Status: ${payment.status}`); }); },
 };

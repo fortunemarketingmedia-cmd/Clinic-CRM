@@ -68,7 +68,7 @@ export const createPatientSchema = z.object({
 });
 
 export const medicalProfileSchema = z.object({
-  reasonForChange: z.string().min(2).optional(),
+  reasonForChange: z.preprocess((value) => value === '' ? undefined : value, z.string().trim().min(2).optional()),
   referredBy: z.string().optional(),
   skinConcern: z.string().optional(),
   hairConcern: z.string().optional(),

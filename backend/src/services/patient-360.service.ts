@@ -56,7 +56,7 @@ export const patient360Service = {
     if (!record) throw new HttpError(404, 'Patient not found');
     const { formSubmissions, registrationOverrides, intakeAttestations, treatmentRemovals, ...patient } = record;
 
-    const outstandingAmount = patient.invoices.filter((invoice) => !['DRAFT', 'CANCELLED'].includes(invoice.status)).reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
+    const outstandingAmount = patient.invoices.filter((invoice) => !['DRAFT', 'CANCELLED', 'REFUNDED'].includes(invoice.status)).reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
     const sessionsRemaining = patient.packages.reduce((sum, treatmentPackage) => sum + Math.max(0, treatmentPackage.totalSessions - treatmentPackage.completedSessions), 0);
     const activeTreatmentPlan = patient.treatmentPlans.find((plan) => plan.status === 'ACTIVE' || plan.status === 'ACCEPTED');
     const appointments = patient.appointments;

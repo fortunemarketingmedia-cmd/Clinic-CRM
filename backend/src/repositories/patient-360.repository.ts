@@ -37,7 +37,7 @@ export const patient360Repository = {
         procedureSessions: { where: { deletedAt: null }, include: { practitioner: { select: { id: true, name: true } }, assistant: { select: { id: true, name: true } }, room: true, device: true }, orderBy: { createdAt: 'desc' } },
         prescriptions: { include: { doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } }, items: true }, orderBy: { prescribedAt: 'desc' } },
         packages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
-        invoices: { where: { deletedAt: null }, include: { items: { orderBy: { sortOrder: 'asc' } }, payments: { where: { deletedAt: null } } }, orderBy: { invoiceDate: 'desc' } },
+        invoices: { where: { deletedAt: null }, include: { items: { include: { service: { select: { resourceType: true } } }, orderBy: { sortOrder: 'asc' } }, payments: { where: { deletedAt: null } }, paymentAllocations: { include: { payment: { select: { id: true, paymentNo: true, paidAt: true, mode: true, status: true } } } } }, orderBy: { invoiceDate: 'desc' } },
         files: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
         timelineEvents: { orderBy: { createdAt: 'desc' }, take: 200 },
       },

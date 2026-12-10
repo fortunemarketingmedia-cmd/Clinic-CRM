@@ -28,3 +28,15 @@ test('booking at 10:00 and saving the edit form unchanged keeps 10:00 IST', () =
   const edited = updateAppointmentSchema.parse({ appointmentAt: '2026-12-03T10:00' });
   assert.equal(edited.appointmentAt?.toISOString(), created.data.appointmentAt.toISOString());
 });
+
+test('appointment edits accept contact and source changes, including clearing text fields', () => {
+  const edited = updateAppointmentSchema.parse({
+    name: 'Updated Patient', mobile: '9999999999', address: '', source: 'WALK_IN', notes: '',
+  });
+  assert.equal(edited.name, 'Updated Patient');
+  assert.equal(edited.mobile, '9999999999');
+  assert.equal(edited.address, '');
+  assert.equal(edited.source, 'WALK_IN');
+  assert.equal(edited.notes, '');
+  assert.equal(updateAppointmentSchema.safeParse({ mobile: '123' }).success, false);
+});

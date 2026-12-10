@@ -5,6 +5,13 @@ export type BillingItemInput = { quantity: number; unitPrice: number; discount?:
 
 export function money(value: number) { return Math.round((value + Number.EPSILON) * 100) / 100; }
 
+export function invoiceSettlement(total: number, allocated: number, refunded: number, credited: number) {
+  const refundedInFull = total > 0 && refunded >= total;
+  const paidAmount = money(Math.max(0, allocated - refunded));
+  const outstandingAmount = refundedInFull ? 0 : money(Math.max(0, total - paidAmount - credited));
+  return { paidAmount, outstandingAmount, refundedInFull };
+}
+
 export function calculateItem(item: BillingItemInput) {
   const gross = money(item.quantity * item.unitPrice); const discount = money(item.discount ?? 0); const taxable = money(gross - discount);
   if (gross < 0 || discount < 0 || discount > gross || (item.taxPercent ?? 0) < 0) throw new HttpError(400, 'Item amount, discount, or tax is invalid');

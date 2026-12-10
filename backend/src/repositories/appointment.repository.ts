@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { HttpError } from '../utils/http-error.js';
 import { prisma, type DbTransaction } from '../config/db.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
+import { normalizeMobile } from '../utils/identity.js';
+import { patientRepository } from './patient.repository.js';
 
 type AppointmentFilters = {
   branchId?: string;
@@ -234,7 +236,7 @@ export const appointmentRepository = {
           counsellorId: data.counsellorId,
           resourceId: data.resourceId,
           equipmentId: data.equipmentId,
-          bookingSource: data.bookingSource,
+          bookingSource: data.bookingSource ?? 'DIRECT_APPOINTMENT',
           bookingChannel: data.bookingChannel,
         },
       });
@@ -311,6 +313,10 @@ export const appointmentRepository = {
   update(
     id: string,
     data: Partial<{
+      name: string;
+      mobile: string;
+      address: string;
+      source: EnquirySource;
       branchId: string;
       appointmentAt: Date;
       appointmentType: AppointmentType;
@@ -344,19 +350,49 @@ export const appointmentRepository = {
     return prisma.$transaction(async (tx) => {
       const existing = await tx.appointment.findUniqueOrThrow({ where: { id } });
       await guardSlot(tx, { ...existing, ...data }, id);
+      const { name, mobile, address, source, ...appointmentData } = data;
       const appointment = await tx.appointment.update({
         where: { id },
-        data,
+        data: appointmentData,
       });
 
+      const lead = await tx.lead.findUniqueOrThrow({
+        where: { id: appointment.leadId },
+        include: { patient: true, person: { include: { patient: true } } },
+      });
+      const patient = lead.patient ?? lead.person?.patient;
+      if (mobile !== undefined && patient && normalizeMobile(mobile) !== normalizeMobile(patient.mobile)) {
+        await patientRepository.assertUniqueContact(tx, { mobile, email: patient.email }, patient.id);
+      }
       await tx.lead.update({
         where: { id: appointment.leadId },
         data: {
+          name,
+          mobile,
+          address,
+          source,
           branchId: appointment.branchId,
           appointmentAt: appointment.appointmentAt,
           appointmentType: appointment.appointmentType,
         },
       });
+      if (patient && (name !== undefined || mobile !== undefined || address !== undefined)) {
+        await tx.patient.update({
+          where: { id: patient.id },
+          data: { fullName: name, mobile, address },
+        });
+      }
+      if (lead.personId && (name !== undefined || mobile !== undefined || address !== undefined)) {
+        await tx.person.update({
+          where: { id: lead.personId },
+          data: {
+            fullName: name,
+            primaryMobile: mobile,
+            normalizedMobile: mobile === undefined ? undefined : normalizeMobile(mobile),
+            address,
+          },
+        });
+      }
 
       return tx.appointment.findUniqueOrThrow({
         where: { id: appointment.id },

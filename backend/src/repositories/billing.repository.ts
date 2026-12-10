@@ -2,8 +2,9 @@ import { HttpError } from '../utils/http-error.js';
 import crypto from 'node:crypto';
 import type { CashClosingStatus, CreditNoteStatus, EstimateStatus, InvoiceStatus, PackageLedgerAction, PatientPackageStatus, PaymentMode, Prisma, RefundStatus } from '@prisma/client';
 import { prisma, type DbTransaction } from '../config/db.js';
+import { invoiceSettlement } from '../services/billing-policy.js';
 
-const invoiceInclude = { patient: true, branch: true, items: { orderBy: { sortOrder: 'asc' as const } }, payments: { where: { deletedAt: null }, orderBy: { paidAt: 'desc' as const } }, paymentAllocations: true, refunds: true, creditNotes: true, discountApproval: true, createdBy: { select: { id: true, name: true } }, collectionOwner: { select: { id: true, name: true } } };
+const invoiceInclude = { patient: true, branch: true, items: { include: { service: { select: { resourceType: true } } }, orderBy: { sortOrder: 'asc' as const } }, payments: { where: { deletedAt: null }, orderBy: { paidAt: 'desc' as const } }, paymentAllocations: { include: { payment: { select: { status: true, mode: true, paymentNo: true, paidAt: true } } } }, refunds: true, creditNotes: true, discountApproval: true, createdBy: { select: { id: true, name: true } }, collectionOwner: { select: { id: true, name: true } } };
 const estimateInclude = { patient: true, branch: true, items: { orderBy: { sortOrder: 'asc' as const } }, invoice: { select: { id: true, invoiceNo: true } }, createdBy: { select: { id: true, name: true } } };
 const packageInclude = { patient: true, branch: true, packageMaster: true, ledgerEntries: { orderBy: { effectiveAt: 'desc' as const } } };
 
@@ -11,7 +12,23 @@ export const billingRepository = {
   findInvoiceByRequest(idempotencyKey: string) { return prisma.invoice.findUnique({ where: { idempotencyKey }, include: invoiceInclude }); },
   findPaymentByRequest(idempotencyKey: string) { return prisma.payment.findUnique({ where: { idempotencyKey }, include: { allocations: true } }); },
   nextNumber(prefix: string) { return `${prefix}-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`; },
-  findPatient(id: string) { return prisma.patient.findUnique({ where: { id }, select: { id: true, branchId: true, fullName: true, patientNo: true, leadId: true, personId: true } }); },
+  async nextInvoiceNumber(configuredPrefix: string) {
+    const prefix = configuredPrefix.trim().toUpperCase();
+    if (!/^[A-Z0-9]{1,4}$/.test(prefix)) throw new HttpError(400, 'Bill number prefix must contain 1 to 4 letters or digits');
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric' }).formatToParts(new Date());
+    const year = Number(parts.find((part) => part.type === 'year')?.value);
+    const month = Number(parts.find((part) => part.type === 'month')?.value);
+    const financialYear = month >= 4 ? year : year - 1;
+    const [counter] = await prisma.$queryRaw<{ lastValue: number }[]>`
+      INSERT INTO "InvoiceNumberCounter" ("prefix", "financialYear", "lastValue") VALUES (${prefix}, ${financialYear}, 1)
+      ON CONFLICT ("prefix", "financialYear") DO UPDATE SET "lastValue" = "InvoiceNumberCounter"."lastValue" + 1
+      RETURNING "lastValue"
+    `;
+    if (counter.lastValue > 999999) throw new HttpError(409, 'Bill number series is full for this financial year');
+    return `${prefix}/${String(financialYear).slice(-2)}${String(financialYear + 1).slice(-2)}/${String(counter.lastValue).padStart(6, '0')}`;
+  },
+  findPatient(id: string) { return prisma.patient.findUnique({ where: { id }, select: { id: true, branchId: true, fullName: true, mobile: true, address: true, patientNo: true, leadId: true, personId: true } }); },
+  findBranch(id: string) { return prisma.branch.findUnique({ where: { id }, select: { name: true, address: true, phone: true } }); },
 
   listEstimates(filters: { branchId?: string; patientId?: string; status?: EstimateStatus }) { return prisma.estimate.findMany({ where: filters, include: estimateInclude, orderBy: { estimateDate: 'desc' } }); },
   findEstimate(id: string) { return prisma.estimate.findUnique({ where: { id }, include: estimateInclude }); },
@@ -130,7 +147,7 @@ async function recalculateInvoice(tx: DbTransaction, invoiceId: string) {
   const allocations = await tx.paymentAllocation.aggregate({ where: { invoiceId, payment: { status: 'COMPLETED' } }, _sum: { amount: true } });
   const refunds = await tx.refund.aggregate({ where: { invoiceId, status: 'PROCESSED' }, _sum: { amount: true } });
   const credits = await tx.creditNote.aggregate({ where: { invoiceId, status: 'APPLIED' }, _sum: { amount: true } });
-  const paidAmount = Math.max(0, Number(allocations._sum.amount ?? 0) - Number(refunds._sum.amount ?? 0)); const outstandingAmount = Math.max(0, Number(invoice.totalAmount) - paidAmount - Number(credits._sum.amount ?? 0));
-  let status: InvoiceStatus = invoice.status; if (!['DRAFT', 'CANCELLED'].includes(status)) status = outstandingAmount <= 0 ? (Number(refunds._sum.amount ?? 0) >= Number(invoice.totalAmount) ? 'REFUNDED' : 'PAID') : paidAmount > 0 ? 'PARTIAL' : invoice.dueDate && invoice.dueDate < new Date() ? 'OVERDUE' : 'ISSUED';
+  const { refundedInFull, paidAmount, outstandingAmount } = invoiceSettlement(Number(invoice.totalAmount), Number(allocations._sum.amount ?? 0), Number(refunds._sum.amount ?? 0), Number(credits._sum.amount ?? 0));
+  let status: InvoiceStatus = invoice.status; if (!['DRAFT', 'CANCELLED'].includes(status)) status = refundedInFull ? 'REFUNDED' : outstandingAmount <= 0 ? 'PAID' : paidAmount > 0 ? 'PARTIAL' : invoice.dueDate && invoice.dueDate < new Date() ? 'OVERDUE' : 'ISSUED';
   await tx.invoice.update({ where: { id: invoiceId }, data: { paidAmount, outstandingAmount, status } });
 }

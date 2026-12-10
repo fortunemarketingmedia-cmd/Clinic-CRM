@@ -239,6 +239,10 @@ export const appointmentService = {
   async updateAppointment(
     id: string,
     input: Partial<{
+      name: string;
+      mobile: string;
+      address: string;
+      source: EnquirySource;
       branchId: string;
       appointmentAt: Date;
       appointmentType: AppointmentType;
@@ -265,10 +269,6 @@ export const appointmentService = {
     ensureReceptionStatus(input.status);
     const directRoomCheckout = appointment.resourceType === 'TREATMENT_ROOM' && appointment.status === AppointmentStatusEnum.CHECKED_IN && input.status === AppointmentStatusEnum.COMPLETED;
     if (input.status && !directRoomCheckout) validateAppointmentTransition(appointment.status, input.status, input);
-
-    if (input.branchId) {
-      await ensureLeadCanBeScheduled(appointment.leadId, input.branchId);
-    }
 
     const service = input.serviceId === null ? null : input.serviceId ? await frontDeskRepository.findService(input.serviceId) : appointment.serviceId ? await frontDeskRepository.findService(appointment.serviceId) : null;
     const isRoomCheckIn = input.status === AppointmentStatusEnum.CHECKED_IN && appointment.resourceType === 'TREATMENT_ROOM';

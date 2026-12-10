@@ -16,10 +16,10 @@ const prisma = new PrismaClient();
 try {
   const admins = await prisma.user.findMany({
     where: { role: Role.ADMIN },
-    select: { id: true, email: true },
+    select: { id: true },
   });
-  if (admins.length !== 1) {
-    throw new Error(`Expected exactly one administrator to preserve; found ${admins.length}.`);
+  if (admins.length === 0) {
+    throw new Error('At least one administrator is required to preserve access after reset.');
   }
 
   const result = await prisma.$transaction(async (tx) => {
@@ -56,7 +56,7 @@ try {
     branches: await prisma.branch.count(),
   };
 
-  console.log(JSON.stringify({ status: 'reset', preservedAdmin: admins[0].email, ...result, remaining }, null, 2));
+  console.log(JSON.stringify({ status: 'reset', preservedAdmins: admins.length, ...result, remaining }, null, 2));
 } finally {
   await prisma.$disconnect();
 }

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { clinicDate } from '../utils/clinic-time.js';
 
 export const billingItemSchema = z.object({
-  type: z.nativeEnum(BillingItemType).default('CUSTOM'), description: z.string().trim().min(2), serviceId: z.string().optional(), packageMasterId: z.string().optional(), patientPackageId: z.string().optional(), productName: z.string().optional(), quantity: z.coerce.number().positive().default(1), unitPrice: z.coerce.number().min(0), discount: z.coerce.number().min(0).default(0), taxPercent: z.coerce.number().min(0).max(100).default(0), sortOrder: z.coerce.number().int().min(0).default(0),
+  type: z.nativeEnum(BillingItemType).default('CUSTOM'), description: z.string().trim().min(2), sacCode: z.string().trim().regex(/^[0-9]{4,8}$/, 'Enter a valid 4 to 8 digit SAC or HSN code').optional(), serviceId: z.string().optional(), packageMasterId: z.string().optional(), patientPackageId: z.string().optional(), productName: z.string().optional(), quantity: z.coerce.number().positive().default(1), unitPrice: z.coerce.number().min(0), discount: z.coerce.number().min(0).default(0), taxPercent: z.coerce.number().min(0).max(100).default(0), sortOrder: z.coerce.number().int().min(0).default(0),
 });
 
 export const estimateSchema = z.object({ patientId: z.string().min(1), branchId: z.string().min(1), validUntil: clinicDate().optional(), notes: z.string().optional(), terms: z.string().optional(), status: z.nativeEnum(EstimateStatus).default('DRAFT'), items: z.array(billingItemSchema).min(1) });
@@ -13,10 +13,19 @@ export const estimateStatusSchema = z.object({ status: z.nativeEnum(EstimateStat
 export const invoiceSchema = z.object({
   idempotencyKey: z.string().min(8).max(128).optional(),
   patientId: z.string().min(1), branchId: z.string().min(1), dueDate: clinicDate().optional(), notes: z.string().optional(), terms: z.string().optional(), discountReason: z.string().optional(),
+  recipientGstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/, 'Enter a valid recipient GSTIN').optional(),
+  placeOfSupplyState: z.string().trim().min(2).optional(), placeOfSupplyCode: z.string().regex(/^[0-9]{2}$/).optional(), taxKind: z.enum(['CGST_SGST', 'IGST']).optional(),
   items: z.array(billingItemSchema).min(1).optional(), serviceName: z.string().min(2).optional(), consultationFee: z.coerce.number().min(0).default(0), packageFee: z.coerce.number().min(0).default(0), discount: z.coerce.number().min(0).default(0), gstAmount: z.coerce.number().min(0).default(0),
-}).refine((value) => value.items?.length || value.serviceName, { message: 'Invoice items are required', path: ['items'] });
+}).refine((value) => value.items?.length || value.serviceName, { message: 'Invoice items are required', path: ['items'] }).superRefine((value, ctx) => {
+  value.items?.forEach((item, index) => { if (item.taxPercent > 0 && !item.sacCode) ctx.addIssue({ code: 'custom', message: 'SAC or HSN code is required for GST items', path: ['items', index, 'sacCode'] }); });
+  if (!value.items?.length && value.gstAmount > 0) ctx.addIssue({ code: 'custom', message: 'GST bills require itemized services with SAC or HSN codes', path: ['items'] });
+  if (value.items?.some((item) => item.taxPercent > 0)) {
+    if (!value.placeOfSupplyState || !value.placeOfSupplyCode) ctx.addIssue({ code: 'custom', message: 'Place of supply state and code are required for GST bills', path: ['placeOfSupplyState'] });
+    if (!value.taxKind) ctx.addIssue({ code: 'custom', message: 'Select CGST and SGST or IGST', path: ['taxKind'] });
+  }
+});
 export const invoiceQuerySchema = z.object({ branchId: z.string().optional(), patientId: z.string().optional(), status: z.nativeEnum(InvoiceStatus).optional() });
-export const invoiceIssueSchema = z.object({ dueDate: clinicDate().optional(), terms: z.string().optional() });
+export const invoiceIssueSchema = z.object({ dueDate: clinicDate().optional(), terms: z.string().optional(), recipientGstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]$/).optional(), placeOfSupplyState: z.string().trim().min(2).optional(), placeOfSupplyCode: z.string().regex(/^[0-9]{2}$/).optional(), taxKind: z.enum(['CGST_SGST', 'IGST']).optional() });
 export const invoiceUpdateSchema = z.object({ invoiceDate: clinicDate().optional(), dueDate: clinicDate().nullable().optional(), notes: z.string().optional(), terms: z.string().optional() }).refine((value) => Object.keys(value).length > 0, 'At least one field is required');
 export const invoiceCancelSchema = z.object({ reason: z.string().trim().min(3) });
 
