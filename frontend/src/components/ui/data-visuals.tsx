@@ -275,7 +275,7 @@ export function SegmentedTabs<T extends string>({
 }) {
   return (
     <div
-      className="flex max-w-full gap-1 overflow-x-auto rounded-full bg-white/70 p-1 ring-1 ring-white"
+      className="flex max-w-full gap-1 overflow-x-auto rounded-control border border-border bg-muted/70 p-1"
       role="tablist"
     >
       {tabs.map((tab) => (
@@ -286,13 +286,13 @@ export function SegmentedTabs<T extends string>({
           aria-selected={value === tab.value}
           onClick={() => onChange(tab.value)}
           className={cn(
-            'flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium text-muted-foreground transition',
-            value === tab.value && 'bg-deep text-white shadow-sm',
+            'flex h-9 shrink-0 items-center gap-2 rounded-control px-4 text-sm font-medium text-muted-foreground transition',
+            value === tab.value && 'bg-primary text-primary-foreground shadow-sm',
           )}
         >
           {tab.label}
           {tab.count !== undefined ? (
-            <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', value === tab.value ? 'bg-white/25 text-white' : 'bg-muted text-muted-foreground')}>{tab.count}</span>
+            <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', value === tab.value ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted-foreground')}>{tab.count}</span>
           ) : null}
         </button>
       ))}

@@ -30,7 +30,7 @@ export function TrendChart({ data, series }: { data: Array<{ label: string } & R
         role="img"
         aria-label={`Trend of ${series.map((entry) => entry.label).join(', ')}`}
         viewBox={`0 0 ${width} ${height}`}
-        className="h-[300px] w-full"
+        className="aspect-[760/300] max-h-[300px] w-full"
         onMouseMove={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           const ratio = ((event.clientX - rect.left) / rect.width) * width;

@@ -541,7 +541,7 @@ function LeadCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={cn(
-        'rounded-card border border-border bg-surface p-3 shadow-card transition hover:border-primary/40 hover:shadow-md',
+        'rounded-card border border-border bg-surface p-3 shadow-card transition hover:border-primary/40',
         moving && 'pointer-events-none opacity-60',
       )}
       onClick={onOpen}

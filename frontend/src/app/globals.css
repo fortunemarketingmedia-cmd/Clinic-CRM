@@ -139,9 +139,13 @@ input[type='file'].patient-photo-picker::file-selector-button:hover {
 }
 input[type='checkbox'], input[type='radio'] { accent-color: hsl(var(--primary)); }
 
-/* One neutral workspace surface keeps content and actions in focus. */
+/* A quiet medical-blue glow lifts the top of each page without framing the app. */
 .app-canvas { background: hsl(var(--background)); }
+#main-content {
+  background-image: radial-gradient(ellipse 46rem 21rem at 93% 0%, color-mix(in srgb, var(--chart-3) 22%, transparent), transparent 72%);
+  background-repeat: no-repeat;
+}
 
 /* Page titles follow the established workspace hierarchy. */
-#main-content h1 { font-size: 29px !important; font-weight: 650 !important; line-height: 1.2; letter-spacing: -0.035em; }
-@media (max-width: 640px) { #main-content h1 { font-size: 24px !important; } }
+#main-content h1 { font-size: 27px !important; font-weight: 650 !important; line-height: 1.18; letter-spacing: -0.035em; }
+@media (max-width: 640px) { #main-content h1 { font-size: 23px !important; } }

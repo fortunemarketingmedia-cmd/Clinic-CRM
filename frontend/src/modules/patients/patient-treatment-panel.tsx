@@ -234,7 +234,7 @@ function TreatmentCatalog({ treatments, loading, error, templatesByKey, signedNa
       <div className="space-y-3 border-b border-border bg-surface px-5 py-3 sm:px-6">
         <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden /><Input className="pl-9" placeholder="Search treatments, e.g. HIFU, peel, laser hair" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></div>
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
-          {[['All', treatments.length] as const, ...categories].map(([name, count]) => <button key={name} type="button" role="tab" aria-selected={category === name} onClick={() => { setCategory(name); setPage(1); }} className={cn('shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors', category === name ? 'bg-deep text-white' : 'bg-muted text-muted-foreground hover:bg-primary-soft')}>{name} <span className="opacity-70">{count}</span></button>)}
+          {[['All', treatments.length] as const, ...categories].map(([name, count]) => <button key={name} type="button" role="tab" aria-selected={category === name} onClick={() => { setCategory(name); setPage(1); }} className={cn('shrink-0 rounded-control px-3.5 py-1.5 text-xs font-medium transition-colors', category === name ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-primary-soft')}>{name} <span className="opacity-70">{count}</span></button>)}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">

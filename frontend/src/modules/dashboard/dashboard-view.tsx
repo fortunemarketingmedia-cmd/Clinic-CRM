@@ -14,7 +14,6 @@ import { Select } from '@/components/ui/select';
 import { Sparkline } from '@/components/ui/sparkline';
 import { StatusBadge, type StatusTone } from '@/components/ui/status-badge';
 import { TrendChart } from '@/components/ui/trend-chart';
-import { cn } from '@/lib/utils';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 
@@ -97,18 +96,20 @@ const statusTone = (status: string): StatusTone =>
 
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 
-function KpiCard({ label, value, hint, icon: Icon, series, variant, color, hero = false }: { label: string; value: string | number; hint: string; icon: ElementType; series: number[]; variant: 'line' | 'area' | 'bars'; color: string; hero?: boolean }) {
+function KpiCard({ label, value, hint, icon: Icon, series, variant, color }: { label: string; value: string | number; hint: string; icon: ElementType; series: number[]; variant: 'line' | 'area' | 'bars'; color: string }) {
   return (
-    <Card className={cn('flex flex-col gap-3 p-4 sm:p-5', hero && 'border-deep bg-deep text-white')}>
-      <div className="flex items-center gap-2.5">
-        <span className={cn('grid size-8 shrink-0 place-items-center rounded-control', hero ? 'bg-white/15 text-white' : 'bg-primary-soft text-primary')}><Icon className="size-4" aria-hidden /></span>
-        <span className={cn('text-sm font-medium leading-5', hero ? 'text-white/85' : 'text-muted-foreground')}>{label}</span>
+    <Card className="flex flex-col gap-3 p-4">
+      <div className="flex items-center justify-between gap-2.5">
+        <span className="min-w-0 text-xs font-medium leading-5 text-muted-foreground">{label}</span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-control bg-primary-soft text-primary"><Icon className="size-3.5" aria-hidden /></span>
       </div>
-      <div>
-        <div className="text-[32px] font-semibold leading-none tracking-tight tabular-nums">{value}</div>
-        <div className={cn('mt-1.5 text-xs', hero ? 'text-white/75' : 'text-muted-foreground')}>{hint}</div>
+      <div className="flex min-w-0 items-end justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[30px] font-semibold leading-none tracking-tight tabular-nums">{value}</div>
+          <div className="mt-1.5 text-xs leading-4 text-muted-foreground">{hint}</div>
+        </div>
+        <Sparkline values={series} color={color} variant={variant} className="h-11 w-16 shrink-0 sm:w-20" />
       </div>
-      <Sparkline values={series} color={hero ? '#FFFFFF' : color} variant={hero ? 'area' : variant} />
     </Card>
   );
 }
@@ -207,11 +208,11 @@ export function DashboardView() {
   const scheduleHours = [9, 11, 13, 15, 17];
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-4">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
-          <h1>{headline}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{greeting}{firstName ? `, ${firstName}` : ''} — {isAdmin ? 'clinic performance, appointments and lead conversion at a glance.' : "today's front desk work and upcoming appointments."}</p>
+          <h1>Clinic operations</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">{headline} · {greeting}{firstName ? `, ${firstName}` : ''} — {isAdmin ? 'clinic performance and lead conversion at a glance.' : "today's front desk work at a glance."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <label className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface pl-4 pr-1 text-sm">
@@ -224,8 +225,12 @@ export function DashboardView() {
         </div>
       </div>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <Card className="overflow-hidden sm:p-6">
+      <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
+      </div>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <Card className="overflow-hidden">
           <CardHeader title="My schedule" description="Upcoming visits across the next five weekdays" action={<Link href="/appointments" className="rounded-full bg-muted px-3 py-1.5 text-xs font-medium text-foreground hover:bg-primary-soft hover:text-primary">Full schedule</Link>} />
           <div className="overflow-x-auto">
             <div className="grid min-w-[610px] grid-cols-[44px_repeat(5,minmax(100px,1fr))] gap-1.5">
@@ -238,17 +243,15 @@ export function DashboardView() {
                     const at = new Date(appointment.appointmentAt);
                     return at.toDateString() === day.toDateString() && at.getHours() >= hour && at.getHours() < hour + 2;
                   });
-                  return visits.length ? <Link key={`${hour}-${day.toISOString()}`} href="/appointments" aria-label={`${visits[0].lead.name}, ${timeOnly(visits[0].appointmentAt)}, ${new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(day)}`} className="flex h-16 min-w-0 flex-col justify-center rounded-card bg-primary-soft px-3 text-xs transition-colors hover:bg-primary-soft/70">
+                  return visits.length ? <Link key={`${hour}-${day.toISOString()}`} href="/appointments" aria-label={`${visits[0].lead.name}, ${timeOnly(visits[0].appointmentAt)}, ${new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(day)}`} className="flex h-16 min-w-0 flex-col justify-center rounded-control border border-primary/15 bg-primary-soft px-3 text-xs transition-colors hover:bg-primary-soft/70">
                     <span className="truncate font-semibold text-foreground">{visits[0].lead.name}</span><span className="truncate text-xs text-muted-foreground">{timeOnly(visits[0].appointmentAt)} · {visits[0].resourceType === 'TREATMENT_ROOM' ? 'Treatment' : 'Consultation'}{visits.length > 1 ? ` +${visits.length - 1}` : ''}</span>
-                  </Link> : <div key={`${hour}-${day.toISOString()}`} className="h-16 rounded-card bg-muted/60" aria-hidden />;
+                  </Link> : <div key={`${hour}-${day.toISOString()}`} className="h-16 rounded-control bg-muted/60" aria-hidden />;
                 }),
               ])}
             </div>
           </div>
         </Card>
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2">
-          {kpis.slice(0, 2).map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
-          <Card className="sm:col-span-2 sm:p-6">
+        <Card>
           <CardHeader
             title="Clinic activity"
             description="Appointments, new leads and new patients per day"
@@ -258,13 +261,11 @@ export function DashboardView() {
           {trend.length > 1 ? (
             <TrendChart data={trend} series={[{ key: 'appointments', label: 'Appointments', color: 'var(--chart-1)' }, { key: 'leads', label: 'New leads', color: 'var(--chart-4)' }, { key: 'patients', label: 'New patients', color: 'var(--chart-3)' }]} />
           ) : <EmptyState icon={CalendarDays} title="Not enough activity yet" description="The chart appears once the selected period has at least two days of records." />}
-          </Card>
-        </div>
+        </Card>
       </div>
 
-      <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]">
-        {kpis.slice(2).map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
-        <Card className="flex flex-col sm:p-6">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card className="flex flex-col">
           <CardHeader title="Appointment outcome" description="Current service flow" />
           <div><DonutChart centerLabel="appointments" centerValue={totals?.appointments ?? 0} data={outcome} /></div>
           <div className="mt-5 grid grid-cols-3 divide-x divide-border border-t border-border pt-4 text-center">
@@ -274,25 +275,26 @@ export function DashboardView() {
           </div>
           <p className="mt-4 rounded-card bg-muted/70 px-3 py-2 text-xs text-muted-foreground">Lead conversion is <b className="text-foreground">{totals?.leadConversion ?? 0}%</b> — {totals?.convertedLeads ?? 0} of {totals?.totalLeadIntake ?? 0} enquiries became patients.</p>
         </Card>
-      </div>
-
-      <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <Card className="overflow-hidden border-deep bg-deep p-0 text-white sm:p-0">
+        <Card className="overflow-hidden border-primary/20 bg-primary-soft p-0 sm:p-0">
           <div className="px-5 pb-3 pt-5 sm:px-6 sm:pt-6">
-            <div className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.025em]"><BellRing className="size-4 text-white/80" aria-hidden />Today&apos;s work</div>
-            <div className="mt-3 flex items-baseline gap-2"><span className="text-[34px] font-semibold leading-none tracking-tight tabular-nums">{workTotal}</span><span className="text-sm text-white/70">{workTotal === 1 ? 'item needs' : 'items need'} attention</span></div>
+            <div className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.025em]"><BellRing className="size-4 text-primary" aria-hidden />Today&apos;s work</div>
+            <div className="mt-3 flex items-baseline gap-2"><span className="text-[34px] font-semibold leading-none tracking-tight tabular-nums">{workTotal}</span><span className="text-sm text-muted-foreground">{workTotal === 1 ? 'item needs' : 'items need'} attention</span></div>
           </div>
           <ul className="space-y-2 px-4 pb-5 sm:px-5">
             {workGroups.map((group) => (
               <li key={group.title}>
-                <Link href={group.href} className="flex items-center gap-3 rounded-dialog bg-white/10 px-3.5 py-3 text-white transition-colors hover:bg-white/20">
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-medium leading-5">{group.title}</span><span className="block text-xs text-white/70">{group.rows.slice(0, 2).join(', ') || 'Nothing pending'}</span></span>
-                  <span className="text-sm font-semibold tabular-nums">{group.rows.length}</span><ChevronRight className="size-4 text-white/70" aria-hidden />
+                <Link href={group.href} className="flex items-center gap-3 rounded-control border border-border/70 bg-surface/80 px-3.5 py-3 text-foreground transition-colors hover:bg-surface">
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-medium leading-5">{group.title}</span><span className="block text-xs text-muted-foreground">{group.rows.slice(0, 2).join(', ') || 'Nothing pending'}</span></span>
+                  <span className="text-sm font-semibold tabular-nums">{group.rows.length}</span><ChevronRight className="size-4 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
             ))}
           </ul>
         </Card>
+
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
 
         <Card className="sm:p-6">
           <CardHeader title={isAdmin ? 'Appointment records' : 'Upcoming appointments'} action={<Link href="/appointments" className="inline-flex h-8 items-center rounded-full bg-muted px-3 text-xs font-medium hover:bg-primary-soft">View all</Link>} />
@@ -332,9 +334,9 @@ export function DashboardView() {
           <CardHeader title="Branch overview" description="Activity per branch" />
           <div className="grid gap-3 md:grid-cols-2">
             {data?.byBranch.map((branch) => (
-              <div key={branch.id} className="flex items-center justify-between gap-3 rounded-dialog bg-muted/60 px-4 py-3.5">
+              <div key={branch.id} className="flex flex-col gap-3 rounded-card bg-muted/60 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0"><div className="text-sm font-medium">{branch.name}</div><div className="text-xs text-muted-foreground">{branch.activeLeads} unconverted leads</div></div>
-                <div className="flex shrink-0 gap-6 text-right text-xs text-muted-foreground">
+                <div className="grid grid-cols-3 gap-3 text-left text-xs text-muted-foreground sm:shrink-0 sm:gap-6 sm:text-right">
                   <div><div className="text-lg font-semibold tabular-nums text-foreground">{branch._count.patients}</div>patients</div>
                   <div><div className="text-lg font-semibold tabular-nums text-foreground">{branch._count.appointments}</div>appointments</div>
                   <div><div className="text-lg font-semibold tabular-nums text-foreground">{branch._count.leads}</div>leads</div>

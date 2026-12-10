@@ -147,7 +147,7 @@ export function Patient360View({ patientId, embedded = false }: { patientId: str
           aria-controls={`${tabSetId}-panel`}
           aria-selected={tab === item}
           tabIndex={tab === item ? 0 : -1}
-          className={`rounded-card px-3 py-2.5 text-sm font-medium leading-5 transition-colors sm:px-4 ${tab === item ? 'bg-deep text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+          className={`rounded-control px-3 py-2.5 text-sm font-medium leading-5 transition-colors sm:px-4 ${tab === item ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
           onClick={() => setTab(item)}
           onKeyDown={(event) => {
             const last = visibleTabs.length - 1;
@@ -218,11 +218,15 @@ function AppointmentsPanel({ patient, canEdit, invalidate }: { patient: Patient3
       <Button type="button" variant="secondary" onClick={() => setShowRoomBooking(true)}><Plus className="size-4" />Book room / schedule appointment</Button>
     </div> : null}
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric title="Upcoming" value={String(upcoming.length)} /><Metric title="Overdue" value={String(overdue.length)} warning={overdue.length > 0} /><Metric title="Completed" value={String(completed.length)} /><Metric title="Cancelled / no-show" value={String(cancelled.length)} /></div>
-    <div className="grid gap-4 xl:grid-cols-2">
-      <AppointmentGroup title="Upcoming appointments" empty="No upcoming appointments." items={upcoming.map(renderAppointment)} />
-      <AppointmentGroup title="Overdue appointments" empty="No overdue appointments." items={overdue.map(renderAppointment)} warning />
-      <AppointmentGroup title="Completed appointments" empty="No completed appointments." items={completed.map(renderAppointment)} />
-      {cancelled.length ? <AppointmentGroup title="Cancelled and no-show" empty="" items={cancelled.map(renderAppointment)} /> : null}
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
+        <div className="order-1 min-w-0"><AppointmentGroup title="Upcoming appointments" empty="No upcoming appointments." items={upcoming.map(renderAppointment)} /></div>
+        <div className="order-3 min-w-0"><AppointmentGroup title="Completed appointments" empty="No completed appointments." items={completed.map(renderAppointment)} /></div>
+      </div>
+      <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
+        <div className="order-2 min-w-0"><AppointmentGroup title="Overdue appointments" empty="No overdue appointments." items={overdue.map(renderAppointment)} warning /></div>
+        {cancelled.length ? <div className="order-4 min-w-0"><AppointmentGroup title="Cancelled and no-show" empty="" items={cancelled.map(renderAppointment)} /></div> : null}
+      </div>
     </div>
     {roomEdit ? <ChangeAppointmentRoomModal appointment={roomEdit} onClose={() => setRoomEdit(null)} onSaved={() => { setRoomEdit(null); invalidate(); }} /> : null}
     {showConsultationBooking ? (

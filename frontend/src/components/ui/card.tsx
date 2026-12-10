@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('min-w-0 self-start rounded-card border border-border/70 bg-surface p-4 shadow-card sm:p-5', className)}
+      className={cn('min-w-0 self-start rounded-card border border-border bg-surface p-4 shadow-card sm:p-5', className)}
       {...props}
     />
   );

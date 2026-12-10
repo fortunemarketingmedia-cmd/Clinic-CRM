@@ -1,19 +1,19 @@
 :root {
-  /* REVIVE CRM: canvas / ink / single action accent. Keep colour roles here. */
-  --background: 231 36% 95%;
-  --workspace-outer: 228 17% 82%;
-  --foreground: 226 39% 16%;
-  --surface: 0 0% 100%;
-  --surface-raised: 231 37% 98%;
-  --border: 229 25% 89%;
+  /* Medically calm grey surfaces with the existing REVIVE action blue. */
+  --background: 215 10% 91%;
+  --workspace-outer: 218 9% 78%;
+  --foreground: 216 18% 17%;
+  --surface: 210 14% 96%;
+  --surface-raised: 210 15% 98%;
+  --border: 210 24% 84%;
   --primary: 226 76% 56%;
   --primary-hover: 226 70% 44%;
-  --primary-soft: 229 90% 96%;
+  --primary-soft: 211 73% 93%;
   --primary-foreground: 0 0% 100%;
-  --muted: 230 30% 96%;
-  --muted-foreground: 226 16% 39%;
+  --muted: 210 13% 92%;
+  --muted-foreground: 215 12% 37%;
   --accent: 226 69% 43%;
-  --deep: 226 39% 16%;
+  --deep: 216 22% 22%;
   --success: 151 54% 31%;
   --success-soft: 148 45% 94%;
   --warning: 33 72% 34%;
@@ -27,17 +27,17 @@
   --paper-muted: 220 9% 38%;
   --paper-rule: 220 12% 78%;
 
-  --radius-control: 10px;
-  --radius-card: 22px;
-  --radius-dialog: 26px;
-  --radius-workspace: 28px;
-  --shadow-card: 0 1px 2px hsl(226 39% 16% / 0.03), 0 14px 32px -24px hsl(226 39% 16% / 0.25);
-  --shadow-popover: 0 18px 48px -20px hsl(226 39% 16% / 0.28);
+  --radius-control: 8px;
+  --radius-card: 13px;
+  --radius-dialog: 17px;
+  --radius-workspace: 20px;
+  --shadow-card: 0 1px 2px hsl(216 18% 17% / 0.035), 0 6px 18px -13px hsl(216 18% 17% / 0.18);
+  --shadow-popover: 0 18px 42px -20px hsl(216 18% 17% / 0.26);
 
-  --chart-1: #355bc9;
-  --chart-2: #192648;
-  --chart-3: #83a3e5;
-  --chart-4: #8f78be;
-  --chart-5: #4b9b87;
-  --chart-6: #cf8b61;
+  --chart-1: #4d9cdd;
+  --chart-2: #347cb8;
+  --chart-3: #89bde6;
+  --chart-4: #5cbda8;
+  --chart-5: #d992ad;
+  --chart-6: #dda66f;
 }

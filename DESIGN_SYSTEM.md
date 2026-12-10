@@ -4,7 +4,7 @@ Status: **approved for rollout**. The `/design-system` route is a local developm
 
 ## Direction
 
-Use the SmileTech reference for the calm lavender-grey canvas, clean white cards, navy typography, blue focus colour and restrained premium finish. Use the requested MediSync Pro direction for functional healthcare layout: important work first, clear schedules, patient context close to actions and legible records. Keep the REVIVE logo, module names, routes, role-based navigation and business behaviour.
+Use the MediCore reference for a neutral grey workspace, pale blue clinical highlights, compact lightly bordered cards, clear dark typography, and a structured metric and chart grid. Keep the current REVIVE blue action colour and sidebar navigation. Keep the REVIVE logo, module names, routes, role-based access, and business behaviour. The CRM fills the viewport without a surrounding card.
 
 ## Source of truth
 
@@ -22,11 +22,11 @@ External brand marks (such as the WhatsApp action), coordinates and markings tha
 
 | Role | Token | Intent |
 | --- | --- | --- |
-| Workspace | `background` | Soft lavender-grey behind content |
+| Workspace | `background` | Neutral light grey behind content |
 | Sign-in surround | `workspace-outer` | Grey surround for the sign-in screen |
-| Content | `surface`, `surface-raised` | White cards and quiet inner surfaces |
-| Typography | `foreground`, `muted-foreground`, `deep` | Navy hierarchy and supporting text |
-| Structure | `border`, `shadow-card`, `shadow-popover` | Subtle separation without heavy elevation |
+| Content | `surface`, `surface-raised` | Pale neutral cards and quiet inner surfaces |
+| Typography | `foreground`, `muted-foreground`, `deep` | Dark charcoal hierarchy and supporting text |
+| Structure | `border`, `shadow-card`, `shadow-popover` | Cool borders and restrained elevation |
 | Action | `primary`, `primary-hover`, `primary-soft` | Blue interactive focus and selected state |
 | State | `success`, `warning`, `danger`, `info` and `*-soft` | Meaningful feedback with text or icons |
 | Shape | `radius-control`, `radius-card`, `radius-dialog`, `radius-workspace` | Consistent control, card, dialog and workspace corners |
@@ -39,7 +39,7 @@ The primary action and danger button colours are chosen for readable white text.
 
 - Inter is the application typeface. Use 14 px body text with a comfortable line height. Use 12 px only for secondary metadata and table headings; avoid smaller text for operational actions.
 - One `h1` per page. Use `PageHeader` for title, supporting copy and actions. Use `CardHeader` for card sections. Prefer sentence case.
-- Keep information dense but scannable: page sections use a 16–24 px rhythm, cards use 16–24 px padding according to content, form fields use 12–16 px gaps, and rows use about 12 px vertical padding.
+- Keep information dense but scannable: page sections use a 16–20 px rhythm, cards use 16–20 px padding according to content, form fields use 12–16 px gaps, and rows use about 12 px vertical padding.
 - Let cards grow from their content. Do not add minimum heights, `h-full`, `flex-1`, or stretch alignment merely to make adjacent cards equal height. Use `items-start` or `self-start` in mixed-content grids and keep related content together.
 - Wrap patient names, notes and labels when space is available. Use truncation only where a fixed-width schedule cell or similar constrained control requires it, and expose the full text through a title or accessible label.
 - Numeric metrics and times should use tabular numerals. Show the unit or time context beside the value.
@@ -50,7 +50,7 @@ The primary action and danger button colours are chosen for readable white text.
 | --- | --- | --- |
 | Actions | `Button` | One prominent primary action per task area; secondary for alternatives, ghost for quiet actions, danger for destructive actions. Preserve disabled and loading states. |
 | Data entry | `FormField`, `Input`, `Select`, `Textarea` | Always provide a visible label; place hint or validation below the field. Do not use placeholder text as the sole label. |
-| Surfaces | `Card`, `CardHeader`, `MetricCard` | Use white surfaces on the lavender canvas. Limit highlighted navy metric cards to one per metric group. |
+| Surfaces | `Card`, `CardHeader`, `MetricCard` | Use pale surfaces on the grey canvas. Keep metric emphasis blue and restrained. |
 | Status | `StatusBadge` | Use semantic tones and readable labels. Do not create one-off status colour mappings in new screens. |
 | Lists | `TableFrame`, `Table`, `TableHead`, `TableCell`, `EmptyState` | Keep table headers, row padding, empty results and horizontal scroll consistent. |
 | Choice | `SegmentedControl` | Use for a small mutually exclusive view choice; use `Select` when options are numerous. |
