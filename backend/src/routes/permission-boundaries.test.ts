@@ -91,3 +91,13 @@ test('treatment visibility uses the existing clinical role boundary', async (t) 
   assert.equal((await request('RECEPTIONIST', path, 'PATCH')).status, 204);
   assert.equal((await request('DEVELOPER', path, 'PATCH')).status, 403);
 });
+
+test('prescription alignment test print is available only to administrators', async () => {
+  const path = '/api/clinical/prescription-test-print?x=1&y=-1';
+  assert.equal((await request('RECEPTIONIST', path)).status, 403);
+  assert.equal((await request('DEVELOPER', path)).status, 403);
+  const response = await request('ADMIN', path);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /application\/pdf/);
+  assert.ok((await response.arrayBuffer()).byteLength > 500);
+});

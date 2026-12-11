@@ -31,14 +31,14 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     doc.font('Helvetica').fontSize(10);
     let shortName = p.patient.fullName;
     while (shortName && doc.widthOfString(shortName) > 350) shortName = shortName.slice(0, -1);
-    text(shortName, 70, 108, 350, 10); text(String(p.patient.age ?? ''), 62, 136, 180); text(p.patient.sex ?? '', 300, 136, 110);
-    text(date[0], 492, 105, 19); text(date[1], 519, 105, 19); text(date[2].slice(-1), 558, 105, 12);
+    text(shortName, 70, 108, 350, 10); text(String(p.patient.age ?? ''), 62, 135, 180); text(p.patient.sex ?? '', 300, 133, 110);
+    text(date[0], 490, 104.5, 14); text(date[1], 515, 104.5, 14); if (date[2].startsWith('202')) text(date[2].slice(-1), 554, 104.5, 10);
     const diagnosis = p.diagnoses.length ? p.diagnoses.join(', ') : p.diagnosisSummary ?? '';
     // The printed diagnosis field has one line; overflow continues in the writing area.
     doc.font('Helvetica').fontSize(10);
     let firstDiagnosis = diagnosis;
     while (firstDiagnosis && doc.widthOfString(firstDiagnosis) > 450) firstDiagnosis = firstDiagnosis.slice(0, -1);
-    text(firstDiagnosis, 89, 160, 450);
+    text(firstDiagnosis, 89, 159, 450);
     let y = 205;
     const line = (value: string, bold = false, size = 10) => {
       doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size);
@@ -51,12 +51,12 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
           while (cut > 1 && doc.widthOfString(remaining.slice(0, cut)) > width) cut--;
           if (cut < remaining.length) { const space = remaining.lastIndexOf(' ', cut); if (space > 0) cut = space; }
           if (y > 755) { page(); y = 205; text(`${p.prescriptionNo} (continued)`, 175, y, width, 9, true); y += 17; }
-          text(remaining.slice(0, cut), 175, y, width, size, bold); y += size + 4;
+          text(remaining.slice(0, cut), 175, y, width, size, bold); y += size + 5;
           remaining = remaining.slice(cut).trimStart();
         }
       }
     };
-    const section = (title: string, value?: string | null) => { if (value?.trim()) { line(`${title}: ${value}`); y += 3; } };
+    const section = (title: string, value?: string | null) => { if (value?.trim()) { line(`${title}: ${value}`); y += 5; } };
     line(`Prescription: ${p.prescriptionNo}`, true, 9);
     if (shortName !== p.patient.fullName) section('Patient', p.patient.fullName);
     if (!date[2].startsWith('202')) section('Prescription date', date.join('/'));
@@ -67,7 +67,11 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     line('Rx', true, 13); y += 2;
     p.items.forEach((item, index) => { if (y > 718) { page(); y = 205; text(`${p.prescriptionNo} (continued)`, 175, y, 365, 9, true); y += 17; } line(`${index + 1}. ${[item.medicineName, item.medicineType, item.strength ? `${item.strength} ${item.strengthUnit ?? ''}`.trim() : ''].filter(Boolean).join(' · ')}`, true); const directions = [item.dosage, item.frequency, item.duration, item.instructions].filter(Boolean).join(' · '); if (directions) line(directions); y += 4; });
     section('Treatments', p.treatments.join(', ')); section('General suggestions', p.generalSuggestions.join(', ')); section('Investigations / Advice', p.investigations.join(', ')); section('Instructions', p.instructions); section('Precautions', p.precautions);
-    if (p.followUpDays) { if (y > 750) { page(); y = 205; } text(`Follow up after ${p.followUpDays} days`, 175, 770, 365, 10, true); }
+    if (p.followUpDays) { y += 10; line(`Follow up after ${p.followUpDays} days`, true); }
     doc.end();
   });
+}
+
+export function renderPrescriptionTest(options: PrintOptions = {}) {
+  return renderPrescription({ prescriptionNo: 'TEST PRINT', prescribedAt: new Date(), patient: { fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], treatments: ['Sample treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], consultationType: 'Consultation', consultationNotes: 'Sample notes for alignment', followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] }, options);
 }

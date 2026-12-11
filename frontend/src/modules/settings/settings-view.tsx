@@ -4,7 +4,7 @@ import { Table, TableHead, TableCell } from '@/components/ui/table';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2, ChevronLeft, ClipboardList, Database, Download, QrCode, Save, Upload, UserCog } from 'lucide-react';
+import { ArrowRight, Building2, ChevronLeft, ClipboardList, Database, Download, Printer, QrCode, Save, Upload, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import { PrescriptionPrintSettings } from './prescription-print-settings';
 import { UsersView } from '@/modules/users/users-view';
 import { apiRequest } from '@/services/api';
 import type { Lead } from '@/types/lead';
@@ -45,7 +46,7 @@ type SettingsResponse = SettingsValues & {
 };
 
 type FieldMode = 'REQUIRED' | 'OPTIONAL' | 'HIDDEN';
-type SettingsSection = 'OVERVIEW' | 'CLINIC' | 'INTAKE' | 'TEAM' | 'DATA';
+type SettingsSection = 'OVERVIEW' | 'CLINIC' | 'INTAKE' | 'TEAM' | 'DATA' | 'PRESCRIPTION_PRINT';
 
 const patientFields = [
   'Name',
@@ -229,17 +230,18 @@ export function SettingsView() {
   return (
     <section className="space-y-5">
       <div>
-        <div className="flex items-center gap-3">{activeSection !== 'OVERVIEW' ? <Button type="button" variant="secondary" className="w-10 px-0" onClick={() => setActiveSection('OVERVIEW')} aria-label="Back to settings"><ChevronLeft className="size-4" /></Button> : null}<div><h1 className="text-2xl font-semibold">{activeSection === 'OVERVIEW' ? 'Settings' : ({ CLINIC: 'Clinic profile', INTAKE: 'Patient intake', TEAM: 'Team & access', DATA: 'Data & exports', OVERVIEW: 'Settings' } as const)[activeSection]}</h1><p className="text-sm text-muted-foreground">Configure the CRM in focused sections without an overwhelming long form.</p></div></div>
+        <div className="flex items-center gap-3">{activeSection !== 'OVERVIEW' ? <Button type="button" variant="secondary" className="w-10 px-0" onClick={() => setActiveSection('OVERVIEW')} aria-label="Back to settings"><ChevronLeft className="size-4" /></Button> : null}<div><h1 className="text-2xl font-semibold">{activeSection === 'OVERVIEW' ? 'Settings' : ({ CLINIC: 'Clinic profile', INTAKE: 'Patient intake', TEAM: 'Team & access', DATA: 'Data & exports', PRESCRIPTION_PRINT: 'Prescription Print Settings', OVERVIEW: 'Settings' } as const)[activeSection]}</h1><p className="text-sm text-muted-foreground">Configure the CRM in focused sections without an overwhelming long form.</p></div></div>
       </div>
 
       {activeSection === 'OVERVIEW' ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <SettingsTile icon={Building2} title="Clinic profile" description="Business details and invoice GSTIN" onClick={() => setActiveSection('CLINIC')} />
         <SettingsTile icon={ClipboardList} title="Patient intake" description="QR registration and patient form visibility" onClick={() => setActiveSection('INTAKE')} />
+        {isAdmin ? <SettingsTile icon={Printer} title="Prescription Print Settings" description="Align printing on this device" onClick={() => setActiveSection('PRESCRIPTION_PRINT')} /> : null}
         {isAdmin ? <SettingsTile icon={UserCog} title="Team & access" description="Users, roles and branch access" onClick={() => setActiveSection('TEAM')} /> : null}
         <SettingsTile icon={Database} title="Data & exports" description="Export patient and lead records with governance logs" onClick={() => setActiveSection('DATA')} />
       </div> : null}
 
-      {activeSection !== 'OVERVIEW' && activeSection !== 'TEAM' && activeSection !== 'DATA' ? <form className="space-y-5" onSubmit={form.handleSubmit((values) => saveSettings.mutate(values))}>
+      {activeSection !== 'OVERVIEW' && activeSection !== 'TEAM' && activeSection !== 'DATA' && activeSection !== 'PRESCRIPTION_PRINT' ? <form className="space-y-5" onSubmit={form.handleSubmit((values) => saveSettings.mutate(values))}>
         {activeSection === 'CLINIC' ? (
         <Card>
           <h2 className="text-base font-semibold">Clinic Settings</h2>
@@ -317,6 +319,8 @@ export function SettingsView() {
           Save Settings
         </Button>
       </form> : null}
+
+      {activeSection === 'PRESCRIPTION_PRINT' && isAdmin ? <PrescriptionPrintSettings /> : null}
 
       {activeSection === 'TEAM' && isAdmin ? <UsersView /> : null}
 

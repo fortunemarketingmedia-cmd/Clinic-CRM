@@ -1,3 +1,4 @@
+import { renderPrescriptionTest } from '../services/prescription-letterhead.js';
 import type { Request, Response } from 'express';
 import { patient360Service } from '../services/patient-360.service.js';
 import { HttpError } from '../utils/http-error.js';
@@ -42,6 +43,7 @@ export const patient360Controller = {
   async listPrescriptions(req: Request, res: Response) { return res.json({ data: await patient360Service.listPrescriptions(req.params.patientId, actor(req)) }); },
   async createPrescription(req: Request, res: Response) { return res.status(201).json({ data: await patient360Service.createPrescription(req.params.patientId, prescriptionSchema.parse(req.body), actor(req)) }); },
   async signPrescription(req: Request, res: Response) { return res.json({ data: await patient360Service.signPrescription(req.params.id, actor(req)) }); },
+  async prescriptionTestPrint(req: Request, res: Response) { const buffer = await renderPrescriptionTest({ xMm: Math.max(-5, Math.min(5, Number(req.query.x) || 0)), yMm: Math.max(-5, Math.min(5, Number(req.query.y) || 0)) }); res.type('application/pdf'); return res.send(buffer); },
   async prescriptionPdf(req: Request, res: Response) { const buffer = await patient360Service.getPrescriptionPdf(req.params.id, actor(req), { preview: req.query.preview === '1', test: req.query.test === '1', xMm: Math.max(-5, Math.min(5, Number(req.query.x) || 0)), yMm: Math.max(-5, Math.min(5, Number(req.query.y) || 0)) }); res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `inline; filename="prescription-${req.params.id}.pdf"`); return res.send(buffer); },
   async listMedicines(req: Request, res: Response) { const query = medicineQuerySchema.parse(req.query); return res.json({ data: await patient360Service.listMedicines(query.search) }); },
   async listPrescriptionSuggestions(req: Request, res: Response) { const query = prescriptionSuggestionQuerySchema.parse(req.query); return res.json({ data: await patient360Service.listPrescriptionSuggestions(query.type, query.search) }); },

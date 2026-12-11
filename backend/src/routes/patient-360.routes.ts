@@ -11,6 +11,7 @@ const prescriptionReadRoles = [Role.ADMIN, Role.RECEPTIONIST] as const;
 export const patient360Routes = Router();
 patient360Routes.use(requireAuth);
 
+patient360Routes.get('/prescription-test-print', requireRole(Role.ADMIN), (req, res, next) => { patient360Controller.prescriptionTestPrint(req, res).catch(next); });
 patient360Routes.get('/medicines', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listMedicines(req, res).catch(next); });
 patient360Routes.get('/prescription-suggestions', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listPrescriptionSuggestions(req, res).catch(next); });
 patient360Routes.post('/prescription-suggestions', requireRole(...prescribingRoles), (req, res, next) => { patient360Controller.createPrescriptionSuggestion(req, res).catch(next); });
