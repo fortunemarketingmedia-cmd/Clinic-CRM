@@ -9,7 +9,7 @@ export type PrintPrescription = {
   instructions?: string | null; precautions?: string | null; followUpDays?: number | null;
   height?: unknown; weight?: unknown;
   patient: { fullName: string; age: number | null; sex: string | null };
-  items: Array<{ medicineName: string; medicineType: string | null; strength: string | null; strengthUnit: string | null; dosage: string; frequency: string; duration: string; instructions: string | null }>;
+  items: Array<{ medicineName: string; medicineType: string | null; strength: string | null; strengthUnit: string | null; dosage: string; route?: string | null; timing?: string | null; frequency: string; duration: string; instructions: string | null }>;
 };
 export type PrintOptions = { preview?: boolean; xMm?: number; yMm?: number; test?: boolean };
 const mm = 72 / 25.4;
@@ -38,8 +38,10 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     doc.font('Helvetica').fontSize(10);
     let firstDiagnosis = diagnosis;
     while (firstDiagnosis && doc.widthOfString(firstDiagnosis) > 450) firstDiagnosis = firstDiagnosis.slice(0, -1);
+    if (firstDiagnosis.length < diagnosis.length && firstDiagnosis.lastIndexOf(' ') > 0) firstDiagnosis = firstDiagnosis.slice(0, firstDiagnosis.lastIndexOf(' '));
     text(firstDiagnosis, 89, 159, 450);
-    let y = 205;
+    let y = 187;
+    let continuation = '';
     const line = (value: string, bold = false, size = 10) => {
       doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size);
       const width = 365;
@@ -50,24 +52,37 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
           let cut = remaining.length;
           while (cut > 1 && doc.widthOfString(remaining.slice(0, cut)) > width) cut--;
           if (cut < remaining.length) { const space = remaining.lastIndexOf(' ', cut); if (space > 0) cut = space; }
-          if (y > 755) { page(); y = 205; text(`${p.prescriptionNo} (continued)`, 175, y, width, 9, true); y += 17; }
+          if (y > 735) { page(); y = 187; text(`${p.prescriptionNo} (continued)`, 175, y, width, 8, true); y += 17; if (continuation) { text(continuation, 175, y, width, 9, true); y += 15; } }
           text(remaining.slice(0, cut), 175, y, width, size, bold); y += size + 5;
           remaining = remaining.slice(cut).trimStart();
         }
       }
     };
     const section = (title: string, value?: string | null) => { if (value?.trim()) { line(`${title}: ${value}`); y += 5; } };
-    line(`Prescription: ${p.prescriptionNo}`, true, 9);
+    line(`Ref: ${p.prescriptionNo}`, false, 8);
     if (shortName !== p.patient.fullName) section('Patient', p.patient.fullName);
     if (!date[2].startsWith('202')) section('Prescription date', date.join('/'));
-    section('Consultation', p.consultationType || p.consultationSummary);
+    if (p.consultationType && !/^consultation$/i.test(p.consultationType)) line(p.consultationType, false, 9);
     section('Consultation notes', p.consultationNotes); section('Patient history', p.patientHistory);
     if (diagnosis.length > firstDiagnosis.length) section('Diagnosis continued', diagnosis.slice(firstDiagnosis.length).trim());
     if (p.height || p.weight) section('Height / Weight', `${p.height || '-'} cm / ${p.weight || '-'} kg`);
     line('Rx', true, 13); y += 2;
-    p.items.forEach((item, index) => { if (y > 718) { page(); y = 205; text(`${p.prescriptionNo} (continued)`, 175, y, 365, 9, true); y += 17; } line(`${index + 1}. ${[item.medicineName, item.medicineType, item.strength ? `${item.strength} ${item.strengthUnit ?? ''}`.trim() : ''].filter(Boolean).join(' · ')}`, true); const directions = [item.dosage, item.frequency, item.duration, item.instructions].filter(Boolean).join(' · '); if (directions) line(directions); y += 4; });
+    p.items.forEach((item, index) => {
+      if (y > 680) { page(); y = 187; text(`${p.prescriptionNo} (continued)`, 175, y, 365, 8, true); y += 17; }
+      continuation = `Medicine ${index + 1} (continued)`;
+      line(`${index + 1}. ${[item.medicineName, item.strength ? `${item.strength} ${item.strengthUnit ?? ''}`.trim() : ''].filter(Boolean).join(' · ')}`, true, 10.5);
+      if (item.medicineType) line(`Type: ${item.medicineType}`, false, 9);
+      const directions = [['Dose', item.dosage], ['Route', item.route], ['Frequency', item.frequency], ['Timing', item.timing], ['Duration', item.duration]].filter(([, value]) => value).map(([title, value]) => `${title}: ${value}`).join('  ·  ');
+      if (directions) line(directions, false, 9.5);
+      if (item.instructions) line(`Instructions: ${item.instructions}`, false, 9.5);
+      continuation = '';
+      y += 6;
+    });
+    if (p.followUpDays) { y += 5; line(`Follow up after ${p.followUpDays} days`, true); y += 5; }
     section('Treatments', p.treatments.join(', ')); section('General suggestions', p.generalSuggestions.join(', ')); section('Investigations / Advice', p.investigations.join(', ')); section('Instructions', p.instructions); section('Precautions', p.precautions);
-    if (p.followUpDays) { y += 10; line(`Follow up after ${p.followUpDays} days`, true); }
+    if (y > 720) { page(); y = 187; text(`${p.prescriptionNo} (continued)`, 175, y, 365, 8, true); y += 20; }
+    y += 12;
+    line('Doctor signature: __________________________', false, 9);
     doc.end();
   });
 }

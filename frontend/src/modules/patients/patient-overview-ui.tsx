@@ -56,6 +56,7 @@ export function PatientMetric({ title, value, warning, icon: Icon, hint }: {
   warning?: boolean;
   icon?: ElementType;
   hint?: string;
+  accent?: 'blue' | 'green' | 'teal';
 }) {
   return (
     <Card className="flex flex-col gap-2.5 border-border/80 p-3.5 sm:p-4">

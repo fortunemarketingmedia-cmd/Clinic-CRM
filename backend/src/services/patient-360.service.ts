@@ -176,7 +176,7 @@ export const patient360Service = {
     const prescriptionNo = `REV-RX-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     const prescribedAt = input.prescribedAt ?? new Date();
     const followUpDate = input.followUpDate ?? (input.followUpDays ? new Date(prescribedAt.getTime() + input.followUpDays * 86_400_000) : undefined);
-    const created = await patient360Repository.createPrescription({ patientId, prescriptionNo, ...prescription, prescribedAt, followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date(), items: { create: items } });
+    const created = await patient360Repository.createPrescription({ patientId, prescriptionNo, ...prescription, prescribedAt, followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date() }, items);
     if (followUpDate && patient.personId) {
       const source = 'PRESCRIPTION_FOLLOW_UP';
       const notes = `Review prescription ${prescriptionNo}`;

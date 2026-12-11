@@ -11,3 +11,18 @@ test('A4 print has continuation pages and preview alone contains the letterhead 
   assert.doesNotMatch(print, /\/Subtype \/Image/);
   assert.match(preview, /\/Subtype \/Image/);
 });
+
+test('one, five and ten medicines render with matching preview and print page counts', async () => {
+  const detailed = { ...medicine, route: 'oral', timing: 'after food', instructions: 'Take with water and follow the clinician instructions. '.repeat(12) };
+  for (const count of [1, 5, 10]) {
+    const prescription = { ...sample, diagnoses: ['Long diagnosis '.repeat(45)], items: Array.from({ length: count }, () => detailed) };
+    const print = (await renderPrescription(prescription)).toString('latin1');
+    const preview = (await renderPrescription(prescription, { preview: true })).toString('latin1');
+    const pages = (pdf: string) => (pdf.match(/\/Type \/Page\b/g) ?? []).length;
+    assert.equal(pages(print), pages(preview));
+    assert.ok(pages(print) >= 1);
+    if (count === 10) assert.ok(pages(print) > 1);
+    assert.doesNotMatch(print, /\/Subtype \/Image/);
+    assert.match(preview, /\/Subtype \/Image/);
+  }
+});

@@ -13,6 +13,28 @@ const encounterInclude = {
   prescriptions: { include: { items: true }, orderBy: { prescribedAt: 'desc' as const } },
 };
 
+type PrescriptionMedicineInput = Omit<Prisma.PrescriptionItemUncheckedCreateWithoutPrescriptionInput, 'id'> & { saveToCatalogue?: boolean };
+
+export async function savePrescriptionWithMedicines(tx: Pick<typeof prisma, 'prescription' | 'prescriptionItem' | 'medicine' | '$executeRaw'>, data: Prisma.PrescriptionUncheckedCreateInput, items: PrescriptionMedicineInput[]) {
+  const prescription = await tx.prescription.create({ data });
+  const catalogueStrength = (item: PrescriptionMedicineInput) => [item.strength, item.strengthUnit].filter((part) => part && part !== 'None').join(' ').trim() || null;
+  const keys = [...new Set(items.filter((item) => item.saveToCatalogue && !item.medicineId).map((item) => JSON.stringify([item.medicineName.toLowerCase(), (catalogueStrength(item) ?? '').toLowerCase()])))].sort();
+  for (const key of keys) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  for (const { saveToCatalogue, ...item } of items) {
+    let medicineId = item.medicineId;
+    if (saveToCatalogue && !medicineId) {
+      const strength = catalogueStrength(item);
+      const form = item.medicineType && item.medicineType !== 'None' ? item.medicineType : null;
+      const existing = await tx.medicine.findFirst({ where: { name: { equals: item.medicineName, mode: 'insensitive' }, strength: strength ? { equals: strength, mode: 'insensitive' } : null } });
+      if (existing?.status === 'INACTIVE') throw new HttpError(409, `${item.medicineName} is inactive in the medicine catalogue. Reactivate it before issuing the prescription.`);
+      const medicine = existing ?? await tx.medicine.create({ data: { name: item.medicineName, strength, form } });
+      medicineId = medicine.id;
+    }
+    await tx.prescriptionItem.create({ data: { ...item, medicineId, prescriptionId: prescription.id } });
+  }
+  return tx.prescription.findUniqueOrThrow({ where: { id: prescription.id }, include: { items: true, doctor: { select: { id: true, name: true } } } });
+}
+
 export const patient360Repository = {
   findPatientAccess(id: string) {
     return prisma.patient.findUnique({ where: { id }, select: { id: true, branchId: true, leadId: true, personId: true } });
@@ -170,8 +192,8 @@ export const patient360Repository = {
   findPrescription(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true } }); },
   getPrescriptionDocument(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true, patient: { include: { branch: true, person: true, medicalProfile: true } }, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } }); },
   countPrescriptions() { return prisma.prescription.count(); },
-  createPrescription(data: Prisma.PrescriptionUncheckedCreateInput) {
-    return prisma.prescription.create({ data, include: { items: true, doctor: { select: { id: true, name: true } } } });
+  createPrescription(data: Prisma.PrescriptionUncheckedCreateInput, items: PrescriptionMedicineInput[]) {
+    return prisma.$transaction((tx) => savePrescriptionWithMedicines(tx, data, items));
   },
   signPrescription(id: string, userId: string) {
     return prisma.prescription.update({ where: { id }, data: { status: 'SIGNED', signedById: userId, signedAt: new Date() }, include: { items: true, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } });
