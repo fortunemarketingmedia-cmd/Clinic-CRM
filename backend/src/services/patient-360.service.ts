@@ -1,3 +1,4 @@
+import { renderPrescription, type PrintOptions } from './prescription-letterhead.js';
 import { legacyDeclaration } from './client-profile.service.js';
 import { additionalRegistrationFields } from './patient-registration-fields.js';
 import type { Role } from '@prisma/client';
@@ -22,18 +23,12 @@ import { auditService, type AuditContext } from './audit.service.js';
 import { assertEncounterEditable, assertEncounterSignable, assertTreatmentPlanTransition } from './clinical-policy.js';
 import { timelineRepository } from '../repositories/timeline.repository.js';
 import crypto from 'node:crypto';
-import PDFDocument from 'pdfkit';
-import { cleanPhone } from './pdf-theme.js';
 import { inventoryService } from './inventory.service.js';
-import { settingsRepository } from '../repositories/settings.repository.js';
-import fs from 'node:fs';
-import path from 'node:path';
 
 type Actor = AuditContext & { id: string; role: Role };
 const clinicalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 const signingRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
 const prescribingRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
-const logoPath = path.resolve(process.cwd(), '../frontend/public/revive-logo.png');
 
 async function requirePatient(patientId: string, actor: Actor) {
   const patient = await patient360Repository.findPatientAccess(patientId);
@@ -202,90 +197,13 @@ export const patient360Service = {
     await audit(actor, { action: 'PRESCRIPTION_SIGNED', entity: 'Prescription', entityId: id, previousValue: { status: prescription.status }, newValue: { status: signed.status } });
     return signed;
   },
-  async getPrescriptionPdf(id: string, actor: Actor) {
-    requireClinicalRole(actor); const prescription = await patient360Repository.getPrescriptionDocument(id);
+  async getPrescriptionPdf(id: string, actor: Actor, options: PrintOptions = {}) {
+    requireClinicalRole(actor);
+    const prescription = await patient360Repository.getPrescriptionDocument(id);
     if (!prescription) throw new HttpError(404, 'Prescription not found');
     await requirePatient(prescription.patientId, actor);
-    const settings = await settingsRepository.getOrCreate();
     await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
-    return new Promise<Buffer>((resolve, reject) => {
-      const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true }); const chunks: Buffer[] = [];
-      doc.on('data', (chunk: Buffer) => chunks.push(chunk)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
-      const brandName = settings.clinicName || 'Revive Clinic';
-      const phone = cleanPhone(settings.businessPhone) || cleanPhone(prescription.patient.branch?.phone);
-      const address = settings.businessAddress || prescription.patient.branch?.address || prescription.patient.branch?.name || 'Clinic address';
-      const cityLine = [settings.city, settings.state, settings.postalCode].filter(Boolean).join(', ');
-      const hours = settings.openingHours || 'Mon-Sat, 10:00 AM-7:00 PM';
-      const drawHeader = (continuation = false) => {
-        if (fs.existsSync(logoPath)) doc.image(logoPath, 48, 38, { width: 82 });
-        doc.font('Helvetica-Bold').fontSize(22).fillColor('#176B78').text(brandName, 145, 40);
-        doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B')
-          .text(address, 145, 70, { width: 360 })
-          .text(cityLine || 'Nashik, Maharashtra', 145, doc.y + 2, { width: 360 })
-          .text([phone ? `Phone: ${phone}` : '', settings.clinicEmail ? `Email: ${settings.clinicEmail}` : ''].filter(Boolean).join('  |  '), 145, doc.y + 2, { width: 360 })
-          .text(`Timings: ${hours}${settings.website ? `  |  ${settings.website}` : ''}`, 145, doc.y + 2, { width: 360 });
-        doc.moveTo(48, 132).lineTo(548, 132).lineWidth(1.2).strokeColor('#176B78').stroke();
-        doc.font('Helvetica-Bold').fontSize(18).fillColor('#253640').text(continuation ? 'Rx  MEDICAL PRESCRIPTION · CONTINUED' : 'Rx  MEDICAL PRESCRIPTION', 48, 148);
-        doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(`Prescription No: ${prescription.prescriptionNo}`, 360, 150, { width: 188, align: 'right' });
-      };
-      drawHeader();
-      doc.roundedRect(48, 178, 500, 88, 8).strokeColor('#D5E2E4').stroke();
-      doc.fontSize(10).fillColor('#253640')
-        .text(`Client: ${prescription.patient.fullName}`, 64, 194)
-        .text(`Client No: ${prescription.patient.patientNo}`, 64, 212)
-        .text(`Mobile: ${prescription.patient.mobile}`, 64, 230)
-        .text(`Age / Sex: ${prescription.patient.age ?? '-'} / ${prescription.patient.sex ?? '-'}`, 64, 248)
-        .text(`Doctor: ${prescription.doctor.name}`, 330, 194)
-        .text(`Date: ${prescription.prescribedAt.toLocaleDateString('en-IN')}`, 330, 212)
-        .text(`Branch: ${prescription.patient.branch?.name ?? '-'}`, 330, 230)
-        .text(`Consultation: ${prescription.consultationType || prescription.consultationSummary || '-'}`, 330, 248);
-      let y = 290;
-      const ensure = (height = 34) => {
-        if (y + height <= 755) return;
-        doc.addPage(); drawHeader(true); y = 185;
-      };
-      const section = (title: string, value?: string | null) => {
-        if (!value) return;
-        ensure(42);
-        doc.font('Helvetica-Bold').fontSize(10).fillColor('#253640').text(title, 48, y, { width: 120 });
-        doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(value, 170, y, { width: 378 });
-        y = doc.y + 10;
-      };
-      const list = (title: string, values?: string[]) => {
-        if (!values?.length) return;
-        ensure(36);
-        doc.font('Helvetica-Bold').fontSize(10).fillColor('#253640').text(title, 48, y); y = doc.y + 4;
-        values.forEach((value, index) => { ensure(28); doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(`${index + 1}. ${value}`, 64, y, { width: 468 }); y = doc.y + 4; });
-        y += 4;
-      };
-      section('Consultation notes', prescription.consultationNotes);
-      section('Patient history', prescription.patientHistory);
-      section('Height / Weight', prescription.height || prescription.weight ? `${prescription.height ? `${prescription.height} cm` : '-'} / ${prescription.weight ? `${prescription.weight} kg` : '-'}` : undefined);
-      section('Diagnosis', prescription.diagnoses?.length ? prescription.diagnoses.join(', ') : prescription.diagnosisSummary);
-      list('Treatments', prescription.treatments);
-      ensure(52); doc.font('Helvetica-Bold').fontSize(15).fillColor('#253640').text('Rx', 48, y); y = doc.y + 10;
-      prescription.items.forEach((item, index) => {
-        ensure(68);
-        const type = item.medicineType ? ` · ${item.medicineType}` : '';
-        const strength = item.strength ? ` · ${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : '';
-        doc.font('Helvetica-Bold').fontSize(11).fillColor('#253640').text(`${index + 1}. ${item.medicineName}${type}${strength}`, 64, y, { width: 470 });
-        y = doc.y + 4;
-        doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(`${item.dosage} · ${item.frequency} · ${item.duration}`, 82, y, { width: 430 });
-        y = doc.y + 4;
-        if (item.instructions) { doc.fontSize(9).fillColor('#6d565a').text(item.instructions, 82, y, { width: 430 }); y = doc.y + 8; }
-        else y += 6;
-      });
-      list('General suggestions', prescription.generalSuggestions);
-      list('Investigations / Advice', prescription.investigations);
-      section('Instructions', prescription.instructions);
-      section('Precautions', prescription.precautions);
-      if (prescription.followUpDate) section('Follow-up', `Follow up after ${prescription.followUpDays ?? ''}${prescription.followUpDays ? ' days · ' : ''}${prescription.followUpDate.toLocaleDateString('en-IN')}`);
-      ensure(70); y = Math.max(y, 670);
-      doc.fontSize(9).fillColor('#6d565a').text('This prescription is generated from Revive Clinic CRM and is intended only for the named client.', 48, y, { width: 300 });
-      doc.fontSize(10).fillColor('#253640').text(`Prescribed by Dr. ${prescription.doctor.name}`, 350, y - 15, { width: 198, align: 'right' });
-      if (prescription.signedAt) doc.fontSize(8).fillColor('#6d565a').text(prescription.signedAt.toLocaleString('en-IN'), 350, y + 2, { width: 198, align: 'right' });
-      doc.end();
-    });
+    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, consultationNotes: 'Sample notes for alignment', patientHistory: null, treatments: ['Sample treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: null, weight: null, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : prescription, options);
   },
 
   listMedicines(search?: string) { return patient360Repository.listMedicines(search); },
