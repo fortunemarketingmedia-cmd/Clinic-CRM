@@ -4,6 +4,7 @@ import {
   EncounterType,
   PatientAcceptanceStatus,
   PrescriptionStatus,
+  PrescriptionSuggestionType,
   ProcedureSessionStatus,
   TreatmentPlanStatus,
 } from '@prisma/client';
@@ -83,16 +84,25 @@ export const procedureSessionUpdateSchema = procedureSessionSchema.pick({
 
 const prescriptionItemSchema = z.object({
   medicineId: z.string().optional(), medicineName: z.string().trim().min(2), genericName: optionalText, strength: optionalText,
+  medicineType: optionalText, strengthUnit: optionalText,
   dosage: z.string().trim().min(1), frequency: z.string().trim().min(1), duration: z.string().trim().min(1),
   route: optionalText, timing: optionalText, instructions: optionalText,
 });
 
+const optionalNumber = z.preprocess((value) => (value === '' || value === null || value === undefined ? undefined : value), z.coerce.number().positive().optional());
+const optionalList = z.array(z.string().trim().min(1).max(200)).max(30).optional().default([]);
+
 export const prescriptionSchema = z.object({
   encounterId: z.string().optional(), doctorId: z.string().min(1), prescribedAt: clinicDate().optional(),
-  consultationSummary: optionalText, diagnosisSummary: optionalText, instructions: optionalText, precautions: optionalText,
-  followUpDate: clinicDate().optional(),
+  consultationType: optionalText, consultationSummary: optionalText, consultationNotes: optionalText, diagnosisSummary: optionalText,
+  diagnoses: optionalList, treatments: optionalList, patientHistory: optionalText, height: optionalNumber, weight: optionalNumber,
+  generalSuggestions: optionalList, investigations: optionalList, instructions: optionalText, precautions: optionalText,
+  followUpDays: z.coerce.number().int().positive().max(3650).optional(), followUpDate: clinicDate().optional(),
   status: z.nativeEnum(PrescriptionStatus).refine((value) => value === 'DRAFT', 'New prescriptions must be drafts').default('DRAFT'),
   items: z.array(prescriptionItemSchema).min(1),
 });
+
+export const prescriptionSuggestionQuerySchema = z.object({ type: z.nativeEnum(PrescriptionSuggestionType).optional(), search: z.string().trim().max(200).optional() });
+export const prescriptionSuggestionSchema = z.object({ type: z.nativeEnum(PrescriptionSuggestionType), value: z.string().trim().min(2).max(200) });
 
 export const medicineQuerySchema = z.object({ search: z.string().optional() });

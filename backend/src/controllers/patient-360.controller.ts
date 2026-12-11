@@ -8,6 +8,8 @@ import {
   encounterUpdateSchema,
   medicineQuerySchema,
   prescriptionSchema,
+  prescriptionSuggestionQuerySchema,
+  prescriptionSuggestionSchema,
   procedureSessionSchema,
   procedureSessionUpdateSchema,
   treatmentPlanSchema,
@@ -42,5 +44,7 @@ export const patient360Controller = {
   async signPrescription(req: Request, res: Response) { return res.json({ data: await patient360Service.signPrescription(req.params.id, actor(req)) }); },
   async prescriptionPdf(req: Request, res: Response) { const buffer = await patient360Service.getPrescriptionPdf(req.params.id, actor(req)); res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', `inline; filename="prescription-${req.params.id}.pdf"`); return res.send(buffer); },
   async listMedicines(req: Request, res: Response) { const query = medicineQuerySchema.parse(req.query); return res.json({ data: await patient360Service.listMedicines(query.search) }); },
+  async listPrescriptionSuggestions(req: Request, res: Response) { const query = prescriptionSuggestionQuerySchema.parse(req.query); return res.json({ data: await patient360Service.listPrescriptionSuggestions(query.type, query.search) }); },
+  async createPrescriptionSuggestion(req: Request, res: Response) { return res.status(201).json({ data: await patient360Service.createPrescriptionSuggestion(prescriptionSuggestionSchema.parse(req.body), actor(req)) }); },
   async listTemplates(req: Request, res: Response) { const query = clinicalListQuerySchema.pick({ branchId: true }).parse(req.query); return res.json({ data: await patient360Service.listTemplates(query.branchId) }); },
 };

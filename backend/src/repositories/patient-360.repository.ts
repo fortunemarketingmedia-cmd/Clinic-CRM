@@ -1,6 +1,6 @@
 import { latestIntakeAttestation } from '../services/client-profile.service.js';
 import { registrationSubmissionQuery } from './patient.repository.js';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrescriptionSuggestionType } from '@prisma/client';
 import { HttpError } from '../utils/http-error.js';
 import { prisma } from '../config/db.js';
 import { normalizeSearchTerm, rankSearchResult, textSearchVariants } from '../utils/search.js';
@@ -168,13 +168,19 @@ export const patient360Repository = {
     return prisma.prescription.findMany({ where: { patientId }, include: { items: true, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } }, orderBy: { prescribedAt: 'desc' } });
   },
   findPrescription(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true } }); },
-  getPrescriptionDocument(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true, patient: { include: { branch: true } }, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } }); },
+  getPrescriptionDocument(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true, patient: { include: { branch: true, person: true, medicalProfile: true } }, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } }); },
   countPrescriptions() { return prisma.prescription.count(); },
   createPrescription(data: Prisma.PrescriptionUncheckedCreateInput) {
     return prisma.prescription.create({ data, include: { items: true, doctor: { select: { id: true, name: true } } } });
   },
   signPrescription(id: string, userId: string) {
     return prisma.prescription.update({ where: { id }, data: { status: 'SIGNED', signedById: userId, signedAt: new Date() }, include: { items: true, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } });
+  },
+  listPrescriptionSuggestions(type?: PrescriptionSuggestionType, search?: string) {
+    return prisma.prescriptionSuggestion.findMany({ where: { active: true, type, value: search ? { contains: search, mode: 'insensitive' } : undefined }, orderBy: { value: 'asc' }, take: 100 });
+  },
+  upsertPrescriptionSuggestion(type: PrescriptionSuggestionType, value: string, createdById: string) {
+    return prisma.prescriptionSuggestion.upsert({ where: { type_value: { type, value } }, update: { active: true }, create: { type, value, createdById } });
   },
 
   async listMedicines(search?: string) {

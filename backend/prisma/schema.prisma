@@ -456,6 +456,15 @@ enum MedicineStatus {
   INACTIVE
 }
 
+enum PrescriptionSuggestionType {
+  PHRASE
+  DIAGNOSIS
+  TREATMENT
+  GENERAL_SUGGESTION
+  INVESTIGATION
+  INSTRUCTION
+}
+
 enum FormType {
   PATIENT_REGISTRATION
   MEDICAL_INTAKE
@@ -854,6 +863,7 @@ model User {
   assistedProcedures      ProcedureSession[]          @relation("ProcedureAssistant")
   doctorPrescriptions     Prescription[]              @relation("PrescriptionDoctor")
   signedPrescriptions     Prescription[]              @relation("PrescriptionSigner")
+  prescriptionSuggestions PrescriptionSuggestion[]
   createdFormTemplates    FormTemplate[]              @relation("FormTemplateCreator")
   submittedForms          FormSubmission[]            @relation("FormSubmitter")
   createdConsentTemplates ConsentTemplate[]           @relation("ConsentTemplateCreator")
@@ -1738,6 +1748,20 @@ model Medicine {
   @@index([status, name])
 }
 
+model PrescriptionSuggestion {
+  id          String                    @id @default(cuid())
+  type        PrescriptionSuggestionType
+  value       String
+  active      Boolean                   @default(true)
+  createdById String
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  createdBy   User                      @relation(fields: [createdById], references: [id])
+
+  @@unique([type, value])
+  @@index([type, active])
+}
+
 model Prescription {
   id               String             @id @default(cuid())
   prescriptionNo   String             @unique
@@ -1745,10 +1769,20 @@ model Prescription {
   encounterId      String?
   doctorId         String
   prescribedAt     DateTime           @default(now())
+  consultationType String?
   consultationSummary String?
   diagnosisSummary String?
+  consultationNotes String?
+  diagnoses        String[]           @default([])
+  treatments       String[]           @default([])
+  patientHistory   String?
+  height           Decimal?           @db.Decimal(5, 2)
+  weight           Decimal?           @db.Decimal(5, 2)
+  generalSuggestions String[]          @default([])
+  investigations   String[]           @default([])
   instructions     String?
   precautions      String?
+  followUpDays     Int?
   followUpDate     DateTime?
   status           PrescriptionStatus @default(DRAFT)
   signedById       String?
@@ -1773,7 +1807,9 @@ model PrescriptionItem {
   medicineId     String?
   medicineName   String
   genericName    String?
+  medicineType   String?
   strength       String?
+  strengthUnit   String?
   dosage         String
   frequency      String
   duration       String

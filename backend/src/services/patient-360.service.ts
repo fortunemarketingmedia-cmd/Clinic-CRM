@@ -4,11 +4,13 @@ import type { Role } from '@prisma/client';
 import { Role as RoleEnum } from '@prisma/client';
 import type { z } from 'zod';
 import { patient360Repository } from '../repositories/patient-360.repository.js';
+import { followUpRepository } from '../repositories/follow-up.repository.js';
 import { HttpError } from '../utils/http-error.js';
 import type {
   encounterSchema,
   encounterUpdateSchema,
   prescriptionSchema,
+  prescriptionSuggestionSchema,
   procedureSessionSchema,
   procedureSessionUpdateSchema,
   treatmentPlanSchema,
@@ -177,7 +179,16 @@ export const patient360Service = {
     if (!prescribingRoles.includes(actor.role)) throw new HttpError(403, 'Only doctors or clinic administrators can create prescriptions');
     const patient = await requirePatient(patientId, actor); const { items, ...prescription } = input;
     const prescriptionNo = `REV-RX-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-    const created = await patient360Repository.createPrescription({ patientId, prescriptionNo, ...prescription, status: 'SIGNED', signedById: actor.id, signedAt: new Date(), items: { create: items } });
+    const prescribedAt = input.prescribedAt ?? new Date();
+    const followUpDate = input.followUpDate ?? (input.followUpDays ? new Date(prescribedAt.getTime() + input.followUpDays * 86_400_000) : undefined);
+    const created = await patient360Repository.createPrescription({ patientId, prescriptionNo, ...prescription, prescribedAt, followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date(), items: { create: items } });
+    if (followUpDate && patient.personId) {
+      const source = 'PRESCRIPTION_FOLLOW_UP';
+      const notes = `Review prescription ${prescriptionNo}`;
+      const existing = await followUpRepository.findOpenByPatientSource(patientId, source);
+      if (existing) await followUpRepository.rescheduleOpenPatientFollowUp(existing.id, followUpDate, notes);
+      else await followUpRepository.create({ personId: patient.personId, patientId, assignedUserId: actor.id, branchId: patient.branchId, activityType: 'Prescription follow-up', channel: 'INTERNAL', direction: 'INTERNAL', dueAt: followUpDate, notes, reminderAt: new Date(Math.max(Date.now(), followUpDate.getTime() - 24 * 60 * 60_000)), priority: 'MEDIUM', source, createdById: actor.id });
+    }
     await timelineRepository.create({ personId: patient.personId ?? undefined, leadId: patient.leadId ?? undefined, patientId, createdById: actor.id, type: 'PRESCRIPTION_CREATED', title: 'Prescription issued', description: prescriptionNo });
     await audit(actor, { action: 'PRESCRIPTION_CREATED', entity: 'Prescription', entityId: created.id, newValue: { prescriptionNo, status: created.status } });
     return created;
@@ -198,59 +209,92 @@ export const patient360Service = {
     const settings = await settingsRepository.getOrCreate();
     await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
     return new Promise<Buffer>((resolve, reject) => {
-      const doc = new PDFDocument({ margin: 48 }); const chunks: Buffer[] = [];
+      const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true }); const chunks: Buffer[] = [];
       doc.on('data', (chunk: Buffer) => chunks.push(chunk)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
       const brandName = settings.clinicName || 'Revive Clinic';
       const phone = cleanPhone(settings.businessPhone) || cleanPhone(prescription.patient.branch?.phone);
       const address = settings.businessAddress || prescription.patient.branch?.address || prescription.patient.branch?.name || 'Clinic address';
       const cityLine = [settings.city, settings.state, settings.postalCode].filter(Boolean).join(', ');
       const hours = settings.openingHours || 'Mon-Sat, 10:00 AM-7:00 PM';
-      if (fs.existsSync(logoPath)) doc.image(logoPath, 48, 38, { width: 82 });
-      doc.font('Helvetica-Bold').fontSize(22).fillColor('#176B78').text(brandName, 145, 40);
-      doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B')
-        .text(address, 145, 70, { width: 360 })
-        .text(cityLine || 'Nashik, Maharashtra', 145, doc.y + 2, { width: 360 })
-        .text([phone ? `Phone: ${phone}` : '', settings.clinicEmail ? `Email: ${settings.clinicEmail}` : ''].filter(Boolean).join('  |  '), 145, doc.y + 2, { width: 360 })
-        .text(`Timings: ${hours}${settings.website ? `  |  ${settings.website}` : ''}`, 145, doc.y + 2, { width: 360 });
-      doc.moveTo(48, 132).lineTo(548, 132).lineWidth(1.2).strokeColor('#176B78').stroke();
-      doc.font('Helvetica-Bold').fontSize(18).fillColor('#253640').text('Rx  MEDICAL PRESCRIPTION', 48, 148);
-      doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(`Prescription No: ${prescription.prescriptionNo}`, 360, 150, { width: 188, align: 'right' });
-      doc.roundedRect(48, 178, 500, 70, 8).strokeColor('#D5E2E4').stroke();
+      const drawHeader = (continuation = false) => {
+        if (fs.existsSync(logoPath)) doc.image(logoPath, 48, 38, { width: 82 });
+        doc.font('Helvetica-Bold').fontSize(22).fillColor('#176B78').text(brandName, 145, 40);
+        doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B')
+          .text(address, 145, 70, { width: 360 })
+          .text(cityLine || 'Nashik, Maharashtra', 145, doc.y + 2, { width: 360 })
+          .text([phone ? `Phone: ${phone}` : '', settings.clinicEmail ? `Email: ${settings.clinicEmail}` : ''].filter(Boolean).join('  |  '), 145, doc.y + 2, { width: 360 })
+          .text(`Timings: ${hours}${settings.website ? `  |  ${settings.website}` : ''}`, 145, doc.y + 2, { width: 360 });
+        doc.moveTo(48, 132).lineTo(548, 132).lineWidth(1.2).strokeColor('#176B78').stroke();
+        doc.font('Helvetica-Bold').fontSize(18).fillColor('#253640').text(continuation ? 'Rx  MEDICAL PRESCRIPTION · CONTINUED' : 'Rx  MEDICAL PRESCRIPTION', 48, 148);
+        doc.font('Helvetica').fontSize(9).fillColor('#5F6F7B').text(`Prescription No: ${prescription.prescriptionNo}`, 360, 150, { width: 188, align: 'right' });
+      };
+      drawHeader();
+      doc.roundedRect(48, 178, 500, 88, 8).strokeColor('#D5E2E4').stroke();
       doc.fontSize(10).fillColor('#253640')
         .text(`Client: ${prescription.patient.fullName}`, 64, 194)
         .text(`Client No: ${prescription.patient.patientNo}`, 64, 212)
         .text(`Mobile: ${prescription.patient.mobile}`, 64, 230)
+        .text(`Age / Sex: ${prescription.patient.age ?? '-'} / ${prescription.patient.sex ?? '-'}`, 64, 248)
         .text(`Doctor: ${prescription.doctor.name}`, 330, 194)
         .text(`Date: ${prescription.prescribedAt.toLocaleDateString('en-IN')}`, 330, 212)
-        .text(`Branch: ${prescription.patient.branch?.name ?? '-'}`, 330, 230);
-      let y = 270;
-      if (prescription.consultationSummary) {
-        doc.font('Helvetica-Bold').text('Consulted / treated for', 48, y).font('Helvetica').text(prescription.consultationSummary, 170, y, { width: 370 });
-        y = doc.y + 12;
-      }
-      if (prescription.diagnosisSummary) {
-        doc.font('Helvetica-Bold').text('Diagnosis', 48, y).font('Helvetica').text(prescription.diagnosisSummary, 120, y, { width: 420 });
-        y = doc.y + 16;
-      }
-      y += 8;
+        .text(`Branch: ${prescription.patient.branch?.name ?? '-'}`, 330, 230)
+        .text(`Consultation: ${prescription.consultationType || prescription.consultationSummary || '-'}`, 330, 248);
+      let y = 290;
+      const ensure = (height = 34) => {
+        if (y + height <= 755) return;
+        doc.addPage(); drawHeader(true); y = 185;
+      };
+      const section = (title: string, value?: string | null) => {
+        if (!value) return;
+        ensure(42);
+        doc.font('Helvetica-Bold').fontSize(10).fillColor('#253640').text(title, 48, y, { width: 120 });
+        doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(value, 170, y, { width: 378 });
+        y = doc.y + 10;
+      };
+      const list = (title: string, values?: string[]) => {
+        if (!values?.length) return;
+        ensure(36);
+        doc.font('Helvetica-Bold').fontSize(10).fillColor('#253640').text(title, 48, y); y = doc.y + 4;
+        values.forEach((value, index) => { ensure(28); doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(`${index + 1}. ${value}`, 64, y, { width: 468 }); y = doc.y + 4; });
+        y += 4;
+      };
+      section('Consultation notes', prescription.consultationNotes);
+      section('Patient history', prescription.patientHistory);
+      section('Height / Weight', prescription.height || prescription.weight ? `${prescription.height ? `${prescription.height} cm` : '-'} / ${prescription.weight ? `${prescription.weight} kg` : '-'}` : undefined);
+      section('Diagnosis', prescription.diagnoses?.length ? prescription.diagnoses.join(', ') : prescription.diagnosisSummary);
+      list('Treatments', prescription.treatments);
+      ensure(52); doc.font('Helvetica-Bold').fontSize(15).fillColor('#253640').text('Rx', 48, y); y = doc.y + 10;
       prescription.items.forEach((item, index) => {
-        doc.font('Helvetica-Bold').fontSize(11).fillColor('#253640').text(`${index + 1}. ${item.medicineName}${item.strength ? ` ${item.strength}` : ''}`, 64, y);
+        ensure(68);
+        const type = item.medicineType ? ` · ${item.medicineType}` : '';
+        const strength = item.strength ? ` · ${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : '';
+        doc.font('Helvetica-Bold').fontSize(11).fillColor('#253640').text(`${index + 1}. ${item.medicineName}${type}${strength}`, 64, y, { width: 470 });
         y = doc.y + 4;
-        doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(`${item.dosage} | ${item.frequency} | ${item.duration}${item.route ? ` | ${item.route}` : ''}${item.timing ? ` | ${item.timing}` : ''}`, 82, y);
+        doc.font('Helvetica').fontSize(10).fillColor('#5F6F7B').text(`${item.dosage} · ${item.frequency} · ${item.duration}`, 82, y, { width: 430 });
         y = doc.y + 4;
         if (item.instructions) { doc.fontSize(9).fillColor('#6d565a').text(item.instructions, 82, y, { width: 430 }); y = doc.y + 8; }
         else y += 6;
       });
-      if (prescription.instructions) { doc.moveDown().font('Helvetica-Bold').fillColor('#253640').text('Instructions').font('Helvetica').fillColor('#5F6F7B').text(prescription.instructions); }
-      if (prescription.precautions) { doc.moveDown(0.5).font('Helvetica-Bold').fillColor('#253640').text('Precautions').font('Helvetica').fillColor('#5F6F7B').text(prescription.precautions); }
-      if (prescription.followUpDate) doc.moveDown(0.5).font('Helvetica-Bold').fillColor('#253640').text(`Follow up after ${prescription.followUpDate.toLocaleDateString('en-IN')}`);
-      doc.fontSize(9).fillColor('#6d565a').text('This prescription is generated from Revive Clinic CRM and is intended only for the named client.', 48, 690, { width: 300 });
-      doc.fontSize(10).fillColor('#253640').text(`Prescribed by Dr. ${prescription.doctor.name}`, 350, 675, { width: 198, align: 'right' });
-      if (prescription.signedAt) doc.fontSize(8).fillColor('#6d565a').text(prescription.signedAt.toLocaleString('en-IN'), 350, 692, { width: 198, align: 'right' });
+      list('General suggestions', prescription.generalSuggestions);
+      list('Investigations / Advice', prescription.investigations);
+      section('Instructions', prescription.instructions);
+      section('Precautions', prescription.precautions);
+      if (prescription.followUpDate) section('Follow-up', `Follow up after ${prescription.followUpDays ?? ''}${prescription.followUpDays ? ' days · ' : ''}${prescription.followUpDate.toLocaleDateString('en-IN')}`);
+      ensure(70); y = Math.max(y, 670);
+      doc.fontSize(9).fillColor('#6d565a').text('This prescription is generated from Revive Clinic CRM and is intended only for the named client.', 48, y, { width: 300 });
+      doc.fontSize(10).fillColor('#253640').text(`Prescribed by Dr. ${prescription.doctor.name}`, 350, y - 15, { width: 198, align: 'right' });
+      if (prescription.signedAt) doc.fontSize(8).fillColor('#6d565a').text(prescription.signedAt.toLocaleString('en-IN'), 350, y + 2, { width: 198, align: 'right' });
       doc.end();
     });
   },
 
   listMedicines(search?: string) { return patient360Repository.listMedicines(search); },
+  listPrescriptionSuggestions(type?: Parameters<typeof patient360Repository.listPrescriptionSuggestions>[0], search?: string) { return patient360Repository.listPrescriptionSuggestions(type, search); },
+  async createPrescriptionSuggestion(input: z.infer<typeof prescriptionSuggestionSchema>, actor: Actor) {
+    if (!prescribingRoles.includes(actor.role)) throw new HttpError(403, 'Only doctors or clinic administrators can save prescription suggestions');
+    const suggestion = await patient360Repository.upsertPrescriptionSuggestion(input.type, input.value, actor.id);
+    await audit(actor, { action: 'PRESCRIPTION_SUGGESTION_SAVED', entity: 'PrescriptionSuggestion', entityId: suggestion.id, newValue: { type: suggestion.type, value: suggestion.value } });
+    return suggestion;
+  },
   listTemplates(branchId?: string) { return patient360Repository.listTemplates(branchId); },
 };

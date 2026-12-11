@@ -76,6 +76,38 @@ async function main() {
     data: { status: 'INACTIVE' },
   });
 
+  const prescriptionSuggestions = [
+    ['PHRASE', 'Continue treatment as advised and return for review.'],
+    ['PHRASE', 'Use medicines exactly as prescribed and contact the clinic if symptoms worsen.'],
+    ['DIAGNOSIS', 'Acne vulgaris'],
+    ['DIAGNOSIS', 'Pigmentation / melasma'],
+    ['DIAGNOSIS', 'Androgenetic alopecia'],
+    ['DIAGNOSIS', 'Post-inflammatory hyperpigmentation'],
+    ['TREATMENT', 'Skin consultation'],
+    ['TREATMENT', 'Hair PRP'],
+    ['TREATMENT', 'Laser hair reduction'],
+    ['TREATMENT', 'Chemical peel'],
+    ['GENERAL_SUGGESTION', 'Regular Exercise'],
+    ['GENERAL_SUGGESTION', 'Dietary Modification'],
+    ['GENERAL_SUGGESTION', 'High Protein Diet'],
+    ['GENERAL_SUGGESTION', 'Use sunscreen daily'],
+    ['GENERAL_SUGGESTION', 'Keep the treatment area moisturised'],
+    ['INVESTIGATION', 'TSH'],
+    ['INVESTIGATION', 'Hb'],
+    ['INVESTIGATION', 'Vitamin D3'],
+    ['INVESTIGATION', 'Vitamin B12'],
+    ['INVESTIGATION', 'USG Pelvis'],
+    ['INSTRUCTION', 'Apply 1 ml on the crown area of the scalp.'],
+    ['INSTRUCTION', 'Apply for 5 minutes and wash.'],
+    ['INSTRUCTION', 'Apply overnight on the scalp.'],
+    ['INSTRUCTION', 'Apply on the full body below the neck.'],
+    ['INSTRUCTION', 'Apply 1 ml on the scalp at night.'],
+    ['INSTRUCTION', 'Apply 1 ml on the scalp in the morning.'],
+  ] as const;
+  for (const [type, value] of prescriptionSuggestions) {
+    await prisma.prescriptionSuggestion.upsert({ where: { type_value: { type, value } }, update: { active: true }, create: { type, value, createdById: admin.id } });
+  }
+
   await Promise.all(
     [admin, receptionist].flatMap((user) =>
       [sharanpurBranch.id, nashikRoadBranch.id].map((branchId, index) =>

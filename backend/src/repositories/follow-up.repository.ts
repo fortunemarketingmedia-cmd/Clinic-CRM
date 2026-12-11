@@ -49,6 +49,12 @@ export const followUpRepository = {
     });
   },
   findPatient(id: string) { return prisma.patient.findUnique({ where: { id }, select: { id: true, branchId: true, personId: true, leadId: true, fullName: true, mobile: true, email: true } }); },
+  findOpenByPatientSource(patientId: string, source: string) {
+    return prisma.followUp.findFirst({ where: { patientId, source, status: { in: ['OPEN', 'IN_PROGRESS', 'OVERDUE'] }, deletedAt: null }, orderBy: { dueAt: 'desc' } });
+  },
+  rescheduleOpenPatientFollowUp(id: string, dueAt: Date, notes?: string) {
+    return prisma.followUp.update({ where: { id }, data: { dueAt, reminderAt: new Date(Math.max(Date.now(), dueAt.getTime() - 24 * 60 * 60_000)), status: 'OPEN', ...(notes ? { notes } : {}) } });
+  },
   findById(id: string) { return prisma.followUp.findUnique({ where: { id }, include: { lead: true, person: true } }); },
   create(data: { personId: string; leadId?: string; patientId?: string; assignedUserId: string; branchId: string;
     activityType: string; channel: ActivityChannel; direction: ActivityDirection; dueAt: Date; notes?: string;
