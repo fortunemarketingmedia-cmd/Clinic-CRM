@@ -3,6 +3,7 @@ import { billingRepository } from '../repositories/billing.repository.js';
 import { settingsRepository } from '../repositories/settings.repository.js';
 import { amountInWords } from '../utils/amount-in-words.js';
 import { cleanPhone } from './pdf-theme.js';
+import { invoiceSupplier } from './invoice-supplier.js';
 
 type Invoice = NonNullable<Awaited<ReturnType<typeof billingRepository.findInvoice>>>;
 type Settings = Awaited<ReturnType<typeof settingsRepository.getOrCreate>>;
@@ -21,9 +22,9 @@ const money = (value: unknown) => Number(value ?? 0).toLocaleString('en-IN', { m
 const amount = (value: unknown) => money(value) + ' INR';
 
 export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, settings: Settings, requestedVersion?: string) {
-  const clinic = (settings.clinicName || 'Revive Clinic').trim();
-  const issuer = (invoice.supplierName || settings.legalName || clinic).trim();
-  const gstin = (invoice.supplierGstin || settings.gstNumber || '').trim().toUpperCase();
+  const supplier = invoiceSupplier(invoice, settings, Boolean(requestedVersion));
+  const issuer = supplier.name;
+  const gstin = supplier.gstin;
   const taxable = Number(invoice.taxAmount) > 0;
   const billKinds = new Set(invoice.items.map((item) => /\bvideo[\s-]*consult/i.test(item.description) ? 'VIDEO CONSULTATION' : item.service?.resourceType === 'TREATMENT_ROOM' ? 'TREATMENT' : item.service?.resourceType === 'CONSULTATION' || /\bconsult(?:ation|ancy|ing)\b/i.test(item.description) ? 'CONSULTATION' : 'OTHER SERVICE'));
   const billTitle = billKinds.size === 0 ? 'BILL' : billKinds.size === 1 ? `${billKinds.values().next().value} BILL` : 'MIXED SERVICES BILL';
@@ -42,8 +43,8 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   const balance = snapshot ? Math.max(0, Number(invoice.totalAmount) - paid - credited) : Number(invoice.outstandingAmount);
   const adjustment = snapshot ? credited : Math.max(0, Number(invoice.totalAmount) - paid - balance);
   const previousPaid = latestAllocation ? Math.max(0, paid - Number(latestAllocation.amount)) : 0;
-  const phone = cleanPhone(invoice.supplierPhone || settings.businessPhone) || cleanPhone(invoice.branchPhone || invoice.branch.phone);
-  const address = invoice.supplierAddress || [settings.businessAddress || invoice.branch.address, settings.city, settings.state, settings.postalCode].filter(Boolean).join(', ');
+  const phone = supplier.phone;
+  const address = supplier.address;
   const payments = versionAllocations
     .map((allocation) => ({
       at: allocation.payment.paidAt,
@@ -141,9 +142,10 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   doc.font('Helvetica-Bold').fontSize(14).fillColor(ink).text(issuer, 153, 51, { width: 395 });
   let headerY = 55 + doc.heightOfString(issuer, { width: 395 }) + 5;
   const headerDetails = [
-    invoice.supplierRegistration || settings.registrationNumber ? 'Registration no. ' + (invoice.supplierRegistration || settings.registrationNumber) : '',
+    supplier.registration ? 'Registration no. ' + supplier.registration : '',
     address,
     [phone && 'Phone ' + phone, settings.clinicEmail].filter(Boolean).join('  -  '),
+    settings.website || '',
     gstin || taxable ? 'GSTIN: ' + (gstin || 'Not configured') : '',
     invoice.placeOfSupplyState ? 'Place of supply: ' + invoice.placeOfSupplyState + (invoice.placeOfSupplyCode ? ' (' + invoice.placeOfSupplyCode + ')' : '') : '',
   ].filter(Boolean);

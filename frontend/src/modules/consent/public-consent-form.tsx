@@ -34,7 +34,7 @@ function ConsentDocument({ token, consent }: { token: string; consent: Extract<P
 
   if (submit.isSuccess) return <StateCard title="Consent submitted" message="Thank you. The clinic has received your signed consent and will complete it with the treating doctor." success />;
 
-  return <div className="mx-auto max-w-3xl overflow-hidden rounded-dialog border border-border bg-surface shadow-popover shadow-primary/5">
+  return <div className="mx-auto max-w-3xl overflow-hidden rounded-dialog border border-border bg-surface shadow-popover">
     <div className="border-b border-border bg-primary-soft/60 px-5 py-5 text-center sm:px-10">
       <img src="/revive-logo.png" alt="Revive Skin & Hair Clinic" className="mx-auto h-16 w-auto object-contain" />
       <h1 className="mt-4 text-lg font-bold uppercase tracking-wide text-paper-ink">{consent.template.name}</h1>

@@ -51,6 +51,14 @@ The script applies tracked migrations, runs restricted-role SQL, sets file-volum
 
 Migration order follows the earlier chain, then 20261117120000_patient_number_by_year, 20261117180000_financial_idempotency, 20261118120000_staff_session_version and 20261118140000_file_stored_size. These changes are additive. Existing stored-byte counts remain null until measured.
 
+## Prescription release check
+
+The Hostinger script applies the tracked prescription migrations, including `20261214000000_prescription_treatment_and_medicine_options` and `20261214013000_prescription_print_language`. Rebuild both application images. The backend image includes the original letterhead artwork and the Marathi font files.
+
+On a staging patient, issue a prescription with height and weight. Open a new prescription and confirm both measurements are filled in and editable. Save an updated weight, then confirm the new weight and the earlier height appear on the next prescription.
+
+Issue a multi-page Marathi prescription from the popup. Check the letterhead in **Preview**, the text overlay in **Download PDF** or **Print** for preprinted paper, and the boxed follow-up at the bottom of every page. Confirm the patient follow-up in the worklist.
+
 ## Backups, monitoring and restore
 
     dc run --rm --no-deps database-backup once

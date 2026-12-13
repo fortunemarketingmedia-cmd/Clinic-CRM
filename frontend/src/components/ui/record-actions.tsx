@@ -54,7 +54,7 @@ export function RecordDialog({ title, subtitle, onClose, children, footer, wide 
   }, [onClose]);
   return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>
     <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
-    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-background shadow-popover', wide ? 'max-w-3xl' : 'max-w-lg')}>
+    <div className={cn('relative flex max-h-full w-full flex-col overflow-hidden rounded-dialog border border-border bg-surface shadow-popover', wide ? 'max-w-3xl' : 'max-w-lg')}>
       <header className="flex items-start justify-between gap-3 border-b bg-surface px-5 py-4">
         <div><h2 className="text-lg font-semibold">{title}</h2>{subtitle ? <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p> : null}</div>
         <Button type="button" variant="ghost" className="size-9 p-0" onClick={onClose} aria-label="Close"><X className="size-5" /></Button>

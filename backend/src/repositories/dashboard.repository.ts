@@ -6,6 +6,7 @@ const leadSelect = { id: true, name: true, mobile: true, nextFollowupAt: true } 
 const appointmentSelect = {
   id: true,
   appointmentAt: true,
+  appointmentType: true,
   status: true,
   resourceType: true,
   roomNumber: true,

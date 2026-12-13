@@ -463,6 +463,8 @@ enum PrescriptionSuggestionType {
   GENERAL_SUGGESTION
   INVESTIGATION
   INSTRUCTION
+  FREQUENCY
+  DURATION
 }
 
 enum FormType {
@@ -1764,6 +1766,7 @@ model PrescriptionSuggestion {
 
 model Prescription {
   id               String             @id @default(cuid())
+  printLanguage    String             @default("en")
   prescriptionNo   String             @unique
   patientId        String
   encounterId      String?
@@ -1775,6 +1778,7 @@ model Prescription {
   consultationNotes String?
   diagnoses        String[]           @default([])
   treatments       String[]           @default([])
+  suggestedTreatments String[]        @default([])
   patientHistory   String?
   height           Decimal?           @db.Decimal(5, 2)
   weight           Decimal?           @db.Decimal(5, 2)

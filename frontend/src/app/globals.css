@@ -54,7 +54,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid hsl(var(--primary) / 0.55);
+  outline: 2px solid hsl(var(--primary) / 0.75);
   outline-offset: 2px;
 }
 
@@ -120,7 +120,7 @@ input[type='file']::file-selector-button {
   margin-right: 12px;
   padding: 6px 12px;
   border: 1px solid hsl(var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
   font: inherit;
@@ -139,13 +139,8 @@ input[type='file'].patient-photo-picker::file-selector-button:hover {
 }
 input[type='checkbox'], input[type='radio'] { accent-color: hsl(var(--primary)); }
 
-/* A quiet medical-blue glow lifts the top of each page without framing the app. */
 .app-canvas { background: hsl(var(--background)); }
-#main-content {
-  background-image: radial-gradient(ellipse 46rem 21rem at 93% 0%, color-mix(in srgb, var(--chart-3) 22%, transparent), transparent 72%);
-  background-repeat: no-repeat;
-}
 
-/* Page titles follow the established workspace hierarchy. */
-#main-content h1 { font-size: 27px !important; font-weight: 650 !important; line-height: 1.18; letter-spacing: -0.035em; }
-@media (max-width: 640px) { #main-content h1 { font-size: 23px !important; } }
+/* Compact, rounded headings follow the UI kit's information hierarchy. */
+#main-content h1 { font-size: 24px !important; font-weight: 700 !important; line-height: 1.2; letter-spacing: -0.03em; }
+@media (max-width: 640px) { #main-content h1 { font-size: 22px !important; } }

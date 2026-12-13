@@ -63,15 +63,26 @@ test('CRM routes render with the local seeded clinic data', async ({ page }) => 
     }
   }
   await page.goto('/appointments');
+  await page.addStyleTag({ content: 'header [role="alertdialog"] { display: none !important; }' });
+  const appointmentSearch = page.getByRole('textbox', { name: 'Search appointments' });
+  await appointmentSearch.click();
+  await appointmentSearch.pressSequentially('Ravi', { delay: 350 });
+  await expect(appointmentSearch).toHaveValue('Ravi');
+  await expect(appointmentSearch).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Appointments', exact: true })).toBeVisible();
+  await appointmentSearch.clear();
   const appointmentViews = page.getByRole('tablist', { name: 'Appointment views' });
-  await appointmentViews.getByRole('tab', { name: 'List' }).click();
-  await expect(appointmentViews.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
-  await appointmentViews.getByRole('tab', { name: 'Schedule' }).click();
-  const calendarLayout = page.getByRole('combobox', { name: 'Calendar layout' });
-  for (const layout of ['week', 'month', 'custom', 'today']) {
-    await calendarLayout.selectOption(layout);
-    await expect(calendarLayout).toHaveValue(layout);
+  const dateRange = page.getByRole('group', { name: 'Appointment date range' });
+  for (const period of ['Today', 'Week', 'Month', 'Custom range']) {
+    await dateRange.getByRole('button', { name: period, exact: true }).click();
+    await expect(dateRange.getByRole('button', { name: period, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await appointmentViews.getByRole('tab', { name: 'List' }).click();
+    await expect(appointmentViews.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dateRange.getByRole('button', { name: period, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await appointmentViews.getByRole('tab', { name: 'Schedule' }).click();
   }
+  await expect(page.getByLabel('From', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('To', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add new appointment' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('textbox').first()).toBeVisible();

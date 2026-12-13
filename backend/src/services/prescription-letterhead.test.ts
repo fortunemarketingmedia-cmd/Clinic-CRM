@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { inflateSync } from 'node:zlib';
 import { renderPrescription } from './prescription-letterhead.js';
+import { marathiDirection } from './prescription-marathi.js';
 const medicine = { medicineName: 'Example medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Apply', frequency: 'Daily', duration: '7 days', instructions: null };
 const sample = { prescriptionNo: 'RX-TEST', prescribedAt: new Date('2026-12-11T00:00:00Z'), patient: { fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Example'], treatments: [], generalSuggestions: [], investigations: [], items: Array.from({ length: 50 }, () => medicine), followUpDays: 30 };
+
+test('Marathi prescriptions embed the script and preserve English names and custom directions', async () => {
+  assert.equal(marathiDirection('Every 6 Hours'), 'दर ६ तासांनी');
+  assert.equal(marathiDirection('Apply 1 ml on the scalp at night.'), 'रात्री टाळूवर १ मि.ली. लावा.');
+  assert.equal(marathiDirection('7 days'), '७ दिवस');
+  assert.equal(marathiDirection('Custom clinician text'), 'Custom clinician text');
+  const pdf = await renderPrescription({ ...sample, printLanguage: 'mr', items: [{ ...medicine, dosage: '1 capsule', instructions: 'नमुना सूचना, Example A.' }] });
+  assert.match(pdf.toString('latin1'), /NotoSansDevanagari/);
+  assert.ok(pageTextPositions(pdf)[0].some((line) => line.value.includes('Example medicine')));
+});
 test('A4 print has continuation pages and preview alone contains the letterhead image', async () => {
   const print = (await renderPrescription(sample)).toString('latin1');
   const preview = (await renderPrescription(sample, { preview: true })).toString('latin1');
@@ -25,4 +37,133 @@ test('one, five and ten medicines render with matching preview and print page co
     assert.doesNotMatch(print, /\/Subtype \/Image/);
     assert.match(preview, /\/Subtype \/Image/);
   }
+});
+
+function pageCommands(pdf: Buffer) {
+  const source = pdf.toString('latin1');
+  return Array.from(source.matchAll(/\/Contents (\d+) 0 R/g), ([, id]) => {
+    const stream = new RegExp(`\\n${id} 0 obj\\n<<\\n/Length (\\d+)\\n/Filter /FlateDecode\\n>>\\nstream\\n`).exec(source);
+    assert.ok(stream, 'Expected a PDFKit page content stream');
+    const start = stream.index + stream[0].length;
+    return inflateSync(pdf.subarray(start, start + Number(stream[1]))).toString('latin1');
+  });
+}
+
+function pageTextPositions(pdf: Buffer) {
+  return pageCommands(pdf).map((commands) =>
+    Array.from(commands.matchAll(/^1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\n[^\n]+ Tf\n\[([^\n]+)\] TJ$/gm), ([, x, baseline, glyphs]) => ({
+      x: Number(x),
+      y: 841 - Number(baseline),
+      value: Array.from(glyphs.matchAll(/<([\da-f]+)>/gi), ([, hex]) => Buffer.from(hex, 'hex').toString('latin1')).join(''),
+    })),
+  );
+}
+
+function pageBoxes(pdf: Buffer) {
+  return pageCommands(pdf).map((commands) =>
+    Array.from(commands.matchAll(/^([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) re$/gm), ([, x, y, width, height]) => ({
+      x: Number(x), y: Number(y), width: Number(width), height: Number(height),
+    })),
+  );
+}
+
+test('medicine type stays out of printed prescriptions and letterhead previews', async () => {
+  const item = { ...medicine, medicineType: 'Example dosage form', timing: 'after food' };
+  for (const printLanguage of ['en', 'mr']) {
+    for (const preview of [false, true]) {
+      const [page] = pageTextPositions(await renderPrescription({ ...sample, printLanguage, items: [item] }, { preview }));
+      assert.ok(page.some((line) => line.value.includes(item.medicineName)));
+      assert.ok(page.every((line) => line.value !== 'Type' && line.value !== item.medicineType));
+      if (printLanguage === 'en') assert.ok(page.some((line) => line.value === item.timing));
+    }
+  }
+});
+
+test('follow-up repeats at the bottom of every page in print and preview, with a signature on the final page', async () => {
+  const compact = { ...sample, items: [medicine], precautions: 'Sample precautions', suggestedTreatments: ['Sample suggested treatment'] };
+  const long = { ...compact, items: [{ ...medicine, instructions: 'Text to wrap across pages. '.repeat(120) + 'Last instruction.' }] };
+  for (const [prescription, hasContinuation] of [[compact, false], [long, true]] as const) {
+    const print = pageTextPositions(await renderPrescription(prescription));
+    const preview = pageTextPositions(await renderPrescription(prescription, { preview: true }));
+    assert.deepEqual(preview, print);
+    assert.equal(print.length > 1, hasContinuation);
+    for (const page of print) {
+      assert.equal(page.filter((line) => line.value === 'Follow up after 30 days').length, 1);
+      const followUp = page.at(-1)!;
+      assert.equal(followUp.value, 'Follow up after 30 days');
+      assert.ok(followUp.y >= 775 && followUp.y < 800);
+    }
+    assert.ok(print.slice(0, -1).flat().every((line) => line.value !== 'Doctor signature'));
+    const lastPage = print.at(-1)!;
+    const followUp = lastPage.at(-1)!;
+    assert.equal(followUp.value, 'Follow up after 30 days');
+    assert.ok(followUp.y >= 775 && followUp.y < 800);
+    assert.ok(lastPage.find((line) => line.value === 'Doctor signature')!.y < followUp.y);
+    assert.ok(lastPage.find((line) => line.value === 'Suggested treatments')!.y < 735);
+    if (hasContinuation) assert.ok(print.flat().some((line) => line.value.includes('Last instruction.')));
+  }
+  const noFollowUp = pageTextPositions(await renderPrescription({ ...long, followUpDays: undefined }));
+  assert.ok(noFollowUp.flat().every((line) => !line.value.startsWith('Follow up after')));
+  assert.equal(noFollowUp.at(-1)?.at(-1)?.value, 'Doctor signature');
+});
+
+test('printer calibration moves the print overlay while the preview stays aligned to the artwork', async () => {
+  const prescription = { ...sample, items: [medicine] };
+  const nominal = pageTextPositions(await renderPrescription(prescription));
+  const preview = pageTextPositions(await renderPrescription(prescription, { preview: true, xMm: 5, yMm: -5 }));
+  assert.deepEqual(preview, nominal);
+  const adjusted = pageTextPositions(await renderPrescription(prescription, { xMm: 5, yMm: -5 }));
+  const footer = nominal[0].at(-1)!;
+  const movedFooter = adjusted[0].at(-1)!;
+  assert.equal(movedFooter.value, footer.value);
+  assert.ok(Math.abs(movedFooter.x - footer.x - 5 * 72 / 25.4) < 0.001);
+  assert.ok(Math.abs(movedFooter.y - footer.y + 5 * 72 / 25.4) < 0.001);
+});
+
+test('long medicine titles and mixed directions stay inside non-overlapping rows on every page', async () => {
+  const pdf = await renderPrescription({
+    ...sample,
+    prescriptionNo: 'EXTENDED-REFERENCE-'.repeat(10) + 'REFERENCE-END',
+    consultationNotes: 'Example consultation note. '.repeat(55) + 'CONSULTATION-END',
+    items: [
+      { ...medicine, strength: 'Example compound specification. '.repeat(150) + 'COMPOUND-END' },
+      { ...medicine, dosage: 'Example dosage description. '.repeat(120) + 'DOSE-END', frequency: 'F'.repeat(900) + ' FREQUENCY-END', duration: 'DURATION-END' },
+      ...sample.items.slice(0, 12),
+    ],
+    suggestedTreatments: ['Sample treatment '.repeat(10).trim(), 'SUGGESTIONS-END'],
+    precautions: 'Example precaution. '.repeat(35) + 'PRECAUTIONS-END',
+    followUpDays: 3650,
+  });
+  const pages = pageBoxes(pdf);
+  assert.ok(pages.length > 4);
+  for (const page of pages) {
+    const rows = page.filter((box) => box.y < 750);
+    assert.ok(rows.length > 0, 'Each page contains prescription content');
+    for (const [rowIndex, row] of rows.entries()) {
+      assert.ok(row.x >= 176 && row.x + row.width <= 561);
+      assert.ok(row.y >= 212 && row.y + row.height <= 735);
+      if (rowIndex > 0) assert.ok(rows[rowIndex - 1].y + rows[rowIndex - 1].height <= row.y);
+    }
+    const footers = page.filter((box) => box.y === 775);
+    assert.equal(page.length - rows.length, 1);
+    assert.equal(footers.length, 1);
+  }
+  const lines = pageTextPositions(pdf).flat();
+  for (const marker of ['REFERENCE-END', 'CONSULTATION-END', 'COMPOUND-END', 'DOSE-END', 'FREQUENCY-END', 'DURATION-END', 'SUGGESTIONS-END', 'PRECAUTIONS-END']) {
+    assert.ok(lines.some((line) => line.value.includes(marker)), marker);
+  }
+  assert.equal(lines.at(-1)?.value, 'Follow up after 3650 days');
+});
+
+test('the follow-up border follows the length of its text and stays in the same footer position', async () => {
+  const short = await renderPrescription({ ...sample, items: [medicine], followUpDays: 1 });
+  const long = await renderPrescription({ ...sample, items: [medicine], followUpDays: 3650 });
+  const shortBox = pageBoxes(short).at(-1)?.at(-1);
+  const longBox = pageBoxes(long).at(-1)?.at(-1);
+  assert.ok(shortBox && longBox);
+  assert.equal(shortBox.x, longBox.x);
+  assert.equal(shortBox.y, longBox.y);
+  assert.equal(shortBox.height, longBox.height);
+  assert.ok(shortBox.width < longBox.width && longBox.width < 200);
+  assert.equal(pageTextPositions(short).at(-1)?.at(-1)?.value, 'Follow up after 1 day');
 });

@@ -24,6 +24,8 @@ import { Select } from '@/components/ui/select';
 import { BoardSkeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { filterAndRankSearch } from '@/lib/search';
+import { consultationVisitTypes } from '@/lib/appointment-visit';
+import { clinicDateTime, clinicDateTimeInput } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { LeadEditDialog } from '@/modules/leads/lead-record-actions';
 import { useSessionStore } from '@/store/session-store';
@@ -78,12 +80,12 @@ const activeStages: PipelineStage[] = [
     description: 'Next action needed',
     target: 'NURTURING',
     statuses: ['NURTURING', 'POSTPONED', 'NOT_ARRIVED', 'CANCELLED', 'APPOINTMENT_PROPOSED'],
-    marker: 'bg-violet-500',
+    marker: 'bg-chart-1',
   },
 ];
 
 const wonStage: PipelineStage = { id: 'won', label: 'Closed won', description: 'Appointment booked · visible 7 days', target: 'CONVERTED', statuses: ['APPOINTMENT_BOOKED', 'BOOKED', 'CONFIRMED', 'CONVERTED'], marker: 'bg-success' };
-const lostStage: PipelineStage = { id: 'lost', label: 'Closed lost', description: 'Did not convert · visible 7 days', target: 'LOST', statuses: ['LOST', 'DISQUALIFIED'], marker: 'bg-danger-soft0' };
+const lostStage: PipelineStage = { id: 'lost', label: 'Closed lost', description: 'Did not convert · visible 7 days', target: 'LOST', statuses: ['LOST', 'DISQUALIFIED'], marker: 'bg-danger' };
 const stages: PipelineStage[] = [...activeStages, wonStage, lostStage];
 
 const closedStatuses = new Set<LeadStatus>(['APPOINTMENT_BOOKED', 'BOOKED', 'CONFIRMED', 'CONVERTED', 'LOST', 'DISQUALIFIED']);
@@ -119,9 +121,8 @@ function toDateTimeLocal(value?: string | null) {
 }
 
 function defaultAppointmentDateTime() {
-  const date = new Date();
-  date.setHours(date.getHours() + 1, 0, 0, 0);
-  return toDateTimeLocal(date.toISOString());
+  const nextHour = new Date(Date.now() + 60 * 60_000);
+  return `${clinicDateTimeInput(nextHour).slice(0, 13)}:00`;
 }
 
 function getErrorMessage(error: unknown) {
@@ -410,7 +411,7 @@ export function FollowUpsView() {
         </div>
       )}
 
-      <div className="-mx-4 overflow-x-auto px-4 pb-3 md:-mx-6 md:px-6 xl:-mx-8 xl:px-8">
+      <div className="-mx-4 overflow-x-auto px-4 pb-3 sm:-mx-5 sm:px-5 lg:-mx-4 lg:px-4">
         <div
           className="grid min-w-[1000px] overflow-hidden rounded-card border border-border bg-muted/20"
           style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(190px, 1fr))` }}
@@ -648,7 +649,7 @@ function MoveLeadDialog({
   const [leadScore, setLeadScore] = useState(lead.leadScore?.toString() ?? '');
   const [reason, setReason] = useState(lead.lostReason ?? '');
   const [targetStatus] = useState<LeadStatus>(stage.target);
-  const [appointmentAt, setAppointmentAt] = useState(toDateTimeLocal(lead.appointmentAt) || defaultAppointmentDateTime());
+  const [appointmentAt, setAppointmentAt] = useState(() => lead.appointmentAt ? clinicDateTimeInput(lead.appointmentAt) : defaultAppointmentDateTime());
   const [appointmentType, setAppointmentType] = useState<'CLINIC_VISIT' | 'VIDEO_CONSULTATION'>(lead.appointmentType ?? 'CLINIC_VISIT');
   const resourceType = 'CONSULTATION' as const;
   const [notes, setNotes] = useState(lead.followupNotes ?? '');
@@ -666,7 +667,7 @@ function MoveLeadDialog({
         body: JSON.stringify({
           leadId: lead.id,
           branchId: lead.branchId,
-          appointmentAt: new Date(appointmentAt).toISOString(),
+          appointmentAt: clinicDateTime(appointmentAt).toISOString(),
           appointmentType,
           resourceType,
           durationMinutes: 30,
@@ -760,17 +761,13 @@ function MoveLeadDialog({
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Appointment time">
+                <Field label="Appointment time (IST)">
                   <Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} />
                 </Field>
-                <Field label="Appointment type">
+                <Field label="Visit type">
                   <Select className="w-full" value={appointmentType} onChange={(event) => setAppointmentType(event.target.value as 'CLINIC_VISIT' | 'VIDEO_CONSULTATION')}>
-                    <option value="CLINIC_VISIT">In-clinic consultancy</option>
-                    <option value="VIDEO_CONSULTATION">Video consultation</option>
+                    {Object.entries(consultationVisitTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </Select>
-                </Field>
-                <Field label="Visit purpose">
-                  <div className="flex h-10 items-center rounded-control border border-border bg-muted/40 px-3 text-sm">Consultation</div>
                 </Field>
               </div>
               <Field label="Notes">

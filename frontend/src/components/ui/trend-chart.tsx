@@ -73,7 +73,7 @@ export function TrendChart({ data, series }: { data: Array<{ label: string } & R
         ) : null}
       </svg>
       {hoverRow && hover !== null ? (
-        <div className="pointer-events-none absolute top-2 z-10 rounded-xl bg-foreground px-3 py-2 text-xs text-white shadow-lg" style={{ left: `${Math.min(Math.max((x(hover) / width) * 100, 12), 82)}%`, transform: 'translateX(-50%)' }}>
+        <div className="pointer-events-none absolute top-2 z-10 rounded-control bg-foreground px-3 py-2 text-xs text-white shadow-popover" style={{ left: `${Math.min(Math.max((x(hover) / width) * 100, 12), 82)}%`, transform: 'translateX(-50%)' }}>
           <div className="mb-1 font-medium">{hoverRow.label}</div>
           {series.map((entry) => <div key={entry.key} className="flex items-center gap-2"><i className="size-2 rounded-full" style={{ background: entry.color }} />{entry.label}<b className="ml-auto pl-3 tabular-nums">{Number(hoverRow[entry.key] ?? 0)}</b></div>)}
         </div>

@@ -192,9 +192,6 @@ export const patient360Repository = {
   findPrescription(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true } }); },
   getPrescriptionDocument(id: string) { return prisma.prescription.findUnique({ where: { id }, include: { items: true, patient: { include: { branch: true, person: true, medicalProfile: true } }, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } }); },
   countPrescriptions() { return prisma.prescription.count(); },
-  createPrescription(data: Prisma.PrescriptionUncheckedCreateInput, items: PrescriptionMedicineInput[]) {
-    return prisma.$transaction((tx) => savePrescriptionWithMedicines(tx, data, items));
-  },
   signPrescription(id: string, userId: string) {
     return prisma.prescription.update({ where: { id }, data: { status: 'SIGNED', signedById: userId, signedAt: new Date() }, include: { items: true, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } });
   },
@@ -202,6 +199,19 @@ export const patient360Repository = {
     return prisma.prescriptionSuggestion.findMany({ where: { active: true, type, value: search ? { contains: search, mode: 'insensitive' } : undefined }, orderBy: { value: 'asc' }, take: 100 });
   },
   upsertPrescriptionSuggestion(type: PrescriptionSuggestionType, value: string, createdById: string) {
+    if (type === 'TREATMENT' || type === 'FREQUENCY' || type === 'DURATION') {
+      return prisma.$transaction(async (tx) => {
+        const key = JSON.stringify([type, value.toLowerCase()]);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+        const existing = await tx.prescriptionSuggestion.findFirst({
+          where: { type, value: { equals: value, mode: 'insensitive' } },
+          orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
+        });
+        if (!existing) return tx.prescriptionSuggestion.create({ data: { type, value, createdById } });
+        if (existing.active) return existing;
+        return tx.prescriptionSuggestion.update({ where: { id: existing.id }, data: { active: true } });
+      });
+    }
     return prisma.prescriptionSuggestion.upsert({ where: { type_value: { type, value } }, update: { active: true }, create: { type, value, createdById } });
   },
 

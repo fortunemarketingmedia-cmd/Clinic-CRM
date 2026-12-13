@@ -69,7 +69,7 @@ export function LeadImportDialog({ branches, initialBranchId, onClose, onImporte
           event.preventDefault();
           if (file && branchId && !upload.isPending) upload.mutate(file);
         }}>
-          <div className="rounded-card border border-sky-100 bg-info-soft p-4 text-sm text-sky-950">
+          <div className="rounded-card border border-border bg-event-cyan p-4 text-sm text-foreground">
             <p>Use <strong>Name</strong> and <strong>Mobile</strong> as column headers. Format phone numbers as text in Excel to preserve leading zeros. Only the first sheet is imported.</p>
             <a className="mt-2 inline-flex items-center gap-1.5 font-semibold text-primary underline underline-offset-4"
               href={`data:text/csv;charset=utf-8,${encodeURIComponent(template)}`} download="revive-leads-template.csv">

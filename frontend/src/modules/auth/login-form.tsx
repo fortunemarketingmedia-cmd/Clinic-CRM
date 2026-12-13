@@ -57,9 +57,9 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-md border-white p-7 shadow-popover sm:p-9">
+    <Card className="w-full max-w-md border-border p-7 shadow-popover sm:p-9">
       <div className="mb-6">
-        <div className="mb-7 flex h-16 items-center justify-center rounded-dialog bg-muted p-2">
+        <div className="mb-7 flex h-16 items-center justify-center rounded-dialog bg-event-blue p-2">
           <img
             alt="Revive Clinic"
             className="h-full w-full object-contain"

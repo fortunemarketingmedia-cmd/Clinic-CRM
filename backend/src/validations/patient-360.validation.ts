@@ -104,9 +104,10 @@ const optionalNumber = z.preprocess((value) => (value === '' || value === null |
 const optionalList = z.array(z.string().trim().min(1).max(200)).max(30).optional().default([]);
 
 export const prescriptionSchema = z.object({
+  printLanguage: z.enum(['en', 'mr']).default('en'),
   encounterId: z.string().optional(), doctorId: z.string().min(1), prescribedAt: clinicDate().optional(),
   consultationType: optionalText, consultationSummary: optionalText, consultationNotes: optionalText, diagnosisSummary: optionalText,
-  diagnoses: optionalList, treatments: optionalList, patientHistory: optionalText, height: optionalNumber, weight: optionalNumber,
+  diagnoses: optionalList, treatments: optionalList, suggestedTreatments: optionalList, patientHistory: optionalText, height: optionalNumber, weight: optionalNumber,
   generalSuggestions: optionalList, investigations: optionalList, instructions: optionalText, precautions: optionalText,
   followUpDays: z.coerce.number().int().positive().max(3650).optional(), followUpDate: clinicDate().optional(),
   status: z.nativeEnum(PrescriptionStatus).refine((value) => value === 'DRAFT', 'New prescriptions must be drafts').default('DRAFT'),

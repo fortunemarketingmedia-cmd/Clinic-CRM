@@ -103,7 +103,7 @@ export function NavList({ role, collapsed = false, onNavigate }: { role: Role; c
                     className={cn(
                       'relative flex min-h-10 items-center gap-3 rounded-control px-3 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground',
                       collapsed && 'justify-center px-0',
-                      active && 'bg-primary-soft font-semibold text-primary hover:bg-primary-soft hover:text-primary',
+                      active && 'bg-event-blue font-semibold text-foreground hover:bg-event-blue hover:text-foreground [&>svg]:text-primary',
                     )}
                   >
                     <item.icon className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden />

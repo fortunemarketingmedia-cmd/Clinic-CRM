@@ -14,6 +14,7 @@ import { accessService } from './access.service.js';
 import { auditService, type AuditContext } from './audit.service.js';
 import { agingBucket, assertPackageAction, calculateDocument, discountLimit, money, requiredApproval } from './billing-policy.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
+import { billPhone } from './pdf-theme.js';
 
 type Actor = AuditContext & { id: string; role: Role };
 // Patient billing is operational; approvals and financial management remain administrator-only.
@@ -51,7 +52,7 @@ function billIdentity(patient: { fullName: string; mobile: string; address: stri
   return {
     supplierName: settings.legalName || settings.clinicName,
     supplierAddress: [settings.businessAddress || branch.address, settings.city, settings.state, settings.postalCode].filter(Boolean).join(', '),
-    supplierPhone: branch.phone || settings.businessPhone,
+    supplierPhone: billPhone(settings.businessPhone, branch.phone),
     supplierGstin: settings.gstNumber,
     supplierRegistration: settings.registrationNumber,
     recipientName: patient.fullName,

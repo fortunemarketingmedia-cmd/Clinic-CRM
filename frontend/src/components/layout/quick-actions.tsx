@@ -8,8 +8,11 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { consultationVisitTypes } from '@/lib/appointment-visit';
+import { clinicDateTime } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
+import type { Appointment } from '@/types/appointment';
 import type { Branch } from '@/types/branch';
 
 export type QuickAction = 'lead' | 'appointment';
@@ -104,10 +107,27 @@ function QuickLeadDialog({ onClose }: { onClose: () => void }) {
 function QuickAppointmentDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { branches, defaultBranch } = useBranches();
-  const [form, setForm] = useState({ name: '', mobile: '', source: 'PHONE_CALL', branchId: '', appointmentAt: '', appointmentType: 'CLINIC_VISIT', notes: '' });
+  const [form, setForm] = useState({ name: '', mobile: '', source: 'PHONE_CALL', branchId: '', appointmentAt: '', notes: '' });
+  const [appointmentType, setAppointmentType] = useState<Appointment['appointmentType']>('CLINIC_VISIT');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
-    mutationFn: () => apiRequest<{ data: { id: string } }>('/appointments', { method: 'POST', body: JSON.stringify({ name: form.name.trim(), mobile: form.mobile.trim(), source: form.source, branchId: form.branchId || defaultBranch, appointmentAt: form.appointmentAt, appointmentType: form.appointmentType, resourceType: 'CONSULTATION', bookingPlan: 'CONSULTATION', durationMinutes: 30, bufferMinutes: 10, paymentStatus: 'NOT_PAID', notes: form.notes.trim() || undefined }) }),
+    mutationFn: () => apiRequest<{ data: { id: string } }>('/appointments', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: form.name.trim(),
+        mobile: form.mobile.trim(),
+        source: form.source,
+        branchId: form.branchId || defaultBranch,
+        appointmentAt: clinicDateTime(form.appointmentAt).toISOString(),
+        appointmentType,
+        resourceType: 'CONSULTATION',
+        bookingPlan: 'CONSULTATION',
+        durationMinutes: 30,
+        bufferMinutes: 10,
+        paymentStatus: 'NOT_PAID',
+        notes: form.notes.trim() || undefined,
+      }),
+    }),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -124,7 +144,7 @@ function QuickAppointmentDialog({ onClose }: { onClose: () => void }) {
 
   if (create.isSuccess) {
     return <Shell title="Appointment booked" description="It now appears on the calendar." onClose={onClose}>
-      <div className="flex flex-col items-center gap-3 py-6 text-center"><span className="grid size-12 place-items-center rounded-full bg-success-soft text-success"><CheckCircle2 className="size-6" aria-hidden /></span><p className="font-medium">Consultation booked for {form.name}.</p>
+      <div className="flex flex-col items-center gap-3 py-6 text-center"><span className="grid size-12 place-items-center rounded-full bg-success-soft text-success"><CheckCircle2 className="size-6" aria-hidden /></span><p className="font-medium">{consultationVisitTypes[appointmentType]} booked for {form.name}.</p>
         <div className="flex flex-wrap justify-center gap-2"><Link href="/appointments" onClick={onClose} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-white hover:bg-primary-hover">View calendar<ExternalLink className="size-4" aria-hidden /></Link><Button type="button" variant="secondary" onClick={() => { create.reset(); setForm({ ...form, name: '', mobile: '', appointmentAt: '', notes: '' }); }}>Book another</Button></div></div>
     </Shell>;
   }
@@ -133,8 +153,8 @@ function QuickAppointmentDialog({ onClose }: { onClose: () => void }) {
       <Field label="Client name" required error={errors.name}><Input autoFocus value={form.name} onChange={(event) => set('name')(event.target.value)} autoComplete="off" /></Field>
       <Field label="Mobile" required error={errors.mobile}><Input value={form.mobile} inputMode="tel" onChange={(event) => set('mobile')(event.target.value)} autoComplete="off" /></Field>
       <Field label="Branch" required><Select value={form.branchId || defaultBranch} onChange={(event) => set('branchId')(event.target.value)}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select></Field>
-      <Field label="Date & time" required error={errors.appointmentAt}><Input type="datetime-local" value={form.appointmentAt} onChange={(event) => set('appointmentAt')(event.target.value)} /></Field>
-      <Field label="Visit type"><Select value={form.appointmentType} onChange={(event) => set('appointmentType')(event.target.value)}><option value="CLINIC_VISIT">In-clinic consultation</option><option value="VIDEO_CONSULTATION">Video consultation</option></Select></Field>
+      <Field label="Date & time (IST)" required error={errors.appointmentAt}><Input type="datetime-local" value={form.appointmentAt} onChange={(event) => set('appointmentAt')(event.target.value)} /></Field>
+      <Field label="Visit type"><Select value={appointmentType} onChange={(event) => setAppointmentType(event.target.value as Appointment['appointmentType'])}>{Object.entries(consultationVisitTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
       <Field label="Source"><Select value={form.source} onChange={(event) => set('source')(event.target.value)}>{sources.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
       <div className="sm:col-span-2"><Field label="Notes"><Input value={form.notes} onChange={(event) => set('notes')(event.target.value)} placeholder="Optional" /></Field></div>
       {create.isError ? <p role="alert" className="text-sm text-danger sm:col-span-2">{create.error.message}</p> : null}

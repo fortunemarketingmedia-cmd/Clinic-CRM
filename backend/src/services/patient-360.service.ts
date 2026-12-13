@@ -4,7 +4,7 @@ import { additionalRegistrationFields } from './patient-registration-fields.js';
 import type { Role } from '@prisma/client';
 import { Role as RoleEnum } from '@prisma/client';
 import type { z } from 'zod';
-import { patient360Repository } from '../repositories/patient-360.repository.js';
+import { patient360Repository, savePrescriptionWithMedicines } from '../repositories/patient-360.repository.js';
 import { followUpRepository } from '../repositories/follow-up.repository.js';
 import { HttpError } from '../utils/http-error.js';
 import type {
@@ -24,6 +24,7 @@ import { assertEncounterEditable, assertEncounterSignable, assertTreatmentPlanTr
 import { timelineRepository } from '../repositories/timeline.repository.js';
 import crypto from 'node:crypto';
 import { inventoryService } from './inventory.service.js';
+import { prisma } from '../config/db.js';
 
 type Actor = AuditContext & { id: string; role: Role };
 const clinicalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
@@ -176,17 +177,23 @@ export const patient360Service = {
     const prescriptionNo = `REV-RX-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     const prescribedAt = input.prescribedAt ?? new Date();
     const followUpDate = input.followUpDate ?? (input.followUpDays ? new Date(prescribedAt.getTime() + input.followUpDays * 86_400_000) : undefined);
-    const created = await patient360Repository.createPrescription({ patientId, prescriptionNo, ...prescription, prescribedAt, followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date() }, items);
-    if (followUpDate && patient.personId) {
-      const source = 'PRESCRIPTION_FOLLOW_UP';
-      const notes = `Review prescription ${prescriptionNo}`;
-      const existing = await followUpRepository.findOpenByPatientSource(patientId, source);
-      if (existing) await followUpRepository.rescheduleOpenPatientFollowUp(existing.id, followUpDate, notes);
-      else await followUpRepository.create({ personId: patient.personId, patientId, assignedUserId: actor.id, branchId: patient.branchId, activityType: 'Prescription follow-up', channel: 'INTERNAL', direction: 'INTERNAL', dueAt: followUpDate, notes, reminderAt: new Date(Math.max(Date.now(), followUpDate.getTime() - 24 * 60 * 60_000)), priority: 'MEDIUM', source, createdById: actor.id });
-    }
-    await timelineRepository.create({ personId: patient.personId ?? undefined, leadId: patient.leadId ?? undefined, patientId, createdById: actor.id, type: 'PRESCRIPTION_CREATED', title: 'Prescription issued', description: prescriptionNo });
-    await audit(actor, { action: 'PRESCRIPTION_CREATED', entity: 'Prescription', entityId: created.id, newValue: { prescriptionNo, status: created.status } });
-    return created;
+    return prisma.$transaction(async (tx) => {
+      if (followUpDate && patient.personId) {
+        // Serialize the open reminder lookup and write for prescriptions of the same patient.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`prescription-follow-up:${patientId}`}))`;
+      }
+      const created = await savePrescriptionWithMedicines(tx, { patientId, prescriptionNo, ...prescription, prescribedAt, followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date() }, items);
+      if (followUpDate && patient.personId) {
+        const source = 'PRESCRIPTION_FOLLOW_UP';
+        const notes = `Review prescription ${prescriptionNo}`;
+        const existing = await followUpRepository.findOpenByPatientSource(patientId, source, tx);
+        if (existing) await followUpRepository.rescheduleOpenPatientFollowUp(existing.id, followUpDate, notes, tx);
+        else await followUpRepository.create({ personId: patient.personId, patientId, assignedUserId: actor.id, branchId: patient.branchId, activityType: 'Prescription follow-up', channel: 'INTERNAL', direction: 'INTERNAL', dueAt: followUpDate, notes, reminderAt: new Date(Math.max(Date.now(), followUpDate.getTime() - 24 * 60 * 60_000)), priority: 'MEDIUM', source, createdById: actor.id }, tx);
+      }
+      await timelineRepository.create({ personId: patient.personId ?? undefined, leadId: patient.leadId ?? undefined, patientId, createdById: actor.id, type: 'PRESCRIPTION_CREATED', title: 'Prescription issued', description: prescriptionNo }, tx);
+      await auditService.record(actor, { action: 'PRESCRIPTION_CREATED', entity: 'Prescription', entityId: created.id, newValue: { prescriptionNo, status: created.status } }, tx);
+      return created;
+    });
   },
   async signPrescription(id: string, actor: Actor) {
     if (!prescribingRoles.includes(actor.role)) throw new HttpError(403, 'Only doctors or clinic administrators can sign prescriptions');
@@ -203,7 +210,7 @@ export const patient360Service = {
     if (!prescription) throw new HttpError(404, 'Prescription not found');
     await requirePatient(prescription.patientId, actor);
     await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
-    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, consultationNotes: 'Sample notes for alignment', patientHistory: null, treatments: ['Sample treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: null, weight: null, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : prescription, options);
+    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, consultationNotes: 'Sample notes for alignment', patientHistory: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: null, weight: null, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : prescription, options);
   },
 
   listMedicines(search?: string) { return patient360Repository.listMedicines(search); },

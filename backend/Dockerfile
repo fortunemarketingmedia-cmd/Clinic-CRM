@@ -34,6 +34,7 @@ COPY --from=runtime-deps /app/node_modules /app/node_modules
 COPY --from=runtime-deps /app/backend/node_modules ./node_modules
 COPY --from=build /app/backend/package.json ./package.json
 COPY --from=build /app/backend/dist ./dist
+COPY --from=build /app/backend/assets ./assets
 COPY --from=build /app/backend/prisma ./prisma
 COPY --from=build /app/backend/scripts ./scripts
 USER node

@@ -21,6 +21,17 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { RowsSkeleton } from '@/components/ui/skeleton';
 import { PatientDirectorySearch } from '@/modules/front-desk/patient-directory-search';
+import { visitTypeLabel } from '@/lib/appointment-visit';
+import {
+  CLINIC_TIME_ZONE,
+  calendarDateKey,
+  clinicDateKey,
+  clinicDateRange,
+  clinicDateTime,
+  clinicDateTimeInput,
+  formatClinicDateTime,
+  formatClinicTime,
+} from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
@@ -32,22 +43,9 @@ function branchQuery(branchId: string | null) {
   return branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
 }
 
-function localDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function startOfDay(value: Date) {
-  const date = new Date(value);
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
-
 function addDays(value: Date, days: number) {
   const date = new Date(value);
-  date.setDate(date.getDate() + days);
+  date.setUTCDate(date.getUTCDate() + days);
   return date;
 }
 
@@ -57,6 +55,7 @@ function addMinutes(value: Date, minutes: number) {
 
 function formatDate(value: Date) {
   return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'UTC',
     weekday: 'short',
     day: '2-digit',
     month: 'short',
@@ -70,11 +69,7 @@ function formatTimeRange(appointment: Appointment) {
     ? new Date(appointment.endAt)
     : addMinutes(start, appointment.durationMinutes);
   const blockedEnd = addMinutes(treatmentEnd, appointment.bufferMinutes ?? 0);
-  const formatter = new Intl.DateTimeFormat('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  return `${formatter.format(start)} - ${formatter.format(blockedEnd)}`;
+  return `${formatClinicTime(start)} - ${formatClinicTime(blockedEnd)}`;
 }
 
 function busyDurationLabel(appointment: Appointment) {
@@ -91,11 +86,6 @@ function appointmentResourceLabel(appointment: Appointment) {
 function roomNumberFromName(name: string) {
   const match = name.match(/\b(\d+)\b/);
   return match ? Number(match[1]) : null;
-}
-
-function toDateTimeLocal(value: string) {
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 type RoomWorkflowAction = 'CANCELLED' | 'CHECK_IN' | 'CHECKOUT';
@@ -116,7 +106,7 @@ export function SchedulesView() {
   const queryClient = useQueryClient();
   const { session, selectedBranchId } = useSessionStore();
   const roomBranchId = selectedBranchId ?? '';
-  const [selectedDate, setSelectedDate] = useState(startOfDay(new Date()));
+  const [selectedDate, setSelectedDate] = useState(() => new Date(clinicDateKey()));
   const [viewMode, setViewMode] = useState<'rooms' | 'calendar'>('rooms');
   const [showRoomBooking, setShowRoomBooking] = useState(false);
   const [reschedulingRoom, setReschedulingRoom] = useState<Appointment | null>(null);
@@ -136,17 +126,12 @@ export function SchedulesView() {
   const selectedRoomBranch = roomBranches.find((branch) => branch.id === roomBranchId);
 
   const range = useMemo(() => {
-    const dateFrom = startOfDay(selectedDate);
-    const dateTo = addDays(dateFrom, 6);
-    dateTo.setHours(23, 59, 59, 999);
-    return { dateFrom, dateTo };
+    return { dateFrom: selectedDate, dateTo: addDays(selectedDate, 6) };
   }, [selectedDate]);
   const calendarRange = useMemo(() => {
-    const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-    const dateFrom = addDays(monthStart, -monthStart.getDay());
-    const dateTo = addDays(dateFrom, 41);
-    dateTo.setHours(23, 59, 59, 999);
-    return { dateFrom, dateTo };
+    const monthStart = new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth(), 1));
+    const dateFrom = addDays(monthStart, -monthStart.getUTCDay());
+    return clinicDateRange(calendarDateKey(dateFrom), calendarDateKey(addDays(dateFrom, 41)));
   }, [selectedDate]);
 
   const resources = useQuery({
@@ -159,11 +144,11 @@ export function SchedulesView() {
   });
 
   const appointments = useQuery({
-    queryKey: ['schedule-appointments', roomBranchId, calendarRange.dateFrom.toISOString()],
+    queryKey: ['schedule-appointments', roomBranchId, calendarRange.start.toISOString()],
     queryFn: () => {
       const params = new URLSearchParams({
-        dateFrom: calendarRange.dateFrom.toISOString(),
-        dateTo: calendarRange.dateTo.toISOString(),
+        dateFrom: calendarRange.start.toISOString(),
+        dateTo: calendarRange.end.toISOString(),
       });
       if (roomBranchId) params.set('branchId', roomBranchId);
       return apiRequest<{ data: Appointment[] }>(
@@ -183,9 +168,9 @@ export function SchedulesView() {
         ),
     [allRoomBranches, allowedRoomBranchIds, appointments.data],
   );
-  const dayKey = localDateKey(selectedDate);
+  const dayKey = calendarDateKey(selectedDate);
   const dayAppointments = allAppointments.filter(
-    (appointment) => localDateKey(new Date(appointment.appointmentAt)) === dayKey,
+    (appointment) => clinicDateKey(appointment.appointmentAt) === dayKey,
   );
   const roomBookings = dayAppointments.filter(
     (appointment) => appointment.resourceType === 'TREATMENT_ROOM' && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(appointment.status),
@@ -195,8 +180,8 @@ export function SchedulesView() {
     (appointment) => appointment.resourceType === 'TREATMENT_ROOM',
   );
   const nextSevenRoomAppointments = allRoomAppointments.filter((appointment) => {
-    const startsAt = new Date(appointment.appointmentAt);
-    return startsAt >= range.dateFrom && startsAt <= range.dateTo && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(appointment.status);
+    const clinicDay = clinicDateKey(appointment.appointmentAt);
+    return clinicDay >= dayKey && clinicDay <= calendarDateKey(range.dateTo) && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(appointment.status);
   });
   const configuredRooms = (resources.data?.data ?? []).filter(
     (resource) =>
@@ -289,7 +274,7 @@ export function SchedulesView() {
                 >
                   <ChevronLeft className="size-4" />
                 </Button>
-                <Button type="button" variant="secondary" onClick={() => setSelectedDate(startOfDay(new Date()))}>
+                <Button type="button" variant="secondary" onClick={() => setSelectedDate(new Date(clinicDateKey()))}>
                   Today
                 </Button>
                 <label className="relative">
@@ -299,9 +284,9 @@ export function SchedulesView() {
                     aria-label="Select room board date"
                     className="h-10 w-[150px] pl-9 text-sm"
                     type="date"
-                    value={localDateKey(selectedDate)}
+                    value={calendarDateKey(selectedDate)}
                     onChange={(event) => {
-                      if (event.target.value) setSelectedDate(startOfDay(new Date(`${event.target.value}T00:00:00`)));
+                      if (event.target.value) setSelectedDate(new Date(event.target.value));
                     }}
                   />
                 </label>
@@ -376,13 +361,16 @@ export function SchedulesView() {
                         <TableCell className="whitespace-nowrap px-4 py-3">
                           <div className="font-medium">{formatTimeRange(appointment)}</div>
                           <div className="text-xs text-muted-foreground">
-                            {new Date(appointment.appointmentAt).toLocaleDateString('en-IN')} - {busyDurationLabel(appointment)}
+                            {new Date(appointment.appointmentAt).toLocaleDateString('en-IN', { timeZone: CLINIC_TIME_ZONE })} - {busyDurationLabel(appointment)}
                           </div>
                         </TableCell>
                         {allRoomBranches ? (
                           <TableCell className="px-4 py-3">{appointment.branch?.name ?? '-'}</TableCell>
                         ) : null}
-                        <TableCell className="px-4 py-3 font-medium">{appointment.lead?.name ?? '-'}</TableCell>
+                        <TableCell className="px-4 py-3">
+                          <div className="font-medium">{appointment.lead?.name ?? '-'}</div>
+                          <div className="text-xs text-muted-foreground">{visitTypeLabel(appointment)}{appointment.service?.name ? ` · ${appointment.service.name}` : ''}</div>
+                        </TableCell>
                         <TableCell className="px-4 py-3">
                           {appointment.doctor?.name ?? appointment.therapist?.name ?? '-'}
                         </TableCell>
@@ -401,7 +389,7 @@ export function SchedulesView() {
               branches={roomBranches}
               resources={configuredRooms}
               initialBranchId={roomBranchId || roomBranches[0]?.id || ''}
-              initialDate={selectedDate}
+              initialDay={dayKey}
               onClose={() => setShowRoomBooking(false)}
               onBooked={async () => {
                 setShowRoomBooking(false);
@@ -509,8 +497,10 @@ function RoomBoard({
                 </div>
                 <div className="mt-1 truncate text-sm">{appointment.lead?.name ?? 'Client'}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
+                  {visitTypeLabel(appointment)}{appointment.service?.name ? ` · ${appointment.service.name}` : ''}
+                </div>
+                <div className="text-xs text-muted-foreground">
                   {roomStatusLabel(appointment)}
-                  {appointment.service?.name ? ` - ${appointment.service.name}` : ''}
                 </div>
                 <div className="mt-1 text-xs font-medium text-muted-foreground">
                   Busy for {busyDurationLabel(appointment)}
@@ -542,29 +532,39 @@ function RoomWorkflowActions({ appointment, saving, onAction, onReschedule }: { 
     {awaitingCheckIn ? <Button type="button" className="h-8 px-2 text-xs" disabled={saving} onClick={() => onAction('CHECK_IN')}>{saving ? 'Checking in...' : 'Check in'}</Button> : null}
     {awaitingCheckIn ? <Button type="button" variant="secondary" className="h-8 px-2 text-xs" disabled={saving} onClick={() => onAction('CANCELLED')}>Cancel</Button> : null}
     {canCheckoutRoom && ['CHECKED_IN', 'WAITING', 'IN_CONSULTATION', 'TREATMENT_IN_PROGRESS'].includes(appointment.status) ? <Button type="button" className="h-8 px-2 text-xs" disabled={saving} onClick={() => onAction('CHECKOUT')}>{saving ? 'Checking out...' : 'Checkout'}</Button> : null}
-    <DeleteRecordButton kind="appointment" id={appointment.id} what="appointment" name={`${appointment.lead?.name ?? 'Room booking'} · ${new Date(appointment.appointmentAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`} />
+    <DeleteRecordButton kind="appointment" id={appointment.id} what="appointment" name={`${appointment.lead?.name ?? 'Room booking'} · ${formatClinicDateTime(appointment.appointmentAt)}`} />
   </div>;
 }
 
 function RoomRescheduleDialog({ appointment, resources, onClose, onSaved }: { appointment: Appointment; resources: ClinicResource[]; onClose: () => void; onSaved: () => void }) {
-  const [appointmentAt, setAppointmentAt] = useState(toDateTimeLocal(appointment.appointmentAt));
+  const originalTime = clinicDateTimeInput(appointment.appointmentAt);
+  const [appointmentAt, setAppointmentAt] = useState(originalTime);
   const [roomNumber, setRoomNumber] = useState(String(appointment.roomNumber ?? ''));
   const rooms = resources.filter((resource) => resource.branchId === appointment.branchId);
   const roomNumbers = rooms.length ? rooms.map((resource) => roomNumberFromName(resource.name)).filter((room): room is number => Boolean(room)) : [1, 2, 3, 4];
   const selectedResource = rooms.find((resource) => roomNumberFromName(resource.name) === Number(roomNumber));
   const mutation = useMutation({
-    mutationFn: () => apiRequest(`/appointments/${appointment.id}`, { method: 'PATCH', body: JSON.stringify({ appointmentAt: new Date(appointmentAt).toISOString(), resourceType: 'TREATMENT_ROOM', roomNumber: Number(roomNumber), resourceId: selectedResource?.id ?? null, rescheduleReason: 'Rescheduled from Schedules & Rooms' }) }),
+    mutationFn: () => apiRequest(`/appointments/${appointment.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        appointmentAt: appointmentAt === originalTime ? appointment.appointmentAt : clinicDateTime(appointmentAt).toISOString(),
+        resourceType: 'TREATMENT_ROOM',
+        roomNumber: Number(roomNumber),
+        resourceId: selectedResource?.id ?? null,
+        rescheduleReason: 'Rescheduled from Schedules & Rooms',
+      }),
+    }),
     onSuccess: onSaved,
   });
-  return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><Card className="w-full max-w-md"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Reschedule room booking</h2><p className="mt-1 text-sm text-muted-foreground">{appointment.lead?.name ?? 'Client'} · Treatment-room workflow</p></div><Button type="button" variant="ghost" onClick={onClose}>Close</Button></div><div className="mt-5 grid gap-4"><label className="space-y-2 text-sm font-medium">New date and time<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label><label className="space-y-2 text-sm font-medium">Treatment room<Select value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)}><option value="">Select room</option>{Array.from(new Set(roomNumbers)).sort().map((room) => <option key={room} value={room}>Treatment Room {room}</option>)}</Select></label>{mutation.isError ? <p className="text-sm text-danger">{mutation.error.message}</p> : null}</div><div className="mt-5 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="button" disabled={!appointmentAt || !roomNumber || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Saving...' : 'Save reschedule'}</Button></div></Card></div>;
+  return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><Card className="w-full max-w-md"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Reschedule room booking</h2><p className="mt-1 text-sm text-muted-foreground">{appointment.lead?.name ?? 'Client'} · Treatment-room workflow</p></div><Button type="button" variant="ghost" onClick={onClose}>Close</Button></div><div className="mt-5 grid gap-4"><label className="space-y-2 text-sm font-medium">New date and time (IST)<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label><label className="space-y-2 text-sm font-medium">Treatment room<Select value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)}><option value="">Select room</option>{Array.from(new Set(roomNumbers)).sort().map((room) => <option key={room} value={room}>Treatment Room {room}</option>)}</Select></label>{mutation.isError ? <p className="text-sm text-danger">{mutation.error.message}</p> : null}</div><div className="mt-5 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="button" disabled={!appointmentAt || !roomNumber || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Saving...' : 'Save reschedule'}</Button></div></Card></div>;
 }
 
 function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointments: Appointment[]; selectedDate: Date; onSelectDate: (date: Date) => void }) {
-  const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-  const gridStart = addDays(monthStart, -monthStart.getDay());
+  const monthStart = new Date(Date.UTC(selectedDate.getUTCFullYear(), selectedDate.getUTCMonth(), 1));
+  const gridStart = addDays(monthStart, -monthStart.getUTCDay());
   const days = Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
   const grouped = appointments.reduce<Record<string, Appointment[]>>((result, appointment) => {
-    const key = localDateKey(new Date(appointment.appointmentAt));
+    const key = clinicDateKey(appointment.appointmentAt);
     result[key] = [...(result[key] ?? []), appointment];
     return result;
   }, {});
@@ -573,12 +573,12 @@ function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointmen
       <div className="grid min-w-[700px] grid-cols-7 overflow-hidden rounded-control border border-border text-sm">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <div key={day} className="border-b border-border bg-muted/50 p-2 text-center text-xs font-medium text-muted-foreground">{day}</div>)}
         {days.map((day) => {
-          const key = localDateKey(day);
+          const key = calendarDateKey(day);
           const bookings = grouped[key] ?? [];
-          const selected = key === localDateKey(selectedDate);
-          return <button key={key} type="button" onClick={() => onSelectDate(startOfDay(day))} className={cn('min-h-28 border-b border-r border-border p-2 text-left hover:bg-muted/40', day.getMonth() !== selectedDate.getMonth() && 'bg-muted/20 text-muted-foreground', selected && 'bg-primary/10 ring-2 ring-inset ring-primary')}>
-            <span className={cn('inline-grid size-7 place-items-center rounded-full text-xs font-semibold', selected && 'bg-primary text-white')}>{day.getDate()}</span>
-            <div className="mt-2 space-y-1">{bookings.slice(0, 3).map((item) => <div key={item.id} className="truncate rounded bg-primary/10 px-1.5 py-1 text-xs text-primary">{new Date(item.appointmentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · R{item.roomNumber} · {item.lead?.name ?? 'Client'} · {roomStatusLabel(item)}</div>)}{bookings.length > 3 ? <div className="text-xs text-muted-foreground">+{bookings.length - 3} more</div> : null}</div>
+          const selected = key === calendarDateKey(selectedDate);
+          return <button key={key} type="button" onClick={() => onSelectDate(day)} className={cn('min-h-28 border-b border-r border-border p-2 text-left hover:bg-muted/40', day.getUTCMonth() !== selectedDate.getUTCMonth() && 'bg-muted/20 text-muted-foreground', selected && 'bg-primary/10 ring-2 ring-inset ring-primary')}>
+            <span className={cn('inline-grid size-7 place-items-center rounded-full text-xs font-semibold', selected && 'bg-primary text-white')}>{day.getUTCDate()}</span>
+            <div className="mt-2 space-y-1">{bookings.slice(0, 3).map((item) => <div key={item.id} className="truncate rounded bg-primary/10 px-1.5 py-1 text-xs text-primary">{formatClinicTime(item.appointmentAt)} · R{item.roomNumber} · {item.lead?.name ?? 'Client'} · {roomStatusLabel(item)}</div>)}{bookings.length > 3 ? <div className="text-xs text-muted-foreground">+{bookings.length - 3} more</div> : null}</div>
           </button>;
         })}
       </div>
@@ -586,12 +586,12 @@ function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointmen
   );
 }
 
-export function RoomBookingDialog({ branches, resources, initialBranchId, initialDate, initialName = '', initialMobile = '', onClose, onBooked }: { branches: Branch[]; resources: ClinicResource[]; initialBranchId: string; initialDate: Date; initialName?: string; initialMobile?: string; onClose: () => void; onBooked: () => void }) {
+export function RoomBookingDialog({ branches, resources, initialBranchId, initialDay, initialName = '', initialMobile = '', onClose, onBooked }: { branches: Branch[]; resources: ClinicResource[]; initialBranchId: string; initialDay: string; initialName?: string; initialMobile?: string; onClose: () => void; onBooked: () => void }) {
   const [branchId, setBranchId] = useState(initialBranchId);
   const [name, setName] = useState(initialName);
   const [mobile, setMobile] = useState(initialMobile);
   const [source, setSource] = useState('PHONE_CALL');
-  const [appointmentAt, setAppointmentAt] = useState(`${localDateKey(initialDate)}T10:00`);
+  const [appointmentAt, setAppointmentAt] = useState(`${initialDay}T10:00`);
   const [roomNumber, setRoomNumber] = useState('');
   const [serviceId, setServiceId] = useState('');
   const [notes, setNotes] = useState('');
@@ -600,7 +600,26 @@ export function RoomBookingDialog({ branches, resources, initialBranchId, initia
   const selectedService = roomServices.find((service) => service.id === serviceId);
   const selectedResource = resources.find((resource) => resource.branchId === branchId && roomNumberFromName(resource.name) === Number(roomNumber));
   const booking = useMutation({
-    mutationFn: () => apiRequest('/appointments', { method: 'POST', body: JSON.stringify({ name: name.trim(), mobile: mobile.trim(), source, branchId, appointmentAt, appointmentType: 'CLINIC_VISIT', resourceType: 'TREATMENT_ROOM', roomNumber: Number(roomNumber), resourceId: selectedResource?.id, serviceId: serviceId || undefined, durationMinutes: selectedService?.durationMinutes ?? 30, bufferMinutes: selectedService?.bufferMinutes ?? 0, notes: notes.trim() || undefined, bookingSource: 'SCHEDULES_AND_ROOMS', bookingChannel: 'ROOM_BOARD' }) }),
+    mutationFn: () => apiRequest('/appointments', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: name.trim(),
+        mobile: mobile.trim(),
+        source,
+        branchId,
+        appointmentAt: clinicDateTime(appointmentAt).toISOString(),
+        appointmentType: 'CLINIC_VISIT',
+        resourceType: 'TREATMENT_ROOM',
+        roomNumber: Number(roomNumber),
+        resourceId: selectedResource?.id,
+        serviceId: serviceId || undefined,
+        durationMinutes: selectedService?.durationMinutes ?? 30,
+        bufferMinutes: selectedService?.bufferMinutes ?? 0,
+        notes: notes.trim() || undefined,
+        bookingSource: 'SCHEDULES_AND_ROOMS',
+        bookingChannel: 'ROOM_BOARD',
+      }),
+    }),
     onSuccess: onBooked,
   });
   const branchRooms = resources.filter((resource) => resource.branchId === branchId);
@@ -614,7 +633,7 @@ export function RoomBookingDialog({ branches, resources, initialBranchId, initia
         <label className="space-y-2 text-sm font-medium">Room<Select value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)}><option value="">Select treatment room</option>{Array.from(new Set(roomNumbers)).sort().map((room) => <option key={room} value={room}>Treatment Room {room}</option>)}</Select></label>
         <label className="space-y-2 text-sm font-medium">Client name<Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" /></label>
         <label className="space-y-2 text-sm font-medium">Mobile<Input value={mobile} onChange={(event) => setMobile(event.target.value)} placeholder="Mobile number" /></label>
-        <label className="space-y-2 text-sm font-medium">Date and time<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label>
+        <label className="space-y-2 text-sm font-medium">Date and time (IST)<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label>
         <label className="space-y-2 text-sm font-medium">Source<Select value={source} onChange={(event) => setSource(event.target.value)}><option value="PHONE_CALL">Phone call</option><option value="WALK_IN">Walk-in</option><option value="WEBSITE">Website</option></Select></label>
         <label className="space-y-2 text-sm font-medium sm:col-span-2">Treatment service<Select value={serviceId} onChange={(event) => setServiceId(event.target.value)}><option value="">General room treatment (30 min)</option>{roomServices.map((service) => <option key={service.id} value={service.id}>{service.name} · {service.durationMinutes} min</option>)}</Select></label>
         <label className="space-y-2 text-sm font-medium sm:col-span-2">Booking notes<Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Treatment or room preparation notes" /></label>

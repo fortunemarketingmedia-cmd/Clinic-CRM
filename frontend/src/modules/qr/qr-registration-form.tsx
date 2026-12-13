@@ -50,7 +50,12 @@ export function QrRegistrationForm({ token, onSuccess, initialBranchId, manual =
 function RegistrationForm({ preview, path, manual, reusable, initialBranchId, onSuccess }: {
   preview: RegistrationPreview; path: string; manual: boolean; reusable: boolean; initialBranchId?: string; onSuccess?: () => void;
 }) {
-  const initialBranch = preview.branches?.find(({ id }) => id === initialBranchId)?.id ?? preview.branches?.[0]?.id;
+  const defaultBranch = reusable
+    ? preview.branches?.find(({ name }) => name.trim().toLowerCase() === 'sharanpur road')
+    : undefined;
+  const initialBranch = defaultBranch?.id
+    ?? preview.branches?.find(({ id }) => id === initialBranchId)?.id
+    ?? preview.branches?.[0]?.id;
   const [drafts, setDrafts] = useState<Draft[]>([{ id: 1, branchId: initialBranch, values: { ...emptyClientProfile, fullName: preview.fullName, mobile: preview.mobile } }]);
   const nextId = useRef(2);
   const pending = drafts.filter((draft) => !draft.result?.submitted);
@@ -83,7 +88,7 @@ function RegistrationForm({ preview, path, manual, reusable, initialBranchId, on
     setDrafts((current) => current.map((draft) => draft.id === id ? { ...draft, ...patch } : draft));
   }
 
-  return <Card className="w-full max-w-3xl shadow-popover shadow-primary/5 sm:p-6">
+  return <Card className="w-full max-w-3xl shadow-popover sm:p-6">
     <div className="mb-4 border-b border-border pb-3">
       <img src="/revive-logo.png" alt="Revive Clinic" className="mb-3 h-10 w-auto object-contain" />
       <h1 className="text-xl font-semibold">Client Profile Form</h1>

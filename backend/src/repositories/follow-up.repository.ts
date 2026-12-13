@@ -1,5 +1,5 @@
 import type { ActivityChannel, ActivityDirection, LeadStatus, WorkPriority, WorkStatus } from '@prisma/client';
-import { prisma } from '../config/db.js';
+import { prisma, type DbTransaction } from '../config/db.js';
 
 const clientPipelineLeadStatuses: LeadStatus[] = ['APPOINTMENT_BOOKED', 'BOOKED', 'CONFIRMED', 'ARRIVED', 'CONVERTED'];
 
@@ -49,17 +49,17 @@ export const followUpRepository = {
     });
   },
   findPatient(id: string) { return prisma.patient.findUnique({ where: { id }, select: { id: true, branchId: true, personId: true, leadId: true, fullName: true, mobile: true, email: true } }); },
-  findOpenByPatientSource(patientId: string, source: string) {
-    return prisma.followUp.findFirst({ where: { patientId, source, status: { in: ['OPEN', 'IN_PROGRESS', 'OVERDUE'] }, deletedAt: null }, orderBy: { dueAt: 'desc' } });
+  findOpenByPatientSource(patientId: string, source: string, db: DbTransaction = prisma) {
+    return db.followUp.findFirst({ where: { patientId, source, status: { in: ['OPEN', 'IN_PROGRESS', 'OVERDUE'] }, deletedAt: null }, orderBy: { dueAt: 'desc' } });
   },
-  rescheduleOpenPatientFollowUp(id: string, dueAt: Date, notes?: string) {
-    return prisma.followUp.update({ where: { id }, data: { dueAt, reminderAt: new Date(Math.max(Date.now(), dueAt.getTime() - 24 * 60 * 60_000)), status: 'OPEN', ...(notes ? { notes } : {}) } });
+  rescheduleOpenPatientFollowUp(id: string, dueAt: Date, notes?: string, db: DbTransaction = prisma) {
+    return db.followUp.update({ where: { id }, data: { dueAt, reminderAt: new Date(Math.max(Date.now(), dueAt.getTime() - 24 * 60 * 60_000)), status: 'OPEN', ...(notes ? { notes } : {}) } });
   },
   findById(id: string) { return prisma.followUp.findUnique({ where: { id }, include: { lead: true, person: true } }); },
   create(data: { personId: string; leadId?: string; patientId?: string; assignedUserId: string; branchId: string;
     activityType: string; channel: ActivityChannel; direction: ActivityDirection; dueAt: Date; notes?: string;
-    reminderAt?: Date; priority: WorkPriority; source?: string; relatedAppointmentId?: string; createdById: string }) {
-    return prisma.followUp.create({ data, include: { person: true, lead: true, patient: true, assignedUser: { select: { id: true, name: true } }, branch: true } });
+    reminderAt?: Date; priority: WorkPriority; source?: string; relatedAppointmentId?: string; createdById: string }, db: DbTransaction = prisma) {
+    return db.followUp.create({ data, include: { person: true, lead: true, patient: true, assignedUser: { select: { id: true, name: true } }, branch: true } });
   },
   update(id: string, data: { activityType?: string; channel?: ActivityChannel; dueAt?: Date; reminderAt?: Date; notes?: string; priority?: WorkPriority; assignedUserId?: string; status?: WorkStatus }) {
     return prisma.followUp.update({ where: { id }, data, include: { person: true, lead: true, patient: true, assignedUser: { select: { id: true, name: true } }, branch: true } });

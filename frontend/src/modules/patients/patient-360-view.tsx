@@ -1,7 +1,7 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Building2, CalendarCheck2, CalendarClock, CircleDollarSign, Copy, Download, HeartPulse, Plus, Printer, ReceiptText, Search, ShieldAlert, ShieldCheck, Stethoscope, Trash2, X } from 'lucide-react';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, ArrowLeft, Building2, CalendarCheck2, CalendarClock, CircleDollarSign, Copy, Download, HeartPulse, Plus, Printer, ReceiptText, ShieldAlert, ShieldCheck, Stethoscope, X } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -17,6 +17,8 @@ import { DeleteRecordButton, EditButton, LockedBadge, RecordDialog } from '@/com
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { ApiError, apiBlob, apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
+import { visitTypeLabel } from '@/lib/appointment-visit';
+import { clinicDateKey, clinicDateRange, formatClinicDateTime } from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Appointment, ClinicResource } from '@/types/appointment';
@@ -27,7 +29,8 @@ import type { PatientSession, TreatmentPackage } from '@/types/patient';
 import { AppointmentRecordActions } from '../appointments/appointment-record-actions';
 import { ConsultationBookingDialog } from '../appointments/consultation-booking-dialog';
 const RoomBookingDialog = dynamic(() => import('../front-desk/schedules-view').then((module) => module.RoomBookingDialog), { loading: () => <PageSkeleton /> });
-import { splitMedicineStrength } from './medicine-strength';
+import { PrescriptionMedicines, type PrescriptionDraftItem } from './prescription-medicines';
+import { PrescriptionTreatmentPicker } from './prescription-treatment-picker';
 import { PatientNotesPanel } from './patient-notes-panel';
 import { PatientInvoiceDialog } from './patient-invoice-dialog';
 import { billingPaymentMethods } from './billing-payment-methods';
@@ -42,7 +45,6 @@ import { PatientDetail as Detail, PatientMetric as Metric, PatientSectionHeader,
 
 const tabs = ['Overview', 'Appointments', 'Care History', 'Billing', 'Prescriptions', 'Medical Profile', 'Treatment', 'Documents', 'Follow-ups'] as const;
 type Tab = typeof tabs[number];
-type MedicineOption = { id: string; name: string; genericName?: string | null; strength?: string | null; form?: string | null };
 const clinicalRoles = ['ADMIN', 'RECEPTIONIST'];
 const prescriberRoles = ['ADMIN', 'RECEPTIONIST'];
 const billingRoles = ['ADMIN', 'RECEPTIONIST'];
@@ -58,12 +60,6 @@ function usePdfActions(path: (id: string) => string, filename: (id: string) => s
   const print = useMutation({ mutationFn: (id: string) => apiBlob(path(id)), onSuccess: (blob) => { const url = URL.createObjectURL(blob); const frame = document.createElement('iframe'); frame.style.display = 'none'; frame.src = url; frame.onload = () => { frame.contentWindow?.focus(); frame.contentWindow?.print(); window.setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 60_000); }; document.body.appendChild(frame); } });
   return { preview, download, print };
 }
-function dayRange(value: Date) {
-  const start = new Date(value); start.setHours(0, 0, 0, 0);
-  const end = new Date(value); end.setHours(23, 59, 59, 999);
-  return { start, end };
-}
-
 export function Patient360View({ patientId, embedded = false }: { patientId: string; embedded?: boolean }) {
   const queryClient = useQueryClient();
   const { session } = useSessionStore();
@@ -206,7 +202,14 @@ function AppointmentsPanel({ patient, canEdit, invalidate }: { patient: Patient3
   const completed = appointments.filter((appointment) => appointment.status === 'COMPLETED').sort((a, b) => +new Date(b.appointmentAt) - +new Date(a.appointmentAt));
   const cancelled = appointments.filter((appointment) => ['CANCELLED', 'NO_SHOW'].includes(appointment.status)).sort((a, b) => +new Date(b.appointmentAt) - +new Date(a.appointmentAt));
   const renderAppointment = (appointment: Appointment) => <div key={appointment.id} className="flex flex-wrap items-center justify-between gap-3 rounded-control border p-3">
-    <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-medium">{appointment.service?.name ?? label(appointment.appointmentType)}</span><StatusBadge tone={appointment.status === 'COMPLETED' ? 'success' : appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW' ? 'neutral' : 'info'}>{label(appointment.status)}</StatusBadge></div><div className="mt-1 text-xs text-muted-foreground">{format(appointment.appointmentAt)}{appointment.doctor?.name ? ` · ${appointment.doctor.name}` : ''}{appointment.resourceType === 'TREATMENT_ROOM' ? ` · Room ${appointment.roomNumber ?? 'not assigned'}` : ''}</div>{appointment.notes ? <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]" title={appointment.notes}>{appointment.notes}</p> : null}</div>
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{visitTypeLabel(appointment)}{appointment.service?.name ? ` · ${appointment.service.name}` : ''}</span>
+        <StatusBadge tone={appointment.status === 'COMPLETED' ? 'success' : appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW' ? 'neutral' : 'info'}>{label(appointment.status)}</StatusBadge>
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">{formatClinicDateTime(appointment.appointmentAt)}{appointment.doctor?.name ? ` · ${appointment.doctor.name}` : ''}{appointment.resourceType === 'TREATMENT_ROOM' ? ` · Room ${appointment.roomNumber ?? 'not assigned'}` : ''}</div>
+      {appointment.notes ? <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]" title={appointment.notes}>{appointment.notes}</p> : null}
+    </div>
     <div className="flex flex-wrap items-center gap-1.5">
       {canEdit && appointment.resourceType === 'TREATMENT_ROOM' && !finished(appointment) ? <Button type="button" variant="secondary" className="h-8 px-2.5 text-xs" onClick={() => setRoomEdit(appointment)}>Change room</Button> : null}
       <AppointmentRecordActions appointment={appointment} branches={branches} canEdit={canEdit} name={patient.fullName} onChanged={invalidate} />
@@ -245,7 +248,7 @@ function AppointmentsPanel({ patient, canEdit, invalidate }: { patient: Patient3
         branches={branches}
         resources={bookingResourcesQuery.data?.data ?? []}
         initialBranchId={patient.branchId}
-        initialDate={new Date()}
+        initialDay={clinicDateKey()}
         initialName={patient.fullName}
         initialMobile={patient.mobile}
         onClose={() => setShowRoomBooking(false)}
@@ -268,7 +271,7 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
   const completedCare = (patient.sessions?.length ?? 0) + (patient.clinicalEncounters?.filter((item) => ['COMPLETED', 'SIGNED', 'LOCKED'].includes(item.status)).length ?? 0) + (patient.procedureSessions?.filter((item) => item.status === 'COMPLETED').length ?? 0);
   return <div className="space-y-4">
     <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Complete patient journey</p><h2 className="text-xl font-semibold">Treatments & consultations</h2><p className="text-sm text-muted-foreground">Care taken, package progress, amounts paid, and the next scheduled visit in one place.</p></div>
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric title="Care visits recorded" value={String(completedCare)} />{canSeeFinance ? <Metric title="Money paid" value={`Rs ${paid.toLocaleString('en-IN')}`} /> : null}<Metric title="Sessions remaining" value={String(patient.summary.sessionsRemaining)} /><Metric title="Next session / visit" value={patient.summary.nextAppointment ? format(patient.summary.nextAppointment.appointmentAt) : undefined} /></div>
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric title="Care visits recorded" value={String(completedCare)} />{canSeeFinance ? <Metric title="Money paid" value={`Rs ${paid.toLocaleString('en-IN')}`} /> : null}<Metric title="Sessions remaining" value={String(patient.summary.sessionsRemaining)} /><Metric title="Next session / visit" value={patient.summary.nextAppointment ? formatClinicDateTime(patient.summary.nextAppointment.appointmentAt) : undefined} /></div>
     <TreatmentConsentsCard patient={patient} title="Treatments chosen & consents" description="Treatments the patient has opted for, each with its signed consent form." onOpenTreatmentTab={onChooseTreatment} />
     <Card><div className="flex items-center gap-2"><CalendarCheck2 className="size-5 text-primary" /><h3 className={patientSectionHeading}>Packages & session progress</h3></div>{packages.length ? <div className="mt-3 grid gap-3 lg:grid-cols-2">{packages.map((item) => { const remaining = Math.max(0, item.totalSessions - item.completedSessions); return <div key={item.id} className="rounded-card border p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">Purchased {format(item.purchaseDate)} · {label(item.status ?? 'ACTIVE')}</div></div><div className="flex flex-col items-end gap-2"><span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{remaining} remaining</span><div className="flex gap-1.5">{canEditPackages ? <EditButton onClick={() => setEditingPackage(item)} /> : null}<DeleteRecordButton kind="package" id={item.id} what="package" name={item.name} warning="Sittings already recorded against this package are not changed." onDeleted={invalidate} /></div></div></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${item.totalSessions ? Math.min(100, item.completedSessions / item.totalSessions * 100) : 0}%` }} /></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{item.completedSessions}/{item.totalSessions} completed</span><span>Paid Rs {Number(item.paidAmount).toLocaleString('en-IN')}</span></div>{item.expiryDate ? <p className="mt-2 text-xs text-muted-foreground">Valid until {format(item.expiryDate)}</p> : null}</div>; })}</div> : <div className="py-8 text-center text-sm text-muted-foreground">No packages purchased.</div>}</Card>
     <div className="grid gap-4 xl:grid-cols-2"><Card><div className="flex items-center gap-2"><Stethoscope className="size-5 text-primary" /><h3 className={patientSectionHeading}>Consultations & treatment records</h3></div><div className="mt-3 space-y-2">{(patient.sessions ?? []).map((session) => <div key={session.id} className="rounded-control border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(session.treatmentType)}</div><div className="flex gap-1.5">{canEditRecords ? <EditButton onClick={() => setEditingRecord(session)} /> : null}<DeleteRecordButton kind="treatment-record" id={session.id} what="treatment record" name={`${label(session.treatmentType)} · ${format(session.visitDate)}`} onDeleted={invalidate} /></div></div><div className="mt-1 text-xs text-muted-foreground">{format(session.visitDate)} · {session.doctorConsulted || 'Provider not recorded'}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment taken" value={session.treatmentTaken || session.treatmentSuggested} /><Detail title="Diagnosis" value={session.diagnosis} /></dl></div>)}{(patient.clinicalEncounters ?? []).map((encounter) => <div key={encounter.id} className="rounded-control border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(encounter.type)}</div>{encounterLocked(encounter) ? <LockedBadge /> : <div className="flex gap-1.5">{canEditNotes ? <EditButton onClick={() => setEditingEncounter(encounter)} /> : null}<DeleteRecordButton kind="encounter" id={encounter.id} what="consultation note" name={`${label(encounter.type)} · ${format(encounter.visitDate)}`} onDeleted={invalidate} /></div>}</div><div className="mt-1 text-xs text-muted-foreground">{format(encounter.visitDate)} · Dr. {encounter.doctor.name}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment advised" value={encounter.treatmentAdvised} /><Detail title="Diagnosis" value={encounter.diagnosis} /></dl></div>)}{!(patient.sessions?.length || patient.clinicalEncounters?.length) ? <div className="py-8 text-center text-sm text-muted-foreground">No consultation or treatment records.</div> : null}</div></Card>
@@ -296,7 +299,7 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
 function ChangeAppointmentRoomModal({ appointment, onClose, onSaved }: { appointment: Appointment; onClose: () => void; onSaved: () => void }) {
   const [roomNumber, setRoomNumber] = useState(String(appointment.roomNumber ?? ''));
   const appointmentAt = useMemo(() => new Date(appointment.appointmentAt), [appointment.appointmentAt]);
-  const range = useMemo(() => dayRange(appointmentAt), [appointmentAt]);
+  const range = useMemo(() => clinicDateRange(clinicDateKey(appointmentAt)), [appointmentAt]);
   const appointmentsQuery = useQuery({
     queryKey: ['client-room-change-availability', appointment.branchId, range.start.toISOString(), range.end.toISOString()],
     queryFn: () => {
@@ -340,7 +343,7 @@ function ChangeAppointmentRoomModal({ appointment, onClose, onSaved }: { appoint
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Change appointment room</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{format(appointment.appointmentAt)} - Current room {appointment.roomNumber ?? '-'}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{formatClinicDateTime(appointment.appointmentAt)} - Current room {appointment.roomNumber ?? '-'}</p>
         </div>
         <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
       </div>
@@ -374,8 +377,8 @@ function PatientSummary({ patient }: { patient: Patient360 }) {
   const confirmedNo = /^no$/i.test(patient.medicalProfile?.allergyToDrugs?.trim() ?? '');
   return <section aria-label="Patient summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
     <Metric title="Allergies" value={allergy || (confirmedNo ? 'No drug allergies reported' : undefined)} icon={ShieldAlert} warning={Boolean(allergy)} />
-    <Metric title="Last visit" value={patient.summary.lastVisit ? format(patient.summary.lastVisit.appointmentAt) : undefined} icon={CalendarCheck2} />
-    <Metric title="Next appointment" value={patient.summary.nextAppointment ? format(patient.summary.nextAppointment.appointmentAt) : undefined} icon={CalendarClock} />
+    <Metric title="Last visit" value={patient.summary.lastVisit ? formatClinicDateTime(patient.summary.lastVisit.appointmentAt) : undefined} icon={CalendarCheck2} />
+    <Metric title="Next appointment" value={patient.summary.nextAppointment ? formatClinicDateTime(patient.summary.nextAppointment.appointmentAt) : undefined} icon={CalendarClock} />
     <Metric title="Sessions remaining" value={String(patient.summary.sessionsRemaining)} icon={Stethoscope} />
   </section>;
 }
@@ -649,13 +652,6 @@ function MedicalProfile({ patient, canEdit, invalidate }: { patient: Patient360;
 function ProfileEditor({ title, alert = false, children }: { title: string; alert?: boolean; children: React.ReactNode }) { return <section className={`space-y-3 rounded-card border p-4 ${alert ? 'border-danger/30 bg-danger-soft/40' : ''}`}><h3 className={patientSectionHeading}>{title}</h3>{children}</section>; }
 function ProfileCard({ title, icon, fields }: { title: string; icon?: React.ReactNode; fields: Array<[string, string | null | undefined]> }) { return <Card><div className="flex items-center gap-2 text-primary">{icon}<h3 className={patientSectionHeading}>{title}</h3></div><dl className="mt-4 grid gap-4 sm:grid-cols-2">{fields.map(([field, value]) => <Detail key={field} title={field} value={value} />)}</dl></Card>; }
 
-const prescriptionMedicineTypes = ['Tablet', 'Capsule', 'Syrup', 'Cream', 'Gel', 'Lotion', 'Serum', 'Shampoo', 'Conditioner', 'Injection', 'Ointment', 'Solution', 'Spray', 'Other'];
-const prescriptionStrengths = ['5', '10', '20', '25', '50', '100', '200', '250', '500', 'Custom'];
-const prescriptionStrengthUnits = ['mg', 'g', 'mcg', '%', 'ml', 'IU', 'units', 'Other'];
-const prescriptionFrequencies = ['Morning', 'Afternoon', 'Evening', 'Night', 'Morning and Afternoon', 'Morning and Night', 'Every 5–6 Hours', 'Every 6 Hours', 'Twice a Week', 'Before Breakfast', 'After Breakfast', 'Before Dinner', 'After Dinner', 'Custom'];
-const prescriptionDurations = ['For Today', '3 days', '5 days', '7 days', '10 days', '15 days', '30 days', '40 days', '60 days', '90 days', 'Custom'];
-type SuggestionType = 'PHRASE' | 'DIAGNOSIS' | 'TREATMENT' | 'GENERAL_SUGGESTION' | 'INVESTIGATION' | 'INSTRUCTION';
-
 function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Patient360; canCreate: boolean; onCreate: () => void; onRepeat: (prescription: ClinicalPrescription) => void }) {
   const [offsetX, setOffsetX] = useState('0');
   const [offsetY, setOffsetY] = useState('0');
@@ -667,74 +663,184 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
   const [copied, setCopied] = useState(false);
   const copyPhone = async () => { await navigator.clipboard?.writeText(patient.mobile); setCopied(true); window.setTimeout(() => setCopied(false), 1800); };
   const items = [
-    ...prescriptions.map((prescription) => <Card key={prescription.id} className="overflow-hidden p-0"><div className="border-b bg-muted/30 p-4"><div className="flex flex-wrap justify-between gap-3"><div><div className="flex items-center gap-2"><span className="text-lg font-semibold text-primary">Rx</span><span className="font-semibold">{prescription.prescriptionNo}</span>{prescription.status === 'SIGNED' ? <LockedBadge /> : null}</div><div className="mt-1 text-xs text-muted-foreground">{format(prescription.prescribedAt)} · Dr. {prescription.doctor.name}</div></div><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}>Preview</Button><Button variant="secondary" disabled={pdf.download.isPending} onClick={() => pdf.download.mutate(prescription.id)}><Download className="size-4" />Download PDF</Button><Button variant="secondary" disabled={pdf.print.isPending} onClick={() => pdf.print.mutate(prescription.id)}><Printer className="size-4" />Print</Button>{canCreate ? <Button variant="secondary" onClick={() => onRepeat(prescription)}><Copy className="size-4" />Repeat</Button> : null}</div></div><dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Detail title="Consultation" value={prescription.consultationType || prescription.consultationSummary} /><Detail title="Diagnosis" value={prescription.diagnoses?.join(', ') || prescription.diagnosisSummary} /><Detail title="Treatments" value={prescription.treatments?.join(', ')} /><Detail title="Follow-up" value={prescription.followUpDate ? `After ${prescription.followUpDays ?? '—'} days · ${format(prescription.followUpDate)}` : undefined} /></dl></div><ol className="divide-y">{prescription.items.map((item, index) => <li key={item.id} className="grid gap-2 p-4 text-sm sm:grid-cols-[28px_1fr]"><span className="font-semibold text-primary">{index + 1}.</span><div><strong>{item.medicineName}{item.medicineType ? ` · ${item.medicineType}` : ''}{item.strength ? ` · ${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : ''}</strong>{[item.dosage, item.route, item.frequency, item.timing, item.duration].some(Boolean) ? <div className="mt-1">{[item.dosage, item.route, item.frequency, item.timing, item.duration].filter(Boolean).join(' · ')}</div> : null}{item.instructions ? <div className="mt-1 text-muted-foreground">{item.instructions}</div> : null}</div></li>)}</ol></Card>),
+    ...prescriptions.map((prescription) => <Card key={prescription.id} className="overflow-hidden p-0"><div className="border-b bg-muted/30 p-4"><div className="flex flex-wrap justify-between gap-3"><div><div className="flex items-center gap-2"><span className="text-lg font-semibold text-primary">Rx</span><span className="font-semibold">{prescription.prescriptionNo}</span>{prescription.status === 'SIGNED' ? <LockedBadge /> : null}</div><div className="mt-1 text-xs text-muted-foreground">{new Date(prescription.prescribedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · Dr. {prescription.doctor.name}</div></div><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}>Preview</Button><Button variant="secondary" disabled={pdf.download.isPending} onClick={() => pdf.download.mutate(prescription.id)}><Download className="size-4" />Download PDF</Button><Button variant="secondary" disabled={pdf.print.isPending} onClick={() => pdf.print.mutate(prescription.id)}><Printer className="size-4" />Print</Button>{canCreate ? <Button variant="secondary" onClick={() => onRepeat(prescription)}><Copy className="size-4" />Repeat</Button> : null}</div></div><dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Detail title="Consultation" value={prescription.consultationType || prescription.consultationSummary} /><Detail title="Diagnosis" value={prescription.diagnoses?.join(', ') || prescription.diagnosisSummary} />{prescription.treatments?.length ? <Detail title="Treatment provided" value={prescription.treatments.join(', ')} /> : null}{prescription.suggestedTreatments?.length ? <Detail title="Suggested treatments" value={prescription.suggestedTreatments.join(', ')} /> : null}<Detail title="Follow-up" value={prescription.followUpDate ? `After ${prescription.followUpDays ?? '—'} days · ${format(prescription.followUpDate)}` : undefined} /></dl></div><ol className="divide-y">{prescription.items.map((item, index) => <li key={item.id} className="grid gap-2 p-4 text-sm sm:grid-cols-[28px_1fr]"><span className="font-semibold text-primary">{index + 1}.</span><div><strong>{item.medicineName}{item.strength ? ` · ${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : ''}</strong>{[item.dosage, item.route, item.frequency, item.timing, item.duration].some(Boolean) ? <div className="mt-1">{[item.dosage, item.route, item.frequency, item.timing, item.duration].filter(Boolean).join(' · ')}</div> : null}{item.instructions ? <div className="mt-1 text-muted-foreground">{item.instructions}</div> : null}</div></li>)}</ol></Card>),
     ...sessionPrescriptions.map((session) => <Card key={`session-rx-${session.id}`} className="p-4"><div className="font-semibold">Prescription from {label(session.treatmentType)}</div><div className="text-xs text-muted-foreground">{format(session.visitDate)} - {session.doctorConsulted || 'Provider not recorded'}</div><div className="mt-3 space-y-2">{session.prescription?.map((item, index) => <div key={`${session.id}-${index}`} className="rounded bg-muted p-3 text-sm"><strong>{item.medicine}</strong><div>{item.dosage} - {item.frequency} - {item.duration}</div>{item.instructions ? <div className="text-muted-foreground">{item.instructions}</div> : null}</div>)}</div></Card>),
   ];
   return <div className="space-y-4"><Card className="p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Prescription history</h2><p className="text-sm text-muted-foreground">{patient.fullName} · {patient.mobile} · {patient.age ?? 'Age not recorded'} · {patient.sex ? label(patient.sex) : 'Sex not recorded'}</p></div><div className="flex flex-wrap gap-2">{canCreate ? <Button onClick={onCreate}><Plus className="size-4" />New prescription</Button> : null}<Button variant="secondary" onClick={copyPhone}><Copy className="size-4" />{copied ? 'Copied' : 'Copy phone'}</Button></div></div></Card>{items.length ? <div className="space-y-4">{items}</div> : <Card><EmptyState title="No prescriptions issued" description="Records you add will be listed here." /></Card>}</div>;
 }
 
-type PrescriptionDraftItem = { medicineId?: string; saveToCatalogue?: boolean; medicineName: string; medicineType: string; strength: string; customStrength?: string; strengthUnit: string; dosage: string; route?: string; timing?: string; frequency: string; duration: string; instructions: string };
-const emptyPrescriptionItem = (name = ''): PrescriptionDraftItem => ({ medicineName: name, medicineType: '', strength: '', strengthUnit: '', dosage: '', frequency: '', duration: '', instructions: '' });
 function ClinicalComposer({ kind, patient, authorizedDoctors, defaultDoctorId, initialPrescription, onClose, onSaved }: { kind: 'encounter' | 'prescription'; patient: Patient360; resources: ClinicResource[]; authorizedDoctors: StaffMember[]; defaultDoctorId?: string; initialPrescription?: ClinicalPrescription; onClose: () => void; onSaved: () => void }) {
   const queryClient = useQueryClient();
-  const [values, setValues] = useState<Record<string, string | boolean>>(() => ({ doctorId: defaultDoctorId ?? '', visitDate: nowLocal(), type: 'CONSULTATION', prescribedAt: nowLocal(), consultationType: initialPrescription?.consultationType ?? 'Consultation', patientHistory: initialPrescription?.patientHistory ?? '', height: initialPrescription?.height ? String(initialPrescription.height) : '', weight: initialPrescription?.weight ? String(initialPrescription.weight) : '', followUpDays: initialPrescription?.followUpDays ? String(initialPrescription.followUpDays) : '30', consultationNotes: initialPrescription?.consultationNotes ?? '', instructions: initialPrescription?.instructions ?? '', precautions: initialPrescription?.precautions ?? '' }));
-  const [medicineSearch, setMedicineSearch] = useState('');
-  const debouncedMedicineSearch = useDebouncedValue(medicineSearch.trim(), 180);
-  const [manualMedicineName, setManualMedicineName] = useState('');
-  const [prescriptionItems, setPrescriptionItems] = useState<PrescriptionDraftItem[]>(() => initialPrescription?.items.map((item) => ({ medicineName: item.medicineName, medicineType: item.medicineType ?? '', strength: item.strength ?? '', strengthUnit: item.strengthUnit ?? '', dosage: item.dosage, route: item.route ?? '', timing: item.timing ?? '', frequency: item.frequency, duration: item.duration, instructions: item.instructions ?? '' })) ?? []);
+  const titleId = useId();
+  const catalogueSaving = useIsMutating({ mutationKey: ['prescription-catalogue'] }) > 0;
+  const [printLanguage, setPrintLanguage] = useState<'en' | 'mr'>(initialPrescription?.printLanguage ?? 'en');
+  const [editingDemographics, setEditingDemographics] = useState(false);
+  const [age, setAge] = useState(patient.age == null ? '' : String(patient.age));
+  const [sex, setSex] = useState<string>(patient.sex ?? '');
+  const ageValid = age === '' || (/^\d+$/.test(age) && Number(age) >= 1 && Number(age) <= 120);
+  const saveDemographics = useMutation({
+    mutationFn: () => apiRequest(`/patients/${patient.id}`, { method: 'PATCH', body: JSON.stringify({ age: age ? Number(age) : null, sex: sex || null }) }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['patient-360', patient.id] }); setEditingDemographics(false); },
+  });
+  const [values, setValues] = useState<Record<string, string | boolean>>(() => {
+    const history = (patient.prescriptions ?? [])
+      .filter((prescription) => prescription.status === 'SIGNED')
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const height = history.find((prescription) => prescription.height != null)?.height;
+    const weight = history.find((prescription) => prescription.weight != null)?.weight;
+    const followUpDays = initialPrescription ? initialPrescription.followUpDays : 30;
+    const customFollowUp = followUpDays != null && ![30, 40, 60, 90].includes(followUpDays);
+    return {
+      doctorId: defaultDoctorId ?? '',
+      visitDate: nowLocal(),
+      type: 'CONSULTATION',
+      prescribedAt: nowLocal().slice(0, 10),
+      consultationType: initialPrescription?.consultationType ?? 'Consultation',
+      height: height == null ? '' : String(height),
+      weight: weight == null ? '' : String(weight),
+      followUpDays: customFollowUp ? 'custom' : String(followUpDays ?? ''),
+      customFollowUpDays: customFollowUp ? String(followUpDays) : '',
+      consultationNotes: initialPrescription?.consultationNotes ?? '',
+      precautions: initialPrescription?.precautions ?? '',
+    };
+  });
+  const [prescriptionItems, setPrescriptionItems] = useState<PrescriptionDraftItem[]>(() => initialPrescription?.items.map(({ id, medicineId, ...item }) => ({
+    ...item,
+    draftId: id,
+    medicineId: medicineId ?? undefined,
+  })) ?? []);
   const [diagnoses, setDiagnoses] = useState<string[]>(initialPrescription?.diagnoses ?? (initialPrescription?.diagnosisSummary ? [initialPrescription.diagnosisSummary] : []));
-  const [treatments, setTreatments] = useState<string[]>(initialPrescription?.treatments ?? []);
+  const [suggestedTreatments, setSuggestedTreatments] = useState<string[]>(initialPrescription?.suggestedTreatments ?? []);
   const [generalSuggestions, setGeneralSuggestions] = useState<string[]>(initialPrescription?.generalSuggestions ?? []);
   const [investigations, setInvestigations] = useState<string[]>(initialPrescription?.investigations ?? []);
   const set = (key: string, value: string | boolean) => setValues((current) => ({ ...current, [key]: value }));
-  const medicineQuery = useQuery({ queryKey: ['clinical-medicines', debouncedMedicineSearch], enabled: kind === 'prescription' && debouncedMedicineSearch.length > 0, queryFn: () => apiRequest<{ data: MedicineOption[] }>(`/clinical/medicines?search=${encodeURIComponent(debouncedMedicineSearch)}`) });
-  const medicines = medicineQuery.data?.data ?? [];
-  const updateItem = (index: number, key: keyof PrescriptionDraftItem, value: string) => setPrescriptionItems((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
-  const removeItem = (index: number) => setPrescriptionItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
-  const selectMedicine = (medicineId: string) => {
-    const selected = medicines.find((medicine) => medicine.id === medicineId);
-    if (!selected) return;
-    const form = selected.form ?? '';
-    const { strength, strengthUnit } = splitMedicineStrength(selected.strength);
-    setPrescriptionItems((current) => [...current, { medicineId: selected.id, medicineName: selected.name, medicineType: form, strength, strengthUnit, dosage: '', frequency: '', duration: '', instructions: '' }]);
-    setMedicineSearch('');
-  };
-  const addManualMedicine = () => {
-    const name = manualMedicineName.trim();
-    if (!name) return;
-    setPrescriptionItems((current) => [...current, { ...emptyPrescriptionItem(name), saveToCatalogue: true }]); setManualMedicineName('');
-  };
   const mutation = useMutation({ mutationFn: async () => {
-    if (kind === 'encounter') return apiRequest(`/clinical/patients/${patient.id}/encounters`, { method: 'POST', body: JSON.stringify({ branchId: patient.branchId, doctorId: values.doctorId, type: values.type, visitDate: values.visitDate, chiefComplaint: values.chiefComplaint, diagnosis: values.diagnosis, assessment: values.assessment, treatmentAdvised: values.treatmentAdvised, clinicalNotes: values.clinicalNotes, status: 'DRAFT' }) });
+    if (kind === 'encounter') {
+      await apiRequest(`/clinical/patients/${patient.id}/encounters`, { method: 'POST', body: JSON.stringify({ branchId: patient.branchId, doctorId: values.doctorId, type: values.type, visitDate: values.visitDate, chiefComplaint: values.chiefComplaint, diagnosis: values.diagnosis, assessment: values.assessment, treatmentAdvised: values.treatmentAdvised, clinicalNotes: values.clinicalNotes, status: 'DRAFT' }) });
+      return null;
+    }
     if (!prescriptionItems.length) throw new Error('Add at least one medicine to the prescription');
     const followUpDays = Number(values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays);
-    const prescribedAt = new Date(String(values.prescribedAt));
-    const followUpDate = followUpDays > 0 && !Number.isNaN(prescribedAt.getTime()) ? new Date(prescribedAt.getTime() + followUpDays * 86_400_000) : undefined;
-    return apiRequest(`/clinical/patients/${patient.id}/prescriptions`, { method: 'POST', body: JSON.stringify({ doctorId: values.doctorId, prescribedAt: values.prescribedAt, consultationType: values.consultationType, consultationSummary: values.consultationType, consultationNotes: values.consultationNotes, diagnoses, diagnosisSummary: diagnoses.join(', '), treatments, patientHistory: values.patientHistory, height: values.height || undefined, weight: values.weight || undefined, generalSuggestions, investigations, instructions: values.instructions, precautions: values.precautions, followUpDays: followUpDays || undefined, followUpDate: followUpDate?.toISOString(), items: prescriptionItems.map(({ medicineId, saveToCatalogue, medicineName, medicineType, strength, customStrength, strengthUnit, dosage, route, timing, frequency, duration, instructions }) => ({ medicineId, saveToCatalogue, medicineName, medicineType, strength: (strength === 'Custom' ? customStrength : strength) || undefined, strengthUnit: strengthUnit || undefined, dosage, route: route || undefined, timing: timing || undefined, frequency, duration, instructions: instructions || undefined })) }) });
-  }, onSuccess: () => { if (kind === 'prescription') { void queryClient.invalidateQueries({ queryKey: ['clinical-medicines'] }); void queryClient.invalidateQueries({ queryKey: ['medicines'] }); } onSaved(); } });
+    return apiRequest<{ data: ClinicalPrescription }>(`/clinical/patients/${patient.id}/prescriptions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        doctorId: values.doctorId,
+        printLanguage,
+        prescribedAt: values.prescribedAt,
+        consultationType: values.consultationType,
+        consultationSummary: values.consultationType,
+        consultationNotes: values.consultationNotes,
+        diagnoses,
+        diagnosisSummary: diagnoses.join(', '),
+        suggestedTreatments,
+        height: values.height || undefined,
+        weight: values.weight || undefined,
+        generalSuggestions,
+        investigations,
+        precautions: values.precautions,
+        followUpDays: followUpDays || undefined,
+        items: prescriptionItems.map((item) => ({
+          medicineId: item.medicineId,
+          saveToCatalogue: item.saveToCatalogue,
+          medicineName: item.medicineName,
+          genericName: item.genericName ?? undefined,
+          medicineType: item.medicineType || undefined,
+          strength: item.strength || undefined,
+          strengthUnit: item.strengthUnit || undefined,
+          route: item.route || undefined,
+          timing: item.timing || undefined,
+          dosage: item.dosage,
+          frequency: item.frequency,
+          duration: item.duration,
+          instructions: item.instructions || undefined,
+        })),
+      }),
+    });
+  }, onSuccess: (result) => {
+    if (result) {
+      const prescription = result.data;
+      queryClient.setQueryData<{ data: Patient360 }>(['patient-360', patient.id], (cached) => cached && ({
+        ...cached,
+        data: { ...cached.data, prescriptions: [prescription, ...(cached.data.prescriptions ?? []).filter((entry) => entry.id !== prescription.id)] },
+      }));
+      void queryClient.invalidateQueries({ queryKey: ['clinical-medicines'] });
+      void queryClient.invalidateQueries({ queryKey: ['medicines'] });
+    }
+    onSaved();
+  } });
   const itemErrors = mutation.error instanceof ApiError ? (mutation.error.issues as { fieldErrors?: { items?: string[] } } | undefined)?.fieldErrors?.items : undefined;
-  return <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4"><Card className={`mx-auto w-full ${kind === 'prescription' ? 'max-w-5xl' : 'max-w-2xl'}`}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{kind === 'prescription' ? 'Clinical prescription' : 'Clinical encounter'}</p><h2 className="text-xl font-semibold">{initialPrescription ? 'Repeat prescription' : `New ${kind}`}</h2><p className="text-sm text-muted-foreground">{patient.fullName} · {patient.patientNo}</p></div><Button variant="ghost" onClick={onClose} aria-label="Close prescription form"><X className="size-4" />Close</Button></div><div className="mt-5 grid gap-4 sm:grid-cols-2">
+  return <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4"><Card className={`mx-auto w-full ${kind === 'prescription' ? 'max-w-7xl' : 'max-w-2xl'}`}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{kind === 'prescription' ? 'Clinical prescription' : 'Clinical encounter'}</p><h2 id={titleId} className="text-xl font-semibold">{initialPrescription ? 'Repeat prescription' : `New ${kind}`}</h2><p className="text-sm text-muted-foreground">{patient.fullName} · {patient.patientNo}</p></div><Button variant="ghost" onClick={onClose} aria-label="Close prescription form"><X className="size-4" />Close</Button></div><div className="mt-5 grid gap-4 sm:grid-cols-2">
     {kind === 'encounter' ? <><Field label="Encounter type"><Select value={String(values.type)} onChange={(event) => set('type', event.target.value)}>{['CONSULTATION', 'VIDEO_CONSULTATION', 'FOLLOW_UP_CONSULTATION', 'PROCEDURE', 'TREATMENT_SESSION', 'REVIEW', 'EMERGENCY_REVIEW', 'OTHER'].map((item) => <option key={item}>{label(item)}</option>)}</Select></Field><Field label="Visit date"><Input type="datetime-local" value={String(values.visitDate)} onChange={(event) => set('visitDate', event.target.value)} /></Field><TextField label="Chief complaint" name="chiefComplaint" values={values} set={set} /><TextField label="Diagnosis" name="diagnosis" values={values} set={set} /><TextField label="Assessment" name="assessment" values={values} set={set} /><TextField label="Treatment advised" name="treatmentAdvised" values={values} set={set} /><Area label="Clinical notes" name="clinicalNotes" values={values} set={set} /></> : <>
-      <div className="sm:col-span-2 rounded-card border bg-muted/20 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Patient details</h3><p className="text-sm text-muted-foreground">Prescription number and authorized doctor are generated when this prescription is issued.</p></div><Button type="button" variant="secondary" onClick={() => navigator.clipboard?.writeText(patient.mobile)}><Copy className="size-4" />Copy phone</Button></div><dl className="mt-3 grid gap-3 sm:grid-cols-4"><Detail title="Name" value={patient.fullName} /><Detail title="Age" value={patient.age ? String(patient.age) : 'Not recorded'} /><Detail title="Sex" value={patient.sex ? label(patient.sex) : 'Not recorded'} /><Detail title="Contact" value={patient.mobile} /></dl></div>
-      <Field label="Prescribing doctor"><Select value={String(values.doctorId)} onChange={(event) => set('doctorId', event.target.value)} required><option value="">Choose authorized doctor</option>{authorizedDoctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</Select></Field><Field label="Prescription date"><Input type="datetime-local" value={String(values.prescribedAt)} onChange={(event) => set('prescribedAt', event.target.value)} /></Field><Field label="Consultation / Video Consultation"><Select value={String(values.consultationType)} onChange={(event) => set('consultationType', event.target.value)}><option value="Consultation">Consultation</option><option value="Video Consultation">Video Consultation</option></Select></Field><Field label="Height (optional)"><Input type="number" min="1" step="0.1" value={String(values.height)} onChange={(event) => set('height', event.target.value)} placeholder="cm" /></Field><Field label="Weight (optional)"><Input type="number" min="1" step="0.1" value={String(values.weight)} onChange={(event) => set('weight', event.target.value)} placeholder="kg" /></Field><Area label="Patient history (optional)" name="patientHistory" values={values} set={set} /><Area label="Consultation notes" name="consultationNotes" values={values} set={set} /><SuggestionPicker type="DIAGNOSIS" label="Diagnosis" value={diagnoses} onChange={setDiagnoses} placeholder="Search, select multiple, or type a diagnosis" /><SuggestionPicker type="TREATMENT" label="Treatment provided" value={treatments} onChange={setTreatments} placeholder="Search, select multiple, or type a treatment" />
-      <div className="sm:col-span-2 rounded-card border p-4"><div><h3 className="font-semibold">Medicines</h3><p className="text-sm text-muted-foreground">Search the catalogue or add a medicine manually. New medicines are saved to the catalogue when the prescription is issued.</p></div><div className="relative mt-4"><Field label="Search medicine catalogue"><div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="pl-9" value={medicineSearch} onChange={(event) => setMedicineSearch(event.target.value)} placeholder="Search medicine, cream, tablet..." /></div></Field>{medicineSearch.trim() ? <div className="mt-1 max-h-52 overflow-y-auto rounded-control border bg-surface p-1 shadow-card">{medicineQuery.isLoading || medicineQuery.isFetching ? <p className="p-3 text-sm text-muted-foreground">Searching medicines...</p> : medicines.length ? medicines.map((medicine) => <button key={medicine.id} type="button" className="flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => selectMedicine(medicine.id)}><span className="font-medium">{medicine.name}{medicine.strength ? ` · ${medicine.strength}` : ''}</span><span className="text-xs text-muted-foreground">{medicine.form || medicine.genericName || 'Medicine'}</span></button>) : <p className="p-3 text-sm text-muted-foreground">No catalogue medicine found. Add it manually below.</p>}</div> : null}</div><div className="mt-4 flex flex-wrap items-end gap-3"><div className="min-w-[220px] flex-1"><Field label="Add medicine to prescription"><Input value={manualMedicineName} onChange={(event) => setManualMedicineName(event.target.value)} placeholder="Medicine name" /></Field></div><Button type="button" variant="secondary" disabled={!manualMedicineName.trim()} onClick={addManualMedicine}><Plus className="size-4" />Add medicine</Button></div>{prescriptionItems.length ? <div className="mt-5 space-y-3"><h4 className="text-sm font-semibold">Prescription medicines ({prescriptionItems.length})</h4>{prescriptionItems.map((item, index) => <div key={`${item.medicineId ?? item.medicineName}-${index}`} className="rounded-control border bg-muted/20 p-3"><div className="flex items-start justify-between gap-3"><div className="font-semibold text-primary">{index + 1}. {item.medicineName || 'Unnamed medicine'}</div><Button type="button" variant="ghost" className="h-8 w-8 px-0" onClick={() => removeItem(index)} aria-label={`Remove ${item.medicineName}`}><Trash2 className="size-4" /></Button></div><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><PrescriptionSelect label="Medicine type" value={item.medicineType} placeholder="Choose type" options={prescriptionMedicineTypes} onChange={(value) => updateItem(index, 'medicineType', value)} /><PrescriptionSelect label="Strength (optional)" value={item.strength} placeholder="Choose strength" options={prescriptionStrengths} onChange={(value) => updateItem(index, 'strength', value)} /><PrescriptionSelect label="Unit" value={item.strengthUnit} placeholder="Choose unit" options={prescriptionStrengthUnits} onChange={(value) => updateItem(index, 'strengthUnit', value)} /><PrescriptionSelect label="Dose / application" value={item.dosage} placeholder="Choose dose" options={['1 tablet', '1/2 tablet', '1 capsule', '5 ml', '10 ml', 'Apply a thin layer', 'Apply 2–3 drops', 'One fingertip unit', 'Use as face wash', 'Use as shampoo', 'As directed']} onChange={(value) => updateItem(index, 'dosage', value)} /><Field label="Route (optional)"><Input value={item.route ?? ''} onChange={(event) => updateItem(index, 'route', event.target.value)} placeholder="e.g. oral or topical" /></Field><Field label="Timing (optional)"><Input value={item.timing ?? ''} onChange={(event) => updateItem(index, 'timing', event.target.value)} placeholder="e.g. after food" /></Field><PrescriptionSelect label="Frequency" value={item.frequency} placeholder="Choose frequency" options={prescriptionFrequencies} onChange={(value) => updateItem(index, 'frequency', value)} /><PrescriptionSelect label="Duration" value={item.duration} placeholder="Choose duration" options={prescriptionDurations} onChange={(value) => updateItem(index, 'duration', value)} /><InstructionPicker value={item.instructions} onChange={(value) => updateItem(index, 'instructions', value)} /></div>{item.strength === 'Custom' ? <Input className="mt-3" value={item.customStrength ?? ''} onChange={(event) => updateItem(index, 'customStrength', event.target.value)} placeholder="Custom strength" /> : null}</div>)}</div> : null}</div>
-      <SuggestionPicker type="GENERAL_SUGGESTION" label="General suggestions" value={generalSuggestions} onChange={setGeneralSuggestions} placeholder="Regular Exercise, Dietary Modification..." /><SuggestionPicker type="INVESTIGATION" label="Investigations / Advice" value={investigations} onChange={setInvestigations} placeholder="TSH, Hb, Vitamin D3..." /><Area label="Additional instructions" name="instructions" values={values} set={set} /><Area label="Precautions (optional)" name="precautions" values={values} set={set} /><Field label="Follow-up"><Select value={String(values.followUpDays)} onChange={(event) => set('followUpDays', event.target.value)}><option value="">No follow-up</option><option value="30">After 30 days</option><option value="40">After 40 days</option><option value="60">After 60 days</option><option value="90">After 90 days</option><option value="custom">Custom number of days</option></Select></Field>{values.followUpDays === 'custom' ? <Field label="Custom follow-up days"><Input type="number" min="1" value={String(values.customFollowUpDays ?? '')} onChange={(event) => set('customFollowUpDays', event.target.value)} /></Field> : null}<p className="self-end text-sm text-muted-foreground">{Number(values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays) > 0 ? `Follow up after ${values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays} days will be printed and added to reminders.` : 'No follow-up reminder will be created.'}</p>
+      <div className="sm:col-span-2 rounded-card border bg-muted/20 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Patient details</h3><p className="text-sm text-muted-foreground">Prescription number and authorized doctor are generated when this prescription is issued.</p></div><Button type="button" variant="secondary" onClick={() => navigator.clipboard?.writeText(patient.mobile)}><Copy className="size-4" />Copy phone</Button></div><dl className="mt-3 grid gap-3 sm:grid-cols-4"><Detail title="Name" value={patient.fullName} />{editingDemographics ? <><Field label="Age"><Input type="number" min="1" max="120" step="1" value={age} onChange={(event) => setAge(event.target.value)} aria-invalid={!ageValid} /></Field><Field label="Sex"><Select value={sex} onChange={(event) => setSex(event.target.value)}><option value="">Not recorded</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field></> : <><Detail title="Age" value={patient.age != null ? String(patient.age) : 'Not recorded'} /><Detail title="Sex" value={patient.sex ? label(patient.sex) : 'Not recorded'} /></>}<Detail title="Contact" value={patient.mobile} /></dl><div className="mt-3 flex flex-wrap items-center gap-2">{editingDemographics ? <><Button type="button" onClick={() => saveDemographics.mutate()} disabled={!ageValid || saveDemographics.isPending}>{saveDemographics.isPending ? 'Saving...' : 'Save age and sex'}</Button><Button type="button" variant="secondary" disabled={saveDemographics.isPending} onClick={() => { setAge(patient.age == null ? '' : String(patient.age)); setSex(patient.sex ?? ''); saveDemographics.reset(); setEditingDemographics(false); }}>Cancel</Button><span className="text-sm text-muted-foreground">Save or cancel before issuing the prescription.</span></> : <Button type="button" variant="secondary" onClick={() => setEditingDemographics(true)}>Edit age and sex</Button>}</div>{!ageValid ? <p role="alert" className="mt-2 text-sm text-danger">Enter an age from 1 to 120, or leave it blank.</p> : null}{saveDemographics.isError ? <p role="alert" className="mt-2 text-sm text-danger">{saveDemographics.error.message}</p> : null}</div>
+      <Field label="Prescribing doctor"><Select value={String(values.doctorId)} onChange={(event) => set('doctorId', event.target.value)} required><option value="">Choose authorized doctor</option>{authorizedDoctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</Select></Field><Field label="Prescription date"><Input type="date" value={String(values.prescribedAt)} onChange={(event) => set('prescribedAt', event.target.value)} /></Field><Field label="Consultation / Video Consultation"><Select value={String(values.consultationType)} onChange={(event) => set('consultationType', event.target.value)}><option value="Consultation">Consultation</option><option value="Video Consultation">Video Consultation</option></Select></Field><Field label="Height (optional)"><Input type="number" min="1" step="0.1" value={String(values.height)} onChange={(event) => set('height', event.target.value)} placeholder="cm" /></Field><Field label="Weight (optional)"><Input type="number" min="1" step="0.1" value={String(values.weight)} onChange={(event) => set('weight', event.target.value)} placeholder="kg" /></Field><PrescriptionHistory patient={patient} /><Area label="Consultation notes" name="consultationNotes" values={values} set={set} /><div className="min-w-0 sm:col-span-2"><SuggestionPicker type="DIAGNOSIS" label="Diagnosis" value={diagnoses} onChange={setDiagnoses} placeholder="Search, select multiple, or type a diagnosis" /></div>
+      <fieldset className="space-y-2 sm:col-span-2">
+        <legend className="text-sm font-medium">Print language</legend>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant={printLanguage === 'en' ? 'primary' : 'secondary'} aria-pressed={printLanguage === 'en'} onClick={() => setPrintLanguage('en')}>English</Button>
+          <Button type="button" variant={printLanguage === 'mr' ? 'primary' : 'secondary'} aria-pressed={printLanguage === 'mr'} onClick={() => setPrintLanguage('mr')}><span lang="mr">मराठी</span></Button>
+        </div>
+        {printLanguage === 'mr' ? <p className="text-sm text-muted-foreground">Standard directions print in Marathi. Enter any custom instructions or notes in Marathi as you want them printed.</p> : null}
+      </fieldset>
+      <PrescriptionMedicines items={prescriptionItems} onChange={setPrescriptionItems} />
+      <SuggestionPicker type="GENERAL_SUGGESTION" label="General suggestions" value={generalSuggestions} onChange={setGeneralSuggestions} placeholder="Regular Exercise, Dietary Modification..." /><SuggestionPicker type="INVESTIGATION" label="Investigations / Advice" value={investigations} onChange={setInvestigations} placeholder="TSH, Hb, Vitamin D3..." /><Area label="Precautions (optional)" name="precautions" values={values} set={set} />
+      <PrescriptionTreatmentPicker branchId={patient.branchId} label="Suggested treatments" value={suggestedTreatments} onChange={setSuggestedTreatments} /><Field label="Follow-up"><Select value={String(values.followUpDays)} onChange={(event) => set('followUpDays', event.target.value)}><option value="">No follow-up</option><option value="30">After 30 days</option><option value="40">After 40 days</option><option value="60">After 60 days</option><option value="90">After 90 days</option><option value="custom">Custom number of days</option></Select></Field>{values.followUpDays === 'custom' ? <Field label="Custom follow-up days"><Input type="number" min="1" value={String(values.customFollowUpDays ?? '')} onChange={(event) => set('customFollowUpDays', event.target.value)} /></Field> : null}<p className="self-end text-sm text-muted-foreground">{Number(values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays) > 0 ? `Follow up after ${values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays} days will be printed and added to reminders.` : 'No follow-up reminder will be created.'}</p>
     </>}
-  </div>{mutation.isError ? <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{itemErrors?.join(' ') || mutation.error.message}</p> : null}<div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={mutation.isPending || (kind === 'prescription' && (!values.doctorId || !prescriptionItems.length))} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Issuing...' : kind === 'prescription' ? 'Issue prescription' : 'Save'}</Button></div></Card></div>;
+  </div>{mutation.isError ? <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{itemErrors?.join(' ') || mutation.error.message}</p> : null}<div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={mutation.isPending || (kind === 'prescription' && (!values.doctorId || !prescriptionItems.length || editingDemographics || catalogueSaving))} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Issuing...' : kind === 'prescription' ? 'Issue prescription' : 'Save'}</Button></div></Card></div>;
 }
 
-function SuggestionPicker({ type, label: title, value, onChange, placeholder }: { type: Exclude<SuggestionType, 'INSTRUCTION'>; label: string; value: string[]; onChange: (values: string[]) => void; placeholder: string }) {
+function PrescriptionHistory({ patient }: { patient: Patient360 }) {
+  const profile = patient.medicalProfile;
+  const previous = patient.prescriptions?.filter((prescription) => prescription.status === 'SIGNED').sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+  const fields: Array<[string, string | null | undefined]> = [
+    ['Medical history', profile?.medicalHistory], ['Current medicines', profile?.currentMedications],
+    ['Drug allergies', profile?.allergyToDrugs], ['Product allergies', profile?.productAllergies], ['Food allergies', profile?.foodAllergies],
+    ['Surgical history', profile?.surgicalHistory], ['Previous aesthetic procedures', profile?.previousAestheticProcedures],
+    ['Skin concern', profile?.skinConcern], ['Hair concern', profile?.hairConcern], ['Family history', profile?.familyHistory],
+    ['Pregnancy', profile?.pregnancyStatus], ['Breastfeeding', profile?.breastfeedingStatus], ['Menstrual history', profile?.menstrualHistory],
+    ['Smoking', profile?.smokingStatus], ['Alcohol', profile?.alcoholHistory], ['Clinical alerts', profile?.clinicalAlerts],
+  ];
+  const recorded = fields.filter(([, value]) => value?.trim());
+  return <section className="space-y-3 rounded-card border border-border bg-surface-raised p-4 sm:col-span-2" aria-label="Recorded patient history">
+    <div><h3 className="font-semibold">Recorded patient history</h3><p className="text-sm text-muted-foreground">Medical profile and latest issued prescription, for review while prescribing.</p></div>
+    {profile?.criticalAlert ? <p className="rounded-control bg-danger-soft p-3 text-sm font-semibold text-danger" role="alert">Critical medical alert{profile.clinicalAlerts ? `: ${profile.clinicalAlerts}` : ''}</p> : null}
+    {recorded.length ? <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{recorded.map(([title, value]) => <div key={title} className="min-w-0"><dt className="text-xs font-semibold text-muted-foreground">{title}</dt><dd className="whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}</dl> : <p className="text-sm text-muted-foreground">{profile ? 'No medical history has been recorded.' : 'Medical profile unavailable.'}</p>}
+    <div className="space-y-3 border-t border-border pt-3">
+      <h4 className="font-semibold">Latest prescription</h4>
+      {previous ? <>
+        <p className="text-sm text-muted-foreground">{new Date(previous.prescribedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · {previous.prescriptionNo} · Dr. {previous.doctor.name}</p>
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{([
+          ['Diagnosis', previous.diagnoses?.join(', ') || previous.diagnosisSummary], ['Treatment provided', previous.treatments?.join(', ')], ['Suggested treatments', previous.suggestedTreatments?.join(', ')],
+          ['Patient history notes', previous.patientHistory], ['Consultation notes', previous.consultationNotes],
+          ['General suggestions', previous.generalSuggestions?.join(', ')], ['Investigations / advice', previous.investigations?.join(', ')],
+          ['Instructions', previous.instructions], ['Precautions', previous.precautions],
+          ['Follow-up', previous.followUpDays ? `After ${previous.followUpDays} days` : undefined],
+        ] as Array<[string, string | null | undefined]>).filter(([, value]) => value?.trim()).map(([title, value]) => <div key={title} className="min-w-0"><dt className="text-xs font-semibold text-muted-foreground">{title}</dt><dd className="whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}</dl>
+        <div><p className="text-xs font-semibold text-muted-foreground">Medicines</p><ul className="mt-1 space-y-2">{previous.items.map((item) => <li key={item.id} className="text-sm [overflow-wrap:anywhere]"><span className="font-semibold">{[item.medicineName, item.strength ? `${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : ''].filter(Boolean).join(' · ')}</span>{[item.dosage, item.route, item.frequency, item.timing, item.duration, item.instructions].filter(Boolean).length ? <div>{[item.dosage, item.route, item.frequency, item.timing, item.duration, item.instructions].filter(Boolean).join(' · ')}</div> : null}</li>)}</ul></div>
+      </> : <p className="text-sm text-muted-foreground">No previous issued prescription.</p>}
+    </div>
+  </section>;
+}
+
+function SuggestionPicker({ type, label: title, value, onChange, placeholder }: { type: 'DIAGNOSIS' | 'GENERAL_SUGGESTION' | 'INVESTIGATION'; label: string; value: string[]; onChange: (values: string[]) => void; placeholder: string }) {
   const [search, setSearch] = useState(''); const debounced = useDebouncedValue(search.trim(), 180);
+  const [saveError, setSaveError] = useState('');
+  const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ['prescription-suggestions', type, debounced], queryFn: () => apiRequest<{ data: PrescriptionSuggestion[] }>(`/clinical/prescription-suggestions?type=${type}&search=${encodeURIComponent(debounced)}`) });
-  const add = (item: string) => { const next = item.trim(); if (!next || value.includes(next)) return; onChange([...value, next]); if (!(query.data?.data ?? []).some((suggestion) => suggestion.value === next)) void apiRequest('/clinical/prescription-suggestions', { method: 'POST', body: JSON.stringify({ type, value: next }) }).catch(() => undefined); setSearch(''); };
-  return <div className="grid gap-1 text-sm"><span className="font-semibold text-foreground">{title}</span><div className="flex flex-wrap gap-2 rounded-control border border-border bg-surface p-2">{value.map((item) => <span key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary"><span className="[overflow-wrap:anywhere]">{item}</span><button type="button" onClick={() => onChange(value.filter((entry) => entry !== item))} aria-label={`Remove ${item}`}><X className="size-3" /></button></span>)}<Input className="min-w-[180px] flex-1 border-0 p-1 shadow-none focus-visible:ring-0" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(search); } }} placeholder={placeholder} />{search.trim() ? <div className="relative basis-full"><div className="absolute z-10 mt-1 max-h-44 w-full overflow-y-auto rounded-control border bg-surface p-1 shadow-card">{query.isLoading ? <p className="p-2 text-xs text-muted-foreground">Searching...</p> : (query.data?.data ?? []).map((suggestion) => <button type="button" key={suggestion.id} className="block w-full rounded px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => add(suggestion.value)}>{suggestion.value}</button>)}<button type="button" className="block w-full rounded border-t border-border px-2 py-2 text-left text-sm text-primary hover:bg-muted" onClick={() => add(search)}>Add “{search}”</button></div></div> : null}</div></div>;
+  const saveSuggestion = useMutation({ mutationFn: (item: string) => apiRequest('/clinical/prescription-suggestions', { method: 'POST', body: JSON.stringify({ type, value: item }) }), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['prescription-suggestions', type] }); } });
+  const add = async (item: string, saved = false) => {
+    const next = item.trim();
+    if (!next || value.some((entry) => entry.toLowerCase() === next.toLowerCase()) || saveSuggestion.isPending) return;
+    setSaveError('');
+    if (!saved) {
+      const entryName = type === 'DIAGNOSIS' ? 'diagnosis' : type === 'INVESTIGATION' ? 'investigation' : 'suggestion';
+      if (next.length < 2 || next.length > 200) { setSaveError(`Enter a ${entryName} between 2 and 200 characters.`); return; }
+      try { await saveSuggestion.mutateAsync(next); } catch { setSaveError(`Could not save this ${entryName}. Please try again.`); return; }
+    }
+    onChange([...value, next]); setSearch('');
+  };
+  return <div className="grid gap-1 text-sm"><span className="font-semibold text-foreground">{title}</span><div className="flex flex-wrap gap-2 rounded-control border border-border bg-surface p-2">{value.map((item) => <span key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary"><span className="[overflow-wrap:anywhere]">{item}</span><button type="button" disabled={saveSuggestion.isPending} onClick={() => onChange(value.filter((entry) => entry !== item))} aria-label={`Remove ${item}`}><X className="size-3" /></button></span>)}<Input className="min-w-[180px] flex-1 border-0 p-1 shadow-none focus-visible:ring-0" value={search} aria-label={title} onChange={(event) => { setSearch(event.target.value); setSaveError(''); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void add(search); } }} placeholder={placeholder} />{search.trim() ? <div className="relative basis-full"><div className="absolute z-10 mt-1 max-h-44 w-full overflow-y-auto rounded-control border bg-surface p-1 shadow-card">{search.trim() !== debounced || query.isLoading ? <p className="p-2 text-xs text-muted-foreground">Searching...</p> : query.isError ? <p className="p-2 text-xs text-danger">Could not load saved suggestions.</p> : (query.data?.data ?? []).map((suggestion) => <button type="button" key={suggestion.id} className="block w-full rounded px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => void add(suggestion.value, true)}>{suggestion.value}</button>)}<button type="button" className="block w-full rounded border-t border-border px-2 py-2 text-left text-sm text-primary hover:bg-muted" disabled={saveSuggestion.isPending} onClick={() => void add(search)}>{saveSuggestion.isPending ? 'Saving…' : `Add “${search}”`}</button></div></div> : null}</div>{saveError ? <p role="alert" className="text-sm text-danger">{saveError}</p> : null}</div>;
 }
 
-function InstructionPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const query = useQuery({ queryKey: ['prescription-instructions'], queryFn: () => apiRequest<{ data: PrescriptionSuggestion[] }>('/clinical/prescription-suggestions?type=INSTRUCTION') });
-  return <div className="grid gap-1 text-sm sm:col-span-2 lg:col-span-3"><span className="font-semibold text-foreground">Application instructions</span><Select value="" onChange={(event) => onChange(event.target.value)}><option value="">Choose a saved instruction</option>{(query.data?.data ?? []).map((suggestion) => <option key={suggestion.id} value={suggestion.value}>{suggestion.value}</option>)}</Select><Input value={value} onChange={(event) => onChange(event.target.value)} onBlur={() => { if (value.trim()) void apiRequest('/clinical/prescription-suggestions', { method: 'POST', body: JSON.stringify({ type: 'INSTRUCTION', value: value.trim() }) }).catch(() => undefined); }} placeholder="Or type a custom instruction; it will not be selected automatically" /></div>;
-}
-function PrescriptionSelect({ label: title, value, placeholder, options, onChange }: { label: string; value: string; placeholder: string; options: string[]; onChange: (value: string) => void }) { return <Field label={title}><Select value={value} onChange={(event) => onChange(event.target.value)}><option value="">{placeholder}</option><option value="None">None</option>{value && value !== 'None' && !options.includes(value) ? <option value={value}>{value}</option> : null}{options.filter((option) => option !== 'None').map((option) => <option key={option}>{option}</option>)}</Select></Field>; }
 function Field({ label: title, children }: { label: string; children: React.ReactNode }) { return <label className="grid gap-1 text-sm"><span className="font-semibold text-foreground">{title}</span>{children}</label>; }
 function TextField({ label: title, name, values, set, type = 'text' }: { label: string; name: string; values: Record<string, string | boolean>; set: (name: string, value: string) => void; type?: string }) { return <Field label={title}><Input type={type} value={String(values[name] ?? '')} onChange={(event) => set(name, event.target.value)} /></Field>; }
 function Area({ label: title, name, values, set }: { label: string; name: string; values: Record<string, string | boolean>; set: (name: string, value: string) => void }) { return <label className="grid gap-1 text-sm sm:col-span-2"><span className="font-medium">{title}</span><textarea className="min-h-24 rounded-control border border-border bg-surface px-3 py-2" value={String(values[name] ?? '')} onChange={(event) => set(name, event.target.value)} /></label>; }

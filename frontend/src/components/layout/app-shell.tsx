@@ -59,8 +59,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <QuickActionProvider>
       <div className="app-canvas flex min-h-dvh w-full bg-background">
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-white">Skip to content</a>
-        <aside className={cn('sticky top-0 hidden h-dvh shrink-0 overflow-y-auto border-r border-border/60 bg-background py-6 transition-[width,padding] duration-200 ease-out lg:block', sidebarCollapsed ? 'w-[76px] px-3' : 'w-[244px] px-4 xl:w-[260px]')}>
-          <div className={cn('sticky top-0 z-10 mb-6 flex items-center gap-2 bg-background pb-3', sidebarCollapsed ? 'flex-col' : 'justify-between')}>
+        <aside className={cn('sticky top-0 hidden h-dvh shrink-0 overflow-y-auto border-r border-border bg-surface py-4 transition-[width,padding] duration-200 ease-out lg:block', sidebarCollapsed ? 'w-[76px] px-3' : 'w-[232px] px-3 xl:w-[240px]')}>
+          <div className={cn('sticky top-0 z-10 mb-4 flex items-center gap-2 bg-surface pb-3', sidebarCollapsed ? 'flex-col' : 'justify-between')}>
             <Link href="/dashboard" className="flex min-w-0 items-center" aria-label="Revive Clinic home" title={sidebarCollapsed ? 'Revive Clinic home' : undefined}>
               <BrandMark compact={sidebarCollapsed} />
             </Link>
@@ -73,7 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="min-w-0 flex-1">
           <Header onOpenMenu={() => setMobileMenuOpen(true)} />
           <main id="main-content" className="min-w-0">
-            <div className="w-full px-4 pb-12 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+            <div className="w-full px-4 pb-10 pt-4 sm:px-5 lg:px-4">
               <Breadcrumbs />
               {children}
             </div>

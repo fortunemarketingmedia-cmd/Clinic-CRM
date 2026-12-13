@@ -3,18 +3,18 @@ import { Card } from '@/components/ui/card';
 import { DetailField } from '@/components/ui/detail-field';
 import { cn } from '@/lib/utils';
 
-export const patientSectionHeading = 'text-lg font-semibold leading-snug tracking-tight text-primary-hover';
+export const patientSectionHeading = 'text-base font-semibold leading-snug tracking-tight text-foreground';
 
 export const patientActionAccent = {
-  notes: 'border-violet-100 bg-violet-50 text-violet-900 hover:bg-violet-100',
-  details: 'border-sky-100 bg-sky-50 text-sky-900 hover:bg-sky-100',
-  treatment: 'border-success/30 bg-success-soft text-success hover:bg-success-soft',
+  notes: 'border-border bg-event-blue text-foreground hover:bg-event-blue/70',
+  details: 'border-border bg-event-cyan text-foreground hover:bg-event-cyan/70',
+  treatment: 'border-border bg-event-green text-foreground hover:bg-event-green/70',
 } as const;
 
 const patientIconAccent = {
   primary: 'bg-primary-soft text-primary',
-  notes: 'bg-violet-100 text-violet-800',
-  clinic: 'bg-sky-100 text-sky-800',
+  notes: 'bg-event-blue text-foreground',
+  clinic: 'bg-event-cyan text-foreground',
   consent: 'bg-success-soft text-success',
 } as const;
 
@@ -50,21 +50,29 @@ export function PatientDetail({ title, value }: { title: string; value?: ReactNo
   return <DetailField label={title} value={value} />;
 }
 
-export function PatientMetric({ title, value, warning, icon: Icon, hint }: {
+const metricAccent = {
+  blue: 'bg-event-blue text-foreground',
+  cyan: 'bg-event-cyan text-foreground',
+  green: 'bg-event-green text-foreground',
+  teal: 'bg-event-teal text-foreground',
+  lime: 'bg-event-lime text-foreground',
+} as const;
+
+export function PatientMetric({ title, value, warning, icon: Icon, hint, accent }: {
   title: string;
   value?: string;
   warning?: boolean;
   icon?: ElementType;
   hint?: string;
-  accent?: 'blue' | 'green' | 'teal';
+  accent?: keyof typeof metricAccent;
 }) {
   return (
     <Card className="flex flex-col gap-2.5 border-border/80 p-3.5 sm:p-4">
       <div className="flex items-center gap-2.5">
-        {Icon ? <span className={cn('grid size-8 shrink-0 place-items-center rounded-control', warning ? 'bg-danger-soft text-danger' : 'bg-primary-soft text-primary')}><Icon className="size-4" aria-hidden /></span> : null}
-        <div className="text-xs font-semibold leading-5 text-primary-hover">{title}</div>
+        {Icon ? <span className={cn('grid size-8 shrink-0 place-items-center rounded-control', warning ? 'bg-danger-soft text-danger' : accent ? metricAccent[accent] : 'bg-primary-soft text-primary')}><Icon className="size-4" aria-hidden /></span> : null}
+        <div className="text-xs font-medium leading-5 text-muted-foreground">{title}</div>
       </div>
-      <div className={cn('text-base font-semibold leading-snug tracking-tight tabular-nums [overflow-wrap:anywhere]', warning && 'text-danger')}>
+      <div className={cn('text-xl font-semibold leading-snug tracking-tight tabular-nums [overflow-wrap:anywhere]', warning && 'text-danger')}>
         <PatientValue value={value} />
       </div>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}

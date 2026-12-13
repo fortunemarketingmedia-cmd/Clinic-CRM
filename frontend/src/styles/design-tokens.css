@@ -1,43 +1,49 @@
 :root {
-  /* Medically calm grey surfaces with the existing REVIVE action blue. */
-  --background: 215 10% 91%;
-  --workspace-outer: 218 9% 78%;
-  --foreground: 216 18% 17%;
-  --surface: 210 14% 96%;
-  --surface-raised: 210 15% 98%;
-  --border: 210 24% 84%;
-  --primary: 226 76% 56%;
-  --primary-hover: 226 70% 44%;
-  --primary-soft: 211 73% 93%;
+  /* Banking UI kit: cool grey canvas, white panels, periwinkle layers and clear blue actions. */
+  --background: 218 33% 95%;
+  --workspace-outer: 218 33% 95%;
+  --foreground: 231 18% 14%;
+  --surface: 0 0% 100%;
+  --surface-raised: 220 50% 98%;
+  --border: 219 36% 91%;
+  --primary: 230 75% 57%;
+  --primary-hover: 230 67% 54%;
+  --primary-soft: 225 100% 95%;
   --primary-foreground: 0 0% 100%;
-  --muted: 210 13% 92%;
-  --muted-foreground: 215 12% 37%;
-  --accent: 226 69% 43%;
-  --deep: 216 22% 22%;
-  --success: 151 54% 31%;
-  --success-soft: 148 45% 94%;
-  --warning: 33 72% 34%;
-  --warning-soft: 38 78% 94%;
-  --danger: 355 63% 42%;
-  --danger-soft: 355 72% 96%;
-  --info: 216 73% 38%;
-  --info-soft: 218 82% 95%;
+  --muted: 220 35% 95%;
+  --muted-foreground: 219 14% 44%;
+  --accent: 255 100% 76%;
+  --deep: 231 18% 14%;
+  --success: 157 69% 28%;
+  --success-soft: 153 49% 94%;
+  --warning: 35 69% 31%;
+  --warning-soft: 37 77% 93%;
+  --danger: 348 57% 40%;
+  --danger-soft: 348 71% 95%;
+  --info: 230 67% 48%;
+  --info-soft: 225 100% 95%;
+  --event-blue: 219 100% 88%;
+  --event-cyan: 206 100% 96%;
+  --event-green: 129 67% 94%;
+  --event-teal: 165 57% 94%;
+  --event-lime: 75 100% 91%;
+  --event-violet: 261 100% 95%;
   /* Signed clinical documents use stable paper roles across viewing and printing. */
   --paper-ink: 204 28% 21%;
   --paper-muted: 220 9% 38%;
   --paper-rule: 220 12% 78%;
 
-  --radius-control: 8px;
-  --radius-card: 13px;
-  --radius-dialog: 17px;
-  --radius-workspace: 20px;
-  --shadow-card: 0 1px 2px hsl(216 18% 17% / 0.035), 0 6px 18px -13px hsl(216 18% 17% / 0.18);
-  --shadow-popover: 0 18px 42px -20px hsl(216 18% 17% / 0.26);
+  --radius-control: 12px;
+  --radius-card: 22px;
+  --radius-dialog: 24px;
+  --radius-workspace: 28px;
+  --shadow-card: 0 5px 20px -14px hsl(230 39% 38% / 0.16);
+  --shadow-popover: 0 24px 64px -24px hsl(231 18% 14% / 0.26);
 
-  --chart-1: #4d9cdd;
-  --chart-2: #347cb8;
-  --chart-3: #89bde6;
-  --chart-4: #5cbda8;
-  --chart-5: #d992ad;
-  --chart-6: #dda66f;
+  --chart-1: #5271ff;
+  --chart-2: #13c6e7;
+  --chart-3: #20c69d;
+  --chart-4: #a383ff;
+  --chart-5: #c6fa48;
+  --chart-6: #b5caff;
 }

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { RecordDialog } from '@/components/ui/record-actions';
 import { SignaturePad } from '@/components/ui/signature-pad';
+import { formatClinicDateTime } from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
 import { filterAndRankSearch } from '@/lib/search';
 import { consentKeysForTreatment, generalConsentKey, parseConsentText } from '@/lib/treatment-consents';
@@ -390,7 +391,7 @@ function ConsentForm({ patient, service, template, previous, signedRecord, nextL
           <PaperField label="Age" value={patient.age != null ? `${patient.age} years` : 'Not recorded'} />
           <PaperField label="Sex" value={formatSex(patient.sex)} />
           <PaperField label="Treatment" value={service.name} className="col-span-2 border-t border-paper-rule pt-3 sm:col-span-3" />
-          {appointment ? <div className="col-span-2 -mt-1 flex items-center gap-1.5 text-xs text-primary sm:col-span-3"><CalendarClock className="size-3.5" />Linked to appointment on {formatDateTime(appointment.appointmentAt)}</div> : null}
+          {appointment ? <div className="col-span-2 -mt-1 flex items-center gap-1.5 text-xs text-primary sm:col-span-3"><CalendarClock className="size-3.5" />Linked to appointment on {formatClinicDateTime(appointment.appointmentAt)}</div> : null}
         </dl>
 
         <div className="mt-5 flex items-center justify-between gap-3 rounded-control bg-surface-raised px-3 py-2 text-xs">
