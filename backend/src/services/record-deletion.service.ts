@@ -120,13 +120,28 @@ const handlers: Record<DeletableRecord, (tx: DbTransaction, id: string, stamp: S
     return { entity: 'PatientFile', branchId: patient.branchId, snapshot, cascaded: { variants: variants.count } };
   },
   async invoice(tx, id, stamp) {
+    // Serialize with payment creation and allocation for this bill.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice:${id}`}))`;
     const invoice = await tx.invoice.findUnique({ where: { id }, include: { items: true } });
     if (!invoice) throw notFound('Invoice');
-    // Payments taken only for this invoice are hidden with it, so totals and collections stay consistent.
+    const linkedPayments = {
+      OR: [{ invoiceId: id }, { allocations: { some: { invoiceId: id } } }],
+    };
+    // Lock linked payments before checking their allocations. A shared payment rolls back the deletion.
     const payments = await tx.payment.updateMany({
-      where: { deletedAt: null, OR: [{ invoiceId: id }, { AND: [{ allocations: { some: { invoiceId: id } } }, { allocations: { every: { invoiceId: id } } }] }] },
+      where: { ...linkedPayments, deletedAt: null },
       data: stamp,
     });
+    const sharedPayment = await tx.payment.findFirst({
+      where: {
+        ...stamp,
+        AND: [linkedPayments, {
+          OR: [{ invoiceId: { not: id } }, { allocations: { some: { invoiceId: { not: id } } } }],
+        }],
+      },
+      select: { id: true },
+    });
+    if (sharedPayment) throw new HttpError(409, 'This bill shares a payment with another bill and cannot be deleted.');
     await tx.invoice.update({ where: { id }, data: stamp });
     return { entity: 'Invoice', branchId: invoice.branchId, snapshot: invoice, cascaded: { payments: payments.count } };
   },

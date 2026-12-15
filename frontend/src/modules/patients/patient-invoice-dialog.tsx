@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RecordDialog } from '@/components/ui/record-actions';
 import { Select } from '@/components/ui/select';
+import { clinicDateKey } from '@/lib/clinic-time';
 import { filterAndRankSearch } from '@/lib/search';
 import { apiRequest } from '@/services/api';
 import type { ClinicService } from '@/types/appointment';
@@ -37,6 +38,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
   const formId = useId();
   const [writeKey] = useState(() => crypto.randomUUID());
   const [items, setItems] = useState(() => [newItem()]);
+  const [invoiceDate, setInvoiceDate] = useState(() => clinicDateKey());
   const [notes, setNotes] = useState('');
   const [terms, setTerms] = useState(defaultTerms);
   const [validUntil, setValidUntil] = useState('');
@@ -86,7 +88,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
   const validPayment = (!hasTreatmentItem || payingNow === '' || /^\d+(?:\.\d{1,2})?$|^\.\d{1,2}$/.test(payingNow)) &&
     Number.isSafeInteger(payingPaise) && payingPaise >= 0 && payingPaise <= totalPaise &&
     (payingPaise === 0 || billingPaymentMethods.some(([mode]) => mode === paymentMethod));
-  const valid = validRates && Number.isSafeInteger(subtotalPaise + taxPaise) && total > 0 &&
+  const valid = Boolean(invoiceDate) && validRates && Number.isSafeInteger(subtotalPaise + taxPaise) && total > 0 &&
     items.every((item) => item.taxType !== 'GST' || /^[0-9]{4,8}$/.test(item.sacCode.trim())) &&
     lines.every((line) => line.description) && (!hasTreatmentItem || Boolean(validUntil)) && (!hasGstItem || validGstin) && validTaxDetails && validPayment;
   const updateItem = (id: string, changes: Partial<DraftItem>) =>
@@ -98,7 +100,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
         const { data } = await apiRequest<{ data: CreatedInvoice }>('/billing/invoices', {
           method: 'POST',
           headers: { 'Idempotency-Key': writeKey },
-          body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, notes: notes.trim() || undefined, terms: terms.trim() || undefined, validUntil: hasTreatmentItem ? validUntil : undefined, items: lines, ...(hasGstItem ? { placeOfSupplyState: resolvedPlaceState.trim(), placeOfSupplyCode: resolvedPlaceCode, taxKind, recipientGstin: recipientGstin.trim().toUpperCase() || undefined } : {}) }),
+          body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, invoiceDate: `${invoiceDate}T00:00`, notes: notes.trim() || undefined, terms: terms.trim() || undefined, validUntil: hasTreatmentItem ? validUntil : undefined, items: lines, ...(hasGstItem ? { placeOfSupplyState: resolvedPlaceState.trim(), placeOfSupplyCode: resolvedPlaceCode, taxKind, recipientGstin: recipientGstin.trim().toUpperCase() || undefined } : {}) }),
         });
         created.current = data;
         setInvoiceCreated(true);
@@ -135,6 +137,11 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
         event.preventDefault();
         if (valid && !mutation.isPending) mutation.mutate();
       }}>
+        <div className="max-w-xs">
+          <InvoiceField label="Bill date">
+            <Input type="date" className="tabular-nums" required disabled={locked} value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
+          </InvoiceField>
+        </div>
         <fieldset disabled={locked} className="min-w-0 space-y-3">
           <div className="flex items-center gap-2">
             <span className="flex size-9 items-center justify-center rounded-card bg-primary-soft text-primary"><ReceiptText className="size-4" aria-hidden /></span>

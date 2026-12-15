@@ -25,6 +25,7 @@ import { timelineRepository } from '../repositories/timeline.repository.js';
 import crypto from 'node:crypto';
 import { inventoryService } from './inventory.service.js';
 import { prisma } from '../config/db.js';
+import { patientAge } from '../utils/patient-age.js';
 
 type Actor = AuditContext & { id: string; role: Role };
 const clinicalRoles: Role[] = [RoleEnum.ADMIN, RoleEnum.RECEPTIONIST];
@@ -53,6 +54,7 @@ export const patient360Service = {
     const record = await patient360Repository.getPatient360(patientId, clinicalRoles.includes(actor.role) ? undefined : access.branchId);
     if (!record) throw new HttpError(404, 'Patient not found');
     const { formSubmissions, registrationOverrides, intakeAttestations, treatmentRemovals, ...patient } = record;
+    patient.age = patientAge(patient);
 
     const outstandingAmount = patient.invoices.filter((invoice) => !['DRAFT', 'CANCELLED', 'REFUNDED'].includes(invoice.status)).reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
     const sessionsRemaining = patient.packages.reduce((sum, treatmentPackage) => sum + Math.max(0, treatmentPackage.totalSessions - treatmentPackage.completedSessions), 0);
@@ -182,7 +184,8 @@ export const patient360Service = {
         // Serialize the open reminder lookup and write for prescriptions of the same patient.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`prescription-follow-up:${patientId}`}))`;
       }
-      const created = await savePrescriptionWithMedicines(tx, { patientId, prescriptionNo, ...prescription, prescribedAt, followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date() }, items);
+      const ageRecord = await tx.patient.findUniqueOrThrow({ where: { id: patientId }, select: { age: true, ageRecordedAt: true, dateOfBirth: true } });
+      const created = await savePrescriptionWithMedicines(tx, { patientId, prescriptionNo, ...prescription, prescribedAt, ageAtIssue: patientAge(ageRecord, prescribedAt), followUpDate, status: 'SIGNED', signedById: actor.id, signedAt: new Date() }, items);
       if (followUpDate && patient.personId) {
         const source = 'PRESCRIPTION_FOLLOW_UP';
         const notes = `Review prescription ${prescriptionNo}`;
@@ -210,15 +213,22 @@ export const patient360Service = {
     if (!prescription) throw new HttpError(404, 'Prescription not found');
     await requirePatient(prescription.patientId, actor);
     await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
-    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, consultationNotes: 'Sample notes for alignment', patientHistory: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: null, weight: null, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : prescription, options);
+    const age = prescription.ageAtIssue ?? patientAge(prescription.patient, prescription.prescribedAt);
+    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, patientHistory: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: 165, weight: 65, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : { ...prescription, patient: { ...prescription.patient, age } }, options);
   },
 
   listMedicines(search?: string) { return patient360Repository.listMedicines(search); },
-  listPrescriptionSuggestions(type?: Parameters<typeof patient360Repository.listPrescriptionSuggestions>[0], search?: string) { return patient360Repository.listPrescriptionSuggestions(type, search); },
+  listPrescriptionSuggestions(type?: Parameters<typeof patient360Repository.listPrescriptionSuggestions>[0], search?: string, includeInactive = false) { return patient360Repository.listPrescriptionSuggestions(type, search, includeInactive); },
   async createPrescriptionSuggestion(input: z.infer<typeof prescriptionSuggestionSchema>, actor: Actor) {
     if (!prescribingRoles.includes(actor.role)) throw new HttpError(403, 'Only doctors or clinic administrators can save prescription suggestions');
     const suggestion = await patient360Repository.upsertPrescriptionSuggestion(input.type, input.value, actor.id);
     await audit(actor, { action: 'PRESCRIPTION_SUGGESTION_SAVED', entity: 'PrescriptionSuggestion', entityId: suggestion.id, newValue: { type: suggestion.type, value: suggestion.value } });
+    return suggestion;
+  },
+  async removePrescriptionSuggestion(input: z.infer<typeof prescriptionSuggestionSchema>, actor: Actor) {
+    if (!prescribingRoles.includes(actor.role)) throw new HttpError(403, 'You do not have permission to remove prescription options');
+    const suggestion = await patient360Repository.upsertPrescriptionSuggestion(input.type, input.value, actor.id, false);
+    await audit(actor, { action: 'PRESCRIPTION_SUGGESTION_REMOVED', entity: 'PrescriptionSuggestion', entityId: suggestion.id, newValue: { type: suggestion.type, value: suggestion.value, active: false } });
     return suggestion;
   },
   listTemplates(branchId?: string) { return patient360Repository.listTemplates(branchId); },

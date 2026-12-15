@@ -115,6 +115,7 @@ export const billingService = {
       taxKind: input.taxKind,
       patientId: input.patientId,
       branchId: input.branchId,
+      invoiceDate: input.invoiceDate,
       dueDate: input.dueDate,
       validUntil: hasTreatment ? input.validUntil : undefined,
       treatmentNonRefundable: hasTreatment,
@@ -136,7 +137,7 @@ export const billingService = {
     await timeline(patient, actor, 'INVOICE_GENERATED', 'Invoice generated', `${invoice.invoiceNo} - Rs ${invoice.totalAmount}`);
     await audit(actor, {
       action: 'INVOICE_CREATED', entity: 'Invoice', entityId: invoice.id,
-      newValue: { totalAmount: totals.totalAmount, approvalRequired: Boolean(approval) },
+      newValue: { invoiceDate: invoice.invoiceDate.toISOString(), totalAmount: totals.totalAmount, approvalRequired: Boolean(approval) },
     });
     return invoice;
   },

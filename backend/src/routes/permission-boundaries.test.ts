@@ -7,9 +7,11 @@ import { requireAuth } from '../middleware/auth.js';
 import { analyticsController } from '../controllers/analytics.controller.js';
 import { billingController } from '../controllers/billing.controller.js';
 import { patient360Controller } from '../controllers/patient-360.controller.js';
+import { recordDeletionService, type DeletableRecord } from '../services/record-deletion.service.js';
 import { analyticsRoutes } from './analytics.routes.js';
 import { billingRoutes } from './billing.routes.js';
 import { patient360Routes } from './patient-360.routes.js';
+import { recordRoutes } from './record.routes.js';
 
 // Remove only authentication in this isolated router test; preserve every role middleware.
 function withoutAuthentication(router: Router) {
@@ -25,6 +27,7 @@ async function request(role: 'ADMIN' | 'RECEPTIONIST' | 'DEVELOPER', path: strin
   app.use('/api/analytics', withoutAuthentication(analyticsRoutes));
   app.use('/api/billing', withoutAuthentication(billingRoutes));
   app.use('/api/clinical', withoutAuthentication(patient360Routes));
+  app.use('/api/records', withoutAuthentication(recordRoutes));
   app.use(errorHandler);
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -69,6 +72,21 @@ test('receptionist can call operational analytics and billing URLs', async (t) =
   for (const path of ['/api/analytics/operations?branchId=branch-1', '/api/billing/invoices?branchId=branch-1&patientId=patient-1', '/api/billing/payments?branchId=branch-1&patientId=patient-1', '/api/billing/patient-packages?branchId=branch-1&patientId=patient-1']) {
     assert.equal((await request('RECEPTIONIST', path)).status, 200, path);
   }
+});
+
+test('receptionists can delete bills and packages require administrator access', async (t) => {
+  const remove = t.mock.method(recordDeletionService, 'softDelete', async (kind: DeletableRecord, id: string) => ({ kind, id, deleted: true, cascaded: {} }));
+  const bill = '/api/records/invoice/bill-1';
+  const treatmentPackage = '/api/records/package/package-1';
+
+  assert.equal((await request('RECEPTIONIST', bill, 'DELETE')).status, 200);
+  assert.equal((await request('RECEPTIONIST', treatmentPackage, 'DELETE')).status, 403);
+  assert.equal((await request('DEVELOPER', bill, 'DELETE')).status, 403);
+  assert.equal((await request('ADMIN', treatmentPackage, 'DELETE')).status, 200);
+  assert.deepEqual(remove.mock.calls.map(({ arguments: args }) => args.slice(0, 3)), [
+    ['invoice', 'bill-1', 'test-user'],
+    ['package', 'package-1', 'test-user'],
+  ]);
 });
 
 test('receptionist can view, create and sign prescriptions like an administrator', async (t) => {

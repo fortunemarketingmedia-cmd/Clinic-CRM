@@ -11,8 +11,7 @@ import { cn } from '@/lib/utils';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 
-// Shared Edit / Delete controls used across the CRM. Delete is admin-only and is a soft delete on the server:
-// the record disappears from every list but is kept, with a snapshot in the audit log.
+// Shared Edit / Delete controls used across the CRM. The server soft deletes records and keeps an audit snapshot.
 export type DeletableRecord =
   | 'patient' | 'lead' | 'follow-up' | 'task' | 'waitlist' | 'appointment' | 'treatment-record'
   | 'encounter' | 'sitting' | 'file' | 'invoice' | 'package';
@@ -22,11 +21,11 @@ export function useIsAdmin() {
   return session?.user.role === 'ADMIN';
 }
 
-/** Receptionists may delete everything an administrator can, except finance records. */
+/** Deleting a package requires administrator access. */
 function useCanDelete(kind: DeletableRecord) {
   const { session } = useSessionStore();
   const role = session?.user.role;
-  return role === 'ADMIN' || (role === 'RECEPTIONIST' && kind !== 'invoice' && kind !== 'package');
+  return role === 'ADMIN' || (role === 'RECEPTIONIST' && kind !== 'package');
 }
 
 export const toDateInput = (value?: string | Date | null) => {
@@ -75,7 +74,7 @@ export function LockedBadge({ label = 'Signed · locked' }: { label?: string }) 
   return <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground" title="Signed documents cannot be edited or deleted"><Lock className="size-3" />{label}</span>;
 }
 
-/** Staff Delete button (finance records admin-only) with its own confirmation dialog. Renders nothing for other roles. */
+/** Shows Delete and its confirmation dialog for staff with permission. */
 export function DeleteRecordButton({ kind, id, name, what, warning, onDeleted, className, iconOnly = false, buttonLabel = 'Delete' }: {
   kind: DeletableRecord; id: string; name: string; what: string; warning?: string; onDeleted?: () => void; className?: string; iconOnly?: boolean; buttonLabel?: string;
 }) {

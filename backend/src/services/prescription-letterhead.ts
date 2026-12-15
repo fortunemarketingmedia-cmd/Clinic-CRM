@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import { marathiDigits, marathiDirection, marathiLabel } from './prescription-marathi.js';
 
 export type PrintPrescription = {
-  printLanguage?: string; prescriptionNo: string; prescribedAt: Date; consultationType?: string | null; consultationSummary?: string | null;
-  consultationNotes?: string | null; patientHistory?: string | null; diagnosisSummary?: string | null;
+  printLanguage?: string; prescriptionNo: string; prescribedAt: Date; consultationSummary?: string | null;
+  patientHistory?: string | null; diagnosisSummary?: string | null;
   diagnoses: string[]; treatments: string[]; suggestedTreatments?: string[]; generalSuggestions: string[]; investigations: string[];
   instructions?: string | null; precautions?: string | null; followUpDays?: number | null;
   height?: unknown; weight?: unknown;
   patient: { fullName: string; age: number | null; sex: string | null };
-  items: Array<{ medicineName: string; medicineType: string | null; strength: string | null; strengthUnit: string | null; dosage: string; route?: string | null; timing?: string | null; frequency: string; duration: string; instructions: string | null }>;
+  items: Array<{ medicineName: string; medicineType: string | null; dosage: string; route?: string | null; frequency: string; duration: string; instructions: string | null }>;
 };
 export type PrintOptions = { preview?: boolean; xMm?: number; yMm?: number; test?: boolean };
 const mm = 72 / 25.4;
@@ -21,9 +21,25 @@ const template = fs.existsSync(localTemplate) ? localTemplate : path.resolve(pro
 // leave the left services column and the bottom pre-printed disclaimer clear.
 const paper: [number, number] = [595, 841];
 const body = { x: 176, width: 385, top: 185, bottom: 735 };
+const consultationArea = { x: 35, width: 127, top: 182, bottom: 252 };
+// The physical letterhead's patient labels sit lower than their digital artwork.
+// These field offsets do not move the Rx body or replace device calibration.
+const patientFields = {
+  name: { x: 72, y: 109, printShiftY: 11 },
+  age: { x: 62, y: 136, printShiftY: 8 },
+  sex: { x: 300, y: 134, printShiftY: 12 },
+  diagnosis: { x: 89, y: 160, printShiftY: 8 },
+  day: { x: 491, y: 106, printShiftY: 13.5 },
+  month: { x: 516, y: 106, printShiftY: 13.5 },
+  year: { x: 555, y: 106, printShiftY: 13.5 },
+  height: { x: 457, y: 130, printShiftY: 8 },
+  weight: { x: 457, y: 147, printShiftY: 8 },
+};
 const footer = { signatureY: 753, followUpY: 775, followUpHeight: 24 };
-const padX = 9;
-const padY = 4;
+const padX = 8;
+const padY = 3;
+const valueSize = 9.5;
+const headingSize = 10;
 const devanagari = /[\u0900-\u097f]/u;
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -89,7 +105,8 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
   const marathi = p.printLanguage === 'mr';
   const t = marathi ? marathiLabel : (label: string) => label;
   const direction = marathi ? marathiDirection : (value?: string | null) => value;
-  const leading = marathi ? 15 : 12;
+  const selectedDirections = (value?: string | null) => value?.split('\n').map(direction).join('\n');
+  const leading = marathi ? 13 : 11;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: paper, margin: 0, autoFirstPage: false });
     const chunks: Buffer[] = [];
@@ -113,6 +130,10 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     const rule = (x1: number, y1: number, x2: number, y2: number) => {
       doc.lineWidth(0.55).strokeColor('#646464').moveTo(x1 + dx, y1 + dy).lineTo(x2 + dx, y2 + dy).stroke();
     };
+    const patientField = (value: string, field: keyof typeof patientFields) => {
+      const { x, y, printShiftY } = patientFields[field];
+      text(value, x, y + (options.preview ? 0 : printShiftY));
+    };
 
     const [day, month, year] = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
@@ -120,8 +141,8 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     const diagnosis = p.diagnoses.length ? p.diagnoses.join(', ') : p.diagnosisSummary ?? '';
     const nameLines = wrapText(doc, p.patient.fullName, 350, 10);
     const diagnosisLines = wrapText(doc, diagnosis, 460, 10);
-    const reference = `${t('Ref')} ${p.prescriptionNo}`;
-    const referenceFits = wrapText(doc, `${reference} - ${t('continued')}`, body.width - 64, 9).length === 1;
+    const reference = `Ref ${p.prescriptionNo}`;
+    const referenceFits = wrapText(doc, `${reference} - continued`, body.width - 64, 9).length === 1;
     let pageNumber = 0;
     let y = body.top;
 
@@ -141,64 +162,88 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       pageNumber += 1;
       if (options.preview) doc.image(template, 0, 0, { width: paper[0], height: paper[1] });
 
-      // Align values to the matching pre-printed labels and date slots.
-      text(nameLines[0], 72, 110);
-      text(String(p.patient.age ?? ''), 62, 137);
-      text(p.patient.sex ?? '', 300, 135);
-      text(diagnosisLines[0], 89, 161);
-      text(day, 491, 106.5);
-      text(month, 516, 106.5);
-      if (year.startsWith('202')) text(year.slice(-1), 554, 106.5);
+      patientField(nameLines[0], 'name');
+      patientField(String(p.patient.age ?? ''), 'age');
+      patientField(p.patient.sex ?? '', 'sex');
+      patientField(diagnosisLines[0], 'diagnosis');
+      patientField(day, 'day');
+      patientField(month, 'month');
+      if (year.startsWith('202')) patientField(year.slice(-1), 'year');
+      if (p.height != null) patientField(`Height: ${p.height} cm`, 'height');
+      if (p.weight != null) patientField(`Weight: ${p.weight} kg`, 'weight');
 
-      text(t('Rx'), body.x, body.top, 14, true);
+      text('Rx', body.x, body.top, 13, true);
       const ref = referenceFits
-        ? `${reference}${pageNumber > 1 ? ` - ${t('continued')}` : ''}`
-        : t(pageNumber > 1 ? 'Prescription continued' : 'Prescription reference below');
+        ? `${reference}${pageNumber > 1 ? ' - continued' : ''}`
+        : pageNumber > 1 ? 'Prescription continued' : 'Prescription reference below';
       text(ref, body.x + body.width - measureText(doc, ref, 9), body.top + 3, 9);
       rule(body.x, body.top + 19, body.x + body.width, body.top + 19);
       y = body.top + 27;
     }
 
-    function measureRow(cells: FilledCell[]): Row {
-      const width = body.width / cells.length;
+    function measureRow(cells: FilledCell[], availableWidth = body.width): Row {
+      const width = availableWidth / cells.length;
       return cells.map((cell) => ({
         label: cell.label ? t(cell.label) : undefined,
         width,
-        lines: wrapText(doc, cell.value.trim(), width - 2 * padX, 10),
+        lines: wrapText(doc, cell.value.trim(), width - 2 * padX, valueSize),
       }));
     }
 
-    function drawRow(row: Row, offset: number, count: number) {
+    const countLines = (row: Row) => Math.max(...row.map((cell) => cell.lines.length));
+    const rowPadding = (row: Row) => 2 * padY + (row.some((cell) => cell.label) ? leading : 0);
+    const rowHeight = (row: Row) => rowPadding(row) + countLines(row) * leading;
+    const headerHeight = (lines: string[]) => lines.length ? 2 * padY + lines.length * leading : 0;
+
+    function drawRow(row: Row, offset: number, count: number, area: { x: number; width: number }, top: number) {
       const labelHeight = row.some((cell) => cell.label) ? leading : 0;
       const height = 2 * padY + labelHeight + count * leading;
-      border(body.x, y, body.width, height);
-      let x = body.x;
+      border(area.x, top, area.width, height);
+      let x = area.x;
       for (const cell of row) {
-        if (x > body.x) rule(x, y, x, y + height);
+        if (x > area.x) rule(x, top, x, top + height);
         const lines = cell.lines.slice(offset, offset + count);
-        if (cell.label && lines.length) text(cell.label, x + padX, y + padY, 9, true);
-        lines.forEach((value, index) => text(value, x + padX, y + padY + labelHeight + index * leading));
+        if (cell.label && lines.length) text(cell.label, x + padX, top + padY, 8.5, true);
+        lines.forEach((value, index) => text(value, x + padX, top + padY + labelHeight + index * leading, valueSize));
         x += cell.width;
       }
-      y += height;
+      return height;
     }
 
-    function drawPanel(title: string, cells: Cell[][], shortTitle = title) {
-      const rows = cells.map(filledCells).filter((row) => row.length > 0).map(measureRow);
-      const countLines = (row: Row) => Math.max(...row.map((cell) => cell.lines.length));
-      const rowPadding = (row: Row) => 2 * padY + (row.some((cell) => cell.label) ? leading : 0);
-      const rowHeight = (row: Row) => rowPadding(row) + countLines(row) * leading;
+    function drawHeading(lines: string[], area: { x: number; width: number }, top: number) {
+      if (!lines.length) return 0;
+      const height = headerHeight(lines);
+      border(area.x, top, area.width, height);
+      lines.forEach((value, index) => text(value, area.x + padX, top + padY + index * leading, headingSize, true));
+      return height;
+    }
+
+    function drawConsultation(cells: FilledCell[]) {
+      const overflow: FilledCell[] = [];
+      let top = consultationArea.top;
+      for (const cell of cells) {
+        const row = measureRow([cell], consultationArea.width);
+        if (top + rowHeight(row) > consultationArea.bottom) {
+          overflow.push(cell);
+          continue;
+        }
+        top += drawRow(row, 0, countLines(row), consultationArea, top);
+      }
+      return overflow;
+    }
+
+    function drawPanel(title: string | null, cells: Cell[][], shortTitle = title) {
+      const rows = cells.map(filledCells).filter((row) => row.length > 0).map((row) => measureRow(row));
       const startingRowHeight = (row: Row) => rowPadding(row) + Math.min(2, countLines(row)) * leading;
-      const headerHeight = (lines: string[]) => 2 * padY + lines.length * leading;
       const pageCapacity = body.bottom - (body.top + 27);
       // Large rows can start in the remaining space instead of leaving a mostly empty page behind.
       const keepTogetherLimit = pageCapacity / 2;
-      const continuedHeading = wrapText(doc, `${shortTitle} (${t('continued')})`, body.width - 2 * padX, 10.5, true);
-      let heading = wrapText(doc, title, body.width - 2 * padX, 10.5, true);
-      // Very long names and strengths are issued text too. Flow them across pages rather than letting a title exceed the writing area.
-      if (headerHeight(heading) + (rows[0] ? startingRowHeight(rows[0]) : 0) > pageCapacity) {
+      const continuedHeading = shortTitle ? wrapText(doc, `${shortTitle} (${t('continued')})`, body.width - 2 * padX, headingSize, true) : [];
+      let heading = title ? wrapText(doc, title, body.width - 2 * padX, headingSize, true) : [];
+      // Flow long names across pages so titles stay inside the writing area.
+      if (title && shortTitle && headerHeight(heading) + (rows[0] ? startingRowHeight(rows[0]) : 0) > pageCapacity) {
         rows.unshift(measureRow([{ label: 'Medicine name', value: title }]));
-        heading = wrapText(doc, shortTitle, body.width - 2 * padX, 10.5, true);
+        heading = wrapText(doc, shortTitle, body.width - 2 * padX, headingSize, true);
       }
       const titleHeight = headerHeight(heading);
       const panelHeight = titleHeight + rows.reduce((height, row) => height + rowHeight(row), 0);
@@ -209,14 +254,7 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       // Keep short sections together and keep each heading with the start of its first row.
       if ((panelHeight <= keepTogetherLimit && y + panelHeight > body.bottom) || y + titleHeight + firstRowHeight > body.bottom) newPage();
 
-      const drawHeading = () => {
-        const height = headerHeight(heading);
-        border(body.x, y, body.width, height);
-        heading.forEach((value, index) => text(value, body.x + padX, y + padY + index * leading, 10.5, true));
-        y += height;
-      };
-
-      drawHeading();
+      y += drawHeading(heading, body, y);
       for (const [index, row] of rows.entries()) {
         const total = countLines(row);
         const keepRowTogether = rowHeight(row) + headerHeight(continuedHeading) <= keepTogetherLimit;
@@ -227,15 +265,15 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
           if (capacity < 1 || moveWholeRow) {
             newPage();
             heading = continuedHeading;
-            drawHeading();
+            y += drawHeading(heading, body, y);
             capacity = Math.floor((body.bottom - y - rowPadding(row)) / leading);
           }
           const count = Math.min(total - offset, capacity);
-          drawRow(row, offset, count);
+          y += drawRow(row, offset, count, body, y);
           offset += count;
         }
       }
-      y += 6;
+      y += 4;
     }
 
     newPage();
@@ -243,23 +281,19 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       { label: 'Prescription reference', value: referenceFits ? undefined : p.prescriptionNo },
       { label: 'Patient name', value: nameLines.length > 1 ? p.patient.fullName : undefined },
       { label: 'Prescription date', value: year.startsWith('202') ? undefined : [day, month, year].join('/') },
-      { label: 'Visit type', value: p.consultationType && !/^consultation$/i.test(p.consultationType) ? direction(p.consultationType) : undefined },
-      { label: 'Consultation notes', value: direction(p.consultationNotes) },
       { label: 'Patient history', value: direction(p.patientHistory) },
       { label: 'Diagnosis continued', value: diagnosisLines.slice(1).join(' ') },
-      { label: 'Height / Weight', value: p.height || p.weight ? `${p.height || '-'} cm / ${p.weight || '-'} kg` : undefined },
     ]);
-    if (consultation.length) drawPanel(t('Consultation details'), consultation.map((cell) => [cell]));
+    const consultationOverflow = drawConsultation(consultation);
 
     p.items.forEach((item, index) => {
-      const strength = item.strength ? `${item.strength} ${item.strengthUnit ?? ''}`.trim() : '';
-      const title = `${index + 1}. ${item.medicineName}${strength ? ` · ${strength}` : ''}`;
-      drawPanel(title, [
-        [{ label: 'Dose', value: direction(item.dosage) }, { label: 'Frequency', value: direction(item.frequency) }, { label: 'Duration', value: direction(item.duration) }],
-        [{ label: 'Route', value: direction(item.route) }, { label: 'Timing', value: direction(item.timing) }],
-        [{ label: 'Application instructions', value: direction(item.instructions) }],
+      drawPanel(`${index + 1}. ${item.medicineName}`, [
+        [{ value: selectedDirections(item.dosage) }, { value: selectedDirections(item.frequency) }, { value: selectedDirections(item.duration) }],
+        [{ label: 'Route', value: direction(item.route) }],
+        [{ value: selectedDirections(item.instructions) }],
       ], `${t('Medicine')} ${index + 1}`);
     });
+    if (consultationOverflow.length) drawPanel(null, consultationOverflow.map((cell) => [cell]));
 
     const advice = filledCells([
       { label: 'Treatment provided', value: p.treatments.map(direction).join(', ') },
@@ -280,5 +314,5 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
 }
 
 export function renderPrescriptionTest(options: PrintOptions = {}) {
-  return renderPrescription({ prescriptionNo: 'TEST PRINT', prescribedAt: new Date(), patient: { fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], consultationType: 'Consultation', consultationNotes: 'Sample notes for alignment', followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, strength: null, strengthUnit: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] }, options);
+  return renderPrescription({ prescriptionNo: 'TEST PRINT', prescribedAt: new Date(), patient: { fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], height: 165, weight: 65, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] }, options);
 }

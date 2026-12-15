@@ -195,24 +195,31 @@ export const patient360Repository = {
   signPrescription(id: string, userId: string) {
     return prisma.prescription.update({ where: { id }, data: { status: 'SIGNED', signedById: userId, signedAt: new Date() }, include: { items: true, doctor: { select: { id: true, name: true } }, signedBy: { select: { id: true, name: true } } } });
   },
-  listPrescriptionSuggestions(type?: PrescriptionSuggestionType, search?: string) {
-    return prisma.prescriptionSuggestion.findMany({ where: { active: true, type, value: search ? { contains: search, mode: 'insensitive' } : undefined }, orderBy: { value: 'asc' }, take: 100 });
+  listPrescriptionSuggestions(type?: PrescriptionSuggestionType, search?: string, includeInactive = false) {
+    return prisma.prescriptionSuggestion.findMany({
+      where: { active: includeInactive ? undefined : true, type, value: search ? { contains: search, mode: 'insensitive' } : undefined },
+      orderBy: { value: 'asc' },
+      take: includeInactive || type === 'INSTRUCTION' ? undefined : 100,
+    });
   },
-  upsertPrescriptionSuggestion(type: PrescriptionSuggestionType, value: string, createdById: string) {
-    if (type === 'TREATMENT' || type === 'FREQUENCY' || type === 'DURATION') {
-      return prisma.$transaction(async (tx) => {
-        const key = JSON.stringify([type, value.toLowerCase()]);
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
-        const existing = await tx.prescriptionSuggestion.findFirst({
-          where: { type, value: { equals: value, mode: 'insensitive' } },
-          orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
-        });
-        if (!existing) return tx.prescriptionSuggestion.create({ data: { type, value, createdById } });
-        if (existing.active) return existing;
-        return tx.prescriptionSuggestion.update({ where: { id: existing.id }, data: { active: true } });
+  upsertPrescriptionSuggestion(type: PrescriptionSuggestionType, value: string, createdById: string, active = true) {
+    return prisma.$transaction(async (tx) => {
+      const key = JSON.stringify([type, value.toLowerCase()]);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+      const where = { type, value: { equals: value, mode: 'insensitive' as const } };
+      const existing = await tx.prescriptionSuggestion.findFirst({
+        where,
+        orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
       });
-    }
-    return prisma.prescriptionSuggestion.upsert({ where: { type_value: { type, value } }, update: { active: true }, create: { type, value, createdById } });
+      // An inactive entry can also hide an option supplied by the defaults or service catalogue.
+      if (!existing) return tx.prescriptionSuggestion.create({ data: { type, value, createdById, active } });
+      if (!active && existing.active) {
+        await tx.prescriptionSuggestion.updateMany({ where: { ...where, active: true }, data: { active: false } });
+        return { ...existing, active: false };
+      }
+      if (existing.active === active) return existing;
+      return tx.prescriptionSuggestion.update({ where: { id: existing.id }, data: { active } });
+    });
   },
 
   async listMedicines(search?: string) {

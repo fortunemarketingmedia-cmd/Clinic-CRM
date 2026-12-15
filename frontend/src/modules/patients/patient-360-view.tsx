@@ -1,36 +1,39 @@
 'use client';
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Building2, CalendarCheck2, CalendarClock, CircleDollarSign, Copy, Download, HeartPulse, Plus, Printer, ReceiptText, ShieldAlert, ShieldCheck, Stethoscope, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, CalendarCheck2, CalendarClock, CircleDollarSign, Copy, Download, HeartPulse, Pencil, Plus, Printer, ReceiptText, ShieldAlert, ShieldCheck, Stethoscope, X } from 'lucide-react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ClientPagination, usePagedList } from '@/components/ui/client-pagination';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Dialog } from '@/components/ui/dialog';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { DeleteRecordButton, EditButton, LockedBadge, RecordDialog } from '@/components/ui/record-actions';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { ApiError, apiBlob, apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 import { visitTypeLabel } from '@/lib/appointment-visit';
-import { clinicDateKey, clinicDateRange, formatClinicDateTime } from '@/lib/clinic-time';
+import { CLINIC_TIME_ZONE, clinicDateKey, clinicDateRange, formatClinicDateTime } from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
-import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import type { Appointment, ClinicResource } from '@/types/appointment';
 import type { Branch } from '@/types/branch';
-import { treatmentAreaLabels, type ClinicalEncounter, type ClinicalPrescription, type Patient360, type PrescriptionSuggestion } from '@/types/clinical';
+import { treatmentAreaLabels, type ClinicalEncounter, type ClinicalPrescription, type Patient360 } from '@/types/clinical';
 import type { StaffMember } from '@/types/front-desk';
 import type { PatientSession, TreatmentPackage } from '@/types/patient';
 import { AppointmentRecordActions } from '../appointments/appointment-record-actions';
 import { ConsultationBookingDialog } from '../appointments/consultation-booking-dialog';
 const RoomBookingDialog = dynamic(() => import('../front-desk/schedules-view').then((module) => module.RoomBookingDialog), { loading: () => <PageSkeleton /> });
 import { PrescriptionMedicines, type PrescriptionDraftItem } from './prescription-medicines';
-import { PrescriptionTreatmentPicker } from './prescription-treatment-picker';
+import { PrescriptionOptionPicker } from './prescription-option-picker';
 import { PatientNotesPanel } from './patient-notes-panel';
 import { PatientInvoiceDialog } from './patient-invoice-dialog';
 import { billingPaymentMethods } from './billing-payment-methods';
@@ -50,6 +53,7 @@ const prescriberRoles = ['ADMIN', 'RECEPTIONIST'];
 const billingRoles = ['ADMIN', 'RECEPTIONIST'];
 const operationalRoles = ['ADMIN', 'RECEPTIONIST'];
 const format = (value?: string | null) => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+const billDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: CLINIC_TIME_ZONE });
 const label = (value: string) => value.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 const nowLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); };
 const addMinutes = (value: Date, minutes: number) => new Date(value.getTime() + minutes * 60_000);
@@ -275,7 +279,7 @@ function CareHistoryPanel({ patient, canEditRecords, canEditNotes, canEditPackag
     <TreatmentConsentsCard patient={patient} title="Treatments chosen & consents" description="Treatments the patient has opted for, each with its signed consent form." onOpenTreatmentTab={onChooseTreatment} />
     <Card><div className="flex items-center gap-2"><CalendarCheck2 className="size-5 text-primary" /><h3 className={patientSectionHeading}>Packages & session progress</h3></div>{packages.length ? <div className="mt-3 grid gap-3 lg:grid-cols-2">{packages.map((item) => { const remaining = Math.max(0, item.totalSessions - item.completedSessions); return <div key={item.id} className="rounded-card border p-4"><div className="flex items-start justify-between gap-3"><div><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">Purchased {format(item.purchaseDate)} · {label(item.status ?? 'ACTIVE')}</div></div><div className="flex flex-col items-end gap-2"><span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">{remaining} remaining</span><div className="flex gap-1.5">{canEditPackages ? <EditButton onClick={() => setEditingPackage(item)} /> : null}<DeleteRecordButton kind="package" id={item.id} what="package" name={item.name} warning="Sittings already recorded against this package are not changed." onDeleted={invalidate} /></div></div></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${item.totalSessions ? Math.min(100, item.completedSessions / item.totalSessions * 100) : 0}%` }} /></div><div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{item.completedSessions}/{item.totalSessions} completed</span><span>Paid Rs {Number(item.paidAmount).toLocaleString('en-IN')}</span></div>{item.expiryDate ? <p className="mt-2 text-xs text-muted-foreground">Valid until {format(item.expiryDate)}</p> : null}</div>; })}</div> : <div className="py-8 text-center text-sm text-muted-foreground">No packages purchased.</div>}</Card>
     <div className="grid gap-4 xl:grid-cols-2"><Card><div className="flex items-center gap-2"><Stethoscope className="size-5 text-primary" /><h3 className={patientSectionHeading}>Consultations & treatment records</h3></div><div className="mt-3 space-y-2">{(patient.sessions ?? []).map((session) => <div key={session.id} className="rounded-control border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(session.treatmentType)}</div><div className="flex gap-1.5">{canEditRecords ? <EditButton onClick={() => setEditingRecord(session)} /> : null}<DeleteRecordButton kind="treatment-record" id={session.id} what="treatment record" name={`${label(session.treatmentType)} · ${format(session.visitDate)}`} onDeleted={invalidate} /></div></div><div className="mt-1 text-xs text-muted-foreground">{format(session.visitDate)} · {session.doctorConsulted || 'Provider not recorded'}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment taken" value={session.treatmentTaken || session.treatmentSuggested} /><Detail title="Diagnosis" value={session.diagnosis} /></dl></div>)}{(patient.clinicalEncounters ?? []).map((encounter) => <div key={encounter.id} className="rounded-control border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="font-medium">{label(encounter.type)}</div>{encounterLocked(encounter) ? <LockedBadge /> : <div className="flex gap-1.5">{canEditNotes ? <EditButton onClick={() => setEditingEncounter(encounter)} /> : null}<DeleteRecordButton kind="encounter" id={encounter.id} what="consultation note" name={`${label(encounter.type)} · ${format(encounter.visitDate)}`} onDeleted={invalidate} /></div>}</div><div className="mt-1 text-xs text-muted-foreground">{format(encounter.visitDate)} · Dr. {encounter.doctor.name}</div><dl className="mt-3 grid gap-3 sm:grid-cols-2"><Detail title="Treatment advised" value={encounter.treatmentAdvised} /><Detail title="Diagnosis" value={encounter.diagnosis} /></dl></div>)}{!(patient.sessions?.length || patient.clinicalEncounters?.length) ? <div className="py-8 text-center text-sm text-muted-foreground">No consultation or treatment records.</div> : null}</div></Card>
-    {canSeeFinance ? <Card><div className="flex items-center gap-2"><CircleDollarSign className="size-5 text-primary" /><h3 className={patientSectionHeading}>Charges & payments</h3></div><div className="mt-3 space-y-2">{invoices.map((invoice) => { const invoicePaid = Number(invoice.paidAmount ?? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)); return <div key={invoice.id} className="rounded-control border p-3"><div className="flex items-start justify-between gap-3"><div><div className="font-medium">{invoice.items?.map((item) => item.description).join(', ') || invoice.invoiceNo}</div><div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} · {format(invoice.invoiceDate)}</div></div><span className="text-sm font-semibold">Rs {Number(invoice.totalAmount).toLocaleString('en-IN')}</span></div><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Paid: Rs {invoicePaid.toLocaleString('en-IN')}</span><span>Method: {invoice.payments[0]?.mode ? label(invoice.payments[0].mode) : 'Not recorded'}</span><span>Status: {label(invoice.status)}</span></div></div>; })}{!invoices.length ? <div className="py-8 text-center text-sm text-muted-foreground">No charges or payments recorded.</div> : null}</div></Card> : null}</div>
+    {canSeeFinance ? <Card><div className="flex items-center gap-2"><CircleDollarSign className="size-5 text-primary" /><h3 className={patientSectionHeading}>Charges & payments</h3></div><div className="mt-3 space-y-2">{invoices.map((invoice) => { const invoicePaid = Number(invoice.paidAmount ?? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)); return <div key={invoice.id} className="rounded-control border p-3"><div className="flex items-start justify-between gap-3"><div><div className="font-medium">{invoice.items?.map((item) => item.description).join(', ') || invoice.invoiceNo}</div><div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} · {billDate.format(new Date(invoice.invoiceDate))}</div></div><span className="text-sm font-semibold">Rs {Number(invoice.totalAmount).toLocaleString('en-IN')}</span></div><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Paid: Rs {invoicePaid.toLocaleString('en-IN')}</span><span>Method: {invoice.payments[0]?.mode ? label(invoice.payments[0].mode) : 'Not recorded'}</span><span>Status: {label(invoice.status)}</span></div></div>; })}{!invoices.length ? <div className="py-8 text-center text-sm text-muted-foreground">No charges or payments recorded.</div> : null}</div></Card> : null}</div>
     {patient.procedureSessions?.some((record) => record.status !== 'CANCELLED') ? <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={patientSectionHeading}>Treatment sittings</h3>
@@ -558,7 +562,7 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2"><span className={cn('size-2 rounded-sm', billTypeAccent[type].marker)} aria-hidden /><h3 className="text-base font-semibold text-foreground">{billTypeLabels[type]} bill</h3><StatusBadge tone={statusTone}>{status}</StatusBadge></div>
-                <div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} <span aria-hidden>·</span> {format(invoice.invoiceDate)}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} <span aria-hidden>·</span> {billDate.format(new Date(invoice.invoiceDate))}</div>
                 {invoice.validUntil ? <div className="mt-1 text-xs font-medium text-foreground">Valid till {format(invoice.validUntil)}</div> : null}
                 {invoice.treatmentNonRefundable ? <div className="mt-1 text-xs text-muted-foreground">Treatment payments are non-refundable.</div> : null}
                 {(type === 'treatment' || type === 'mixed') && latestPayment ? <div className="mt-1 text-xs font-medium text-primary">Current bill · after payment {paymentVersions.length} <span className="text-muted-foreground">({rupees(Number(latestPayment.amount))} by {label(latestPayment.payment.mode)} on {format(latestPayment.payment.paidAt)})</span></div> : null}
@@ -569,7 +573,16 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
                 {!inactive && invoice.status !== 'DRAFT' ? <><span className="text-muted-foreground">Paid</span><span className="text-success">{rupees(paidAmount)}</span><span className="text-muted-foreground">Remaining</span><span className={cn('font-semibold', remainingAmount > 0 && 'text-warning')}>{rupees(remainingAmount)}</span>{Number(invoice.totalAmount) - paidAmount - remainingAmount > 0.005 ? <><span className="text-muted-foreground">Adjusted</span><span>{rupees(Number(invoice.totalAmount) - paidAmount - remainingAmount)}</span></> : null}</> : null}
               </div>
             </div>
-            <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-3"><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.preview.isPending} onClick={() => invoicePdf.preview.mutate(invoice.id)}>Preview</Button><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.download.isPending} onClick={() => invoicePdf.download.mutate(invoice.id)}><Download className="size-3.5" />Download</Button><Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.print.isPending} onClick={() => invoicePdf.print.mutate(invoice.id)}><Printer className="size-3.5" />Print</Button>{canBill && invoice.status === 'DRAFT' ? <Button className="h-8 px-3 text-xs" disabled={issueInvoice.isPending} onClick={() => issueInvoice.mutate(invoice.id)}>Issue bill</Button> : null}{canBill && !inactive && invoice.status !== 'DRAFT' && remainingAmount > 0 ? <Button className="h-8 px-3 text-xs" onClick={() => setPayingInvoice(invoice)}>Collect payment</Button> : null}</div>
+            <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-3">
+              <Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.preview.isPending} onClick={() => invoicePdf.preview.mutate(invoice.id)}>Preview</Button>
+              <Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.download.isPending} onClick={() => invoicePdf.download.mutate(invoice.id)}><Download className="size-3.5" />Download</Button>
+              <Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.print.isPending} onClick={() => invoicePdf.print.mutate(invoice.id)}><Printer className="size-3.5" />Print</Button>
+              {canBill && invoice.status === 'DRAFT' ? <Button className="h-8 px-3 text-xs" disabled={issueInvoice.isPending} onClick={() => issueInvoice.mutate(invoice.id)}>Issue bill</Button> : null}
+              {canBill && !inactive && invoice.status !== 'DRAFT' && remainingAmount > 0 ? <Button className="h-8 px-3 text-xs" onClick={() => setPayingInvoice(invoice)}>Collect payment</Button> : null}
+              <DeleteRecordButton kind="invoice" id={invoice.id} what="bill" name={invoice.invoiceNo} buttonLabel="Delete bill"
+                warning="Payments recorded solely against this bill will also be removed from billing totals."
+                onDeleted={() => { setBillNotice('Bill deleted.'); invalidate(); }} />
+            </div>
             {!inactive && invoice.status !== 'DRAFT' && remainingAmount <= 0 && paidAmount >= Number(invoice.totalAmount) - 0.005 ? <p className="mt-2 text-xs font-medium text-success">Paid in full · no balance left to collect</p> : null}
             {paymentStages.length > 0 ? <section className="mt-3 border-t border-border pt-3" aria-label="Payment stages">
               <h4 className="text-xs font-semibold text-muted-foreground">Payment stages <span className="font-normal">· the last card is the current bill</span></h4>
@@ -663,7 +676,7 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
   const [copied, setCopied] = useState(false);
   const copyPhone = async () => { await navigator.clipboard?.writeText(patient.mobile); setCopied(true); window.setTimeout(() => setCopied(false), 1800); };
   const items = [
-    ...prescriptions.map((prescription) => <Card key={prescription.id} className="overflow-hidden p-0"><div className="border-b bg-muted/30 p-4"><div className="flex flex-wrap justify-between gap-3"><div><div className="flex items-center gap-2"><span className="text-lg font-semibold text-primary">Rx</span><span className="font-semibold">{prescription.prescriptionNo}</span>{prescription.status === 'SIGNED' ? <LockedBadge /> : null}</div><div className="mt-1 text-xs text-muted-foreground">{new Date(prescription.prescribedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · Dr. {prescription.doctor.name}</div></div><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}>Preview</Button><Button variant="secondary" disabled={pdf.download.isPending} onClick={() => pdf.download.mutate(prescription.id)}><Download className="size-4" />Download PDF</Button><Button variant="secondary" disabled={pdf.print.isPending} onClick={() => pdf.print.mutate(prescription.id)}><Printer className="size-4" />Print</Button>{canCreate ? <Button variant="secondary" onClick={() => onRepeat(prescription)}><Copy className="size-4" />Repeat</Button> : null}</div></div><dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Detail title="Consultation" value={prescription.consultationType || prescription.consultationSummary} /><Detail title="Diagnosis" value={prescription.diagnoses?.join(', ') || prescription.diagnosisSummary} />{prescription.treatments?.length ? <Detail title="Treatment provided" value={prescription.treatments.join(', ')} /> : null}{prescription.suggestedTreatments?.length ? <Detail title="Suggested treatments" value={prescription.suggestedTreatments.join(', ')} /> : null}<Detail title="Follow-up" value={prescription.followUpDate ? `After ${prescription.followUpDays ?? '—'} days · ${format(prescription.followUpDate)}` : undefined} /></dl></div><ol className="divide-y">{prescription.items.map((item, index) => <li key={item.id} className="grid gap-2 p-4 text-sm sm:grid-cols-[28px_1fr]"><span className="font-semibold text-primary">{index + 1}.</span><div><strong>{item.medicineName}{item.strength ? ` · ${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : ''}</strong>{[item.dosage, item.route, item.frequency, item.timing, item.duration].some(Boolean) ? <div className="mt-1">{[item.dosage, item.route, item.frequency, item.timing, item.duration].filter(Boolean).join(' · ')}</div> : null}{item.instructions ? <div className="mt-1 text-muted-foreground">{item.instructions}</div> : null}</div></li>)}</ol></Card>),
+    ...prescriptions.map((prescription) => <Card key={prescription.id} className="overflow-hidden p-0"><div className="border-b bg-muted/30 p-4"><div className="flex flex-wrap justify-between gap-3"><div><div className="flex items-center gap-2"><span className="text-lg font-semibold text-primary">Rx</span><span className="font-semibold">{prescription.prescriptionNo}</span>{prescription.status === 'SIGNED' ? <LockedBadge /> : null}</div><div className="mt-1 text-xs text-muted-foreground">{new Date(prescription.prescribedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · Dr. {prescription.doctor.name}</div></div><div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}>Preview</Button><Button variant="secondary" disabled={pdf.download.isPending} onClick={() => pdf.download.mutate(prescription.id)}><Download className="size-4" />Download PDF</Button><Button variant="secondary" disabled={pdf.print.isPending} onClick={() => pdf.print.mutate(prescription.id)}><Printer className="size-4" />Print</Button>{canCreate ? <Button variant="secondary" onClick={() => onRepeat(prescription)}><Copy className="size-4" />Repeat</Button> : null}</div></div><dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Detail title="Consultation" value={prescription.consultationType || prescription.consultationSummary} /><Detail title="Diagnosis" value={prescription.diagnoses?.join(', ') || prescription.diagnosisSummary} />{prescription.treatments?.length ? <Detail title="Treatment provided" value={prescription.treatments.join(', ')} /> : null}{prescription.suggestedTreatments?.length ? <Detail title="Suggested treatments" value={prescription.suggestedTreatments.join(', ')} /> : null}<Detail title="Follow-up" value={prescription.followUpDate ? `After ${prescription.followUpDays ?? '—'} days · ${format(prescription.followUpDate)}` : undefined} /></dl></div><ol className="divide-y">{prescription.items.map((item, index) => <li key={item.id} className="grid gap-2 p-4 text-sm sm:grid-cols-[28px_1fr]"><span className="font-semibold text-primary">{index + 1}.</span><div><strong>{item.medicineName}</strong>{[item.dosage, item.route, item.frequency, item.duration].some(Boolean) ? <div className="mt-1">{[item.dosage, item.route, item.frequency, item.duration].filter(Boolean).join(' · ').replace(/\n/g, ' · ')}</div> : null}{item.instructions ? <div className="mt-1 text-muted-foreground">{item.instructions}</div> : null}</div></li>)}</ol></Card>),
     ...sessionPrescriptions.map((session) => <Card key={`session-rx-${session.id}`} className="p-4"><div className="font-semibold">Prescription from {label(session.treatmentType)}</div><div className="text-xs text-muted-foreground">{format(session.visitDate)} - {session.doctorConsulted || 'Provider not recorded'}</div><div className="mt-3 space-y-2">{session.prescription?.map((item, index) => <div key={`${session.id}-${index}`} className="rounded bg-muted p-3 text-sm"><strong>{item.medicine}</strong><div>{item.dosage} - {item.frequency} - {item.duration}</div>{item.instructions ? <div className="text-muted-foreground">{item.instructions}</div> : null}</div>)}</div></Card>),
   ];
   return <div className="space-y-4"><Card className="p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Prescription history</h2><p className="text-sm text-muted-foreground">{patient.fullName} · {patient.mobile} · {patient.age ?? 'Age not recorded'} · {patient.sex ? label(patient.sex) : 'Sex not recorded'}</p></div><div className="flex flex-wrap gap-2">{canCreate ? <Button onClick={onCreate}><Plus className="size-4" />New prescription</Button> : null}<Button variant="secondary" onClick={copyPhone}><Copy className="size-4" />{copied ? 'Copied' : 'Copy phone'}</Button></div></div></Card>{items.length ? <div className="space-y-4">{items}</div> : <Card><EmptyState title="No prescriptions issued" description="Records you add will be listed here." /></Card>}</div>;
@@ -719,7 +732,6 @@ function ClinicalComposer({ kind, patient, authorizedDoctors, defaultDoctorId, i
       await apiRequest(`/clinical/patients/${patient.id}/encounters`, { method: 'POST', body: JSON.stringify({ branchId: patient.branchId, doctorId: values.doctorId, type: values.type, visitDate: values.visitDate, chiefComplaint: values.chiefComplaint, diagnosis: values.diagnosis, assessment: values.assessment, treatmentAdvised: values.treatmentAdvised, clinicalNotes: values.clinicalNotes, status: 'DRAFT' }) });
       return null;
     }
-    if (!prescriptionItems.length) throw new Error('Add at least one medicine to the prescription');
     const followUpDays = Number(values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays);
     return apiRequest<{ data: ClinicalPrescription }>(`/clinical/patients/${patient.id}/prescriptions`, {
       method: 'POST',
@@ -748,7 +760,6 @@ function ClinicalComposer({ kind, patient, authorizedDoctors, defaultDoctorId, i
           strength: item.strength || undefined,
           strengthUnit: item.strengthUnit || undefined,
           route: item.route || undefined,
-          timing: item.timing || undefined,
           dosage: item.dosage,
           frequency: item.frequency,
           duration: item.duration,
@@ -769,23 +780,201 @@ function ClinicalComposer({ kind, patient, authorizedDoctors, defaultDoctorId, i
     onSaved();
   } });
   const itemErrors = mutation.error instanceof ApiError ? (mutation.error.issues as { fieldErrors?: { items?: string[] } } | undefined)?.fieldErrors?.items : undefined;
-  return <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4"><Card className={`mx-auto w-full ${kind === 'prescription' ? 'max-w-7xl' : 'max-w-2xl'}`}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{kind === 'prescription' ? 'Clinical prescription' : 'Clinical encounter'}</p><h2 id={titleId} className="text-xl font-semibold">{initialPrescription ? 'Repeat prescription' : `New ${kind}`}</h2><p className="text-sm text-muted-foreground">{patient.fullName} · {patient.patientNo}</p></div><Button variant="ghost" onClick={onClose} aria-label="Close prescription form"><X className="size-4" />Close</Button></div><div className="mt-5 grid gap-4 sm:grid-cols-2">
-    {kind === 'encounter' ? <><Field label="Encounter type"><Select value={String(values.type)} onChange={(event) => set('type', event.target.value)}>{['CONSULTATION', 'VIDEO_CONSULTATION', 'FOLLOW_UP_CONSULTATION', 'PROCEDURE', 'TREATMENT_SESSION', 'REVIEW', 'EMERGENCY_REVIEW', 'OTHER'].map((item) => <option key={item}>{label(item)}</option>)}</Select></Field><Field label="Visit date"><Input type="datetime-local" value={String(values.visitDate)} onChange={(event) => set('visitDate', event.target.value)} /></Field><TextField label="Chief complaint" name="chiefComplaint" values={values} set={set} /><TextField label="Diagnosis" name="diagnosis" values={values} set={set} /><TextField label="Assessment" name="assessment" values={values} set={set} /><TextField label="Treatment advised" name="treatmentAdvised" values={values} set={set} /><Area label="Clinical notes" name="clinicalNotes" values={values} set={set} /></> : <>
-      <div className="sm:col-span-2 rounded-card border bg-muted/20 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Patient details</h3><p className="text-sm text-muted-foreground">Prescription number and authorized doctor are generated when this prescription is issued.</p></div><Button type="button" variant="secondary" onClick={() => navigator.clipboard?.writeText(patient.mobile)}><Copy className="size-4" />Copy phone</Button></div><dl className="mt-3 grid gap-3 sm:grid-cols-4"><Detail title="Name" value={patient.fullName} />{editingDemographics ? <><Field label="Age"><Input type="number" min="1" max="120" step="1" value={age} onChange={(event) => setAge(event.target.value)} aria-invalid={!ageValid} /></Field><Field label="Sex"><Select value={sex} onChange={(event) => setSex(event.target.value)}><option value="">Not recorded</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></Select></Field></> : <><Detail title="Age" value={patient.age != null ? String(patient.age) : 'Not recorded'} /><Detail title="Sex" value={patient.sex ? label(patient.sex) : 'Not recorded'} /></>}<Detail title="Contact" value={patient.mobile} /></dl><div className="mt-3 flex flex-wrap items-center gap-2">{editingDemographics ? <><Button type="button" onClick={() => saveDemographics.mutate()} disabled={!ageValid || saveDemographics.isPending}>{saveDemographics.isPending ? 'Saving...' : 'Save age and sex'}</Button><Button type="button" variant="secondary" disabled={saveDemographics.isPending} onClick={() => { setAge(patient.age == null ? '' : String(patient.age)); setSex(patient.sex ?? ''); saveDemographics.reset(); setEditingDemographics(false); }}>Cancel</Button><span className="text-sm text-muted-foreground">Save or cancel before issuing the prescription.</span></> : <Button type="button" variant="secondary" onClick={() => setEditingDemographics(true)}>Edit age and sex</Button>}</div>{!ageValid ? <p role="alert" className="mt-2 text-sm text-danger">Enter an age from 1 to 120, or leave it blank.</p> : null}{saveDemographics.isError ? <p role="alert" className="mt-2 text-sm text-danger">{saveDemographics.error.message}</p> : null}</div>
-      <Field label="Prescribing doctor"><Select value={String(values.doctorId)} onChange={(event) => set('doctorId', event.target.value)} required><option value="">Choose authorized doctor</option>{authorizedDoctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}</Select></Field><Field label="Prescription date"><Input type="date" value={String(values.prescribedAt)} onChange={(event) => set('prescribedAt', event.target.value)} /></Field><Field label="Consultation / Video Consultation"><Select value={String(values.consultationType)} onChange={(event) => set('consultationType', event.target.value)}><option value="Consultation">Consultation</option><option value="Video Consultation">Video Consultation</option></Select></Field><Field label="Height (optional)"><Input type="number" min="1" step="0.1" value={String(values.height)} onChange={(event) => set('height', event.target.value)} placeholder="cm" /></Field><Field label="Weight (optional)"><Input type="number" min="1" step="0.1" value={String(values.weight)} onChange={(event) => set('weight', event.target.value)} placeholder="kg" /></Field><PrescriptionHistory patient={patient} /><Area label="Consultation notes" name="consultationNotes" values={values} set={set} /><div className="min-w-0 sm:col-span-2"><SuggestionPicker type="DIAGNOSIS" label="Diagnosis" value={diagnoses} onChange={setDiagnoses} placeholder="Search, select multiple, or type a diagnosis" /></div>
-      <fieldset className="space-y-2 sm:col-span-2">
-        <legend className="text-sm font-medium">Print language</legend>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant={printLanguage === 'en' ? 'primary' : 'secondary'} aria-pressed={printLanguage === 'en'} onClick={() => setPrintLanguage('en')}>English</Button>
-          <Button type="button" variant={printLanguage === 'mr' ? 'primary' : 'secondary'} aria-pressed={printLanguage === 'mr'} onClick={() => setPrintLanguage('mr')}><span lang="mr">मराठी</span></Button>
+  const saveError = mutation.isError ? (
+    <p role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
+      {itemErrors?.join(' ') || mutation.error.message}
+    </p>
+  ) : null;
+
+  if (kind === 'encounter') {
+    return (
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4">
+        <Card className="mx-auto w-full max-w-2xl">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">Clinical encounter</p>
+              <h2 id={titleId} className="text-xl font-semibold">New encounter</h2>
+              <p className="text-sm text-muted-foreground">{patient.fullName} · {patient.patientNo}</p>
+            </div>
+            <Button variant="ghost" onClick={onClose} aria-label="Close encounter form"><X className="size-4" />Close</Button>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <Field label="Encounter type"><Select value={String(values.type)} onChange={(event) => set('type', event.target.value)}>{['CONSULTATION', 'VIDEO_CONSULTATION', 'FOLLOW_UP_CONSULTATION', 'PROCEDURE', 'TREATMENT_SESSION', 'REVIEW', 'EMERGENCY_REVIEW', 'OTHER'].map((item) => <option key={item}>{label(item)}</option>)}</Select></Field>
+            <Field label="Visit date"><Input type="datetime-local" value={String(values.visitDate)} onChange={(event) => set('visitDate', event.target.value)} /></Field>
+            <TextField label="Chief complaint" name="chiefComplaint" values={values} set={set} />
+            <TextField label="Diagnosis" name="diagnosis" values={values} set={set} />
+            <TextField label="Assessment" name="assessment" values={values} set={set} />
+            <TextField label="Treatment advised" name="treatmentAdvised" values={values} set={set} />
+            <Area label="Clinical notes" name="clinicalNotes" values={values} set={set} />
+          </div>
+          <div className="mt-5 space-y-3">
+            {saveError}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={onClose}>Cancel</Button>
+              <Button disabled={mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Issuing...' : 'Save'}</Button>
+            </div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const customFollowUp = values.followUpDays === 'custom';
+  const followUpDays = Number(customFollowUp ? values.customFollowUpDays : values.followUpDays);
+  const issueHint = editingDemographics ? 'Save or cancel your patient edits first.'
+    : !values.doctorId ? 'Choose a prescribing doctor to continue.'
+    : catalogueSaving ? 'Saving catalogue changes…' : '';
+  const close = () => { if (!mutation.isPending && !saveDemographics.isPending && !catalogueSaving) onClose(); };
+
+  return (
+    <Dialog open title={initialPrescription ? 'Repeat prescription' : 'New prescription'}
+      description={`${patient.fullName} · ${patient.patientNo}`} onClose={close}
+      className="w-[min(96vw,80rem)]"
+      footer={
+        <div className="w-full space-y-2">
+          {saveError}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {issueHint ? <p role="status" className="text-sm text-muted-foreground">{issueHint}</p> : null}
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={mutation.isPending || saveDemographics.isPending || catalogueSaving} onClick={close}>Cancel</Button>
+              <Button type="button" loading={mutation.isPending} disabled={Boolean(issueHint)} onClick={() => mutation.mutate()}>
+                {mutation.isPending ? 'Issuing…' : 'Issue prescription'}
+              </Button>
+            </div>
+          </div>
         </div>
-        {printLanguage === 'mr' ? <p className="text-sm text-muted-foreground">Standard directions print in Marathi. Enter any custom instructions or notes in Marathi as you want them printed.</p> : null}
-      </fieldset>
-      <PrescriptionMedicines items={prescriptionItems} onChange={setPrescriptionItems} />
-      <SuggestionPicker type="GENERAL_SUGGESTION" label="General suggestions" value={generalSuggestions} onChange={setGeneralSuggestions} placeholder="Regular Exercise, Dietary Modification..." /><SuggestionPicker type="INVESTIGATION" label="Investigations / Advice" value={investigations} onChange={setInvestigations} placeholder="TSH, Hb, Vitamin D3..." /><Area label="Precautions (optional)" name="precautions" values={values} set={set} />
-      <PrescriptionTreatmentPicker branchId={patient.branchId} label="Suggested treatments" value={suggestedTreatments} onChange={setSuggestedTreatments} /><Field label="Follow-up"><Select value={String(values.followUpDays)} onChange={(event) => set('followUpDays', event.target.value)}><option value="">No follow-up</option><option value="30">After 30 days</option><option value="40">After 40 days</option><option value="60">After 60 days</option><option value="90">After 90 days</option><option value="custom">Custom number of days</option></Select></Field>{values.followUpDays === 'custom' ? <Field label="Custom follow-up days"><Input type="number" min="1" value={String(values.customFollowUpDays ?? '')} onChange={(event) => set('customFollowUpDays', event.target.value)} /></Field> : null}<p className="self-end text-sm text-muted-foreground">{Number(values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays) > 0 ? `Follow up after ${values.followUpDays === 'custom' ? values.customFollowUpDays : values.followUpDays} days will be printed and added to reminders.` : 'No follow-up reminder will be created.'}</p>
-    </>}
-  </div>{mutation.isError ? <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{itemErrors?.join(' ') || mutation.error.message}</p> : null}<div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={mutation.isPending || (kind === 'prescription' && (!values.doctorId || !prescriptionItems.length || editingDemographics || catalogueSaving))} onClick={() => mutation.mutate()}>{mutation.isPending ? 'Issuing...' : kind === 'prescription' ? 'Issue prescription' : 'Save'}</Button></div></Card></div>;
+      }
+    >
+      <div className="space-y-4">
+        <section aria-label="Patient details" className="rounded-card border border-border bg-surface-raised p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold">Patient details</h3>
+            {!editingDemographics ? <Button type="button" variant="ghost" onClick={() => setEditingDemographics(true)}>
+              <Pencil className="size-4" aria-hidden />Edit age and sex
+            </Button> : null}
+          </div>
+          <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
+            <PrescriptionDetail title="Name" value={patient.fullName} />
+            <PrescriptionDetail title="Age" value={patient.age} />
+            <PrescriptionDetail title="Sex" value={patient.sex ? label(patient.sex) : undefined} />
+            <PrescriptionDetail title="Marital status" value={patient.maritalStatus} />
+          </dl>
+          {editingDemographics ? (
+            <div className="mt-4 space-y-3 border-t border-border pt-4">
+              <div className="grid items-start gap-3 sm:grid-cols-2">
+                <FormField label="Age" error={ageValid ? undefined : 'Enter an age from 1 to 120.'}>
+                  <Input autoFocus type="number" min="1" max="120" step="1" value={age} onChange={(event) => setAge(event.target.value)} />
+                </FormField>
+                <FormField label="Sex">
+                  <Select value={sex} onChange={(event) => setSex(event.target.value)}>
+                    <option value="">Not recorded</option>
+                    <option value="MALE">Male</option>
+                    <option value="FEMALE">Female</option>
+                    <option value="OTHER">Other</option>
+                  </Select>
+                </FormField>
+              </div>
+              {saveDemographics.isError ? <p role="alert" className="text-sm text-danger">{saveDemographics.error.message}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" disabled={saveDemographics.isPending} onClick={() => {
+                  setAge(patient.age == null ? '' : String(patient.age));
+                  setSex(patient.sex ?? '');
+                  saveDemographics.reset();
+                  setEditingDemographics(false);
+                }}>Cancel edits</Button>
+                <Button type="button" disabled={!ageValid} loading={saveDemographics.isPending} onClick={() => saveDemographics.mutate()}>Save age and sex</Button>
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        {patient.medicalProfile?.criticalAlert ? (
+          <p className="flex items-start gap-2 rounded-control border border-danger/30 bg-danger-soft p-3 text-sm font-semibold text-danger" role="alert">
+            <ShieldAlert className="size-4 shrink-0" aria-hidden />
+            <span className="[overflow-wrap:anywhere]">Critical medical alert{patient.medicalProfile.clinicalAlerts ? ` · ${patient.medicalProfile.clinicalAlerts}` : ''}</span>
+          </p>
+        ) : null}
+        <PrescriptionSection title="Consultation">
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <FormField label="Prescribing doctor">
+              <Select value={String(values.doctorId)} onChange={(event) => set('doctorId', event.target.value)} required>
+                <option value="">Choose authorized doctor</option>
+                {authorizedDoctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
+              </Select>
+            </FormField>
+            <FormField label="Prescription date">
+              <Input type="date" value={String(values.prescribedAt)} onChange={(event) => set('prescribedAt', event.target.value)} />
+            </FormField>
+            <FormField label="Visit type">
+              <Select value={String(values.consultationType)} onChange={(event) => set('consultationType', event.target.value)}>
+                <option value="Consultation">Consultation</option>
+                <option value="Video Consultation">Video consultation</option>
+              </Select>
+            </FormField>
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Height (cm)"><Input type="number" min="1" step="0.1" value={String(values.height)} onChange={(event) => set('height', event.target.value)} /></FormField>
+              <FormField label="Weight (kg)"><Input type="number" min="1" step="0.1" value={String(values.weight)} onChange={(event) => set('weight', event.target.value)} /></FormField>
+            </div>
+          </div>
+          <PrescriptionHistory patient={patient} />
+          <div className="grid items-start gap-3 sm:grid-cols-2">
+            <FormField label="Consultation notes">
+              <Textarea value={String(values.consultationNotes)} onChange={(event) => set('consultationNotes', event.target.value)} />
+            </FormField>
+            <PrescriptionOptionPicker type="DIAGNOSIS" label="Diagnosis" value={diagnoses} onChange={setDiagnoses} />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Print language</p>
+              <SegmentedControl label="Print language" options={[{ label: 'English', value: 'en' }, { label: 'मराठी', value: 'mr' }]} value={printLanguage} onChange={setPrintLanguage} />
+            </div>
+            {printLanguage === 'mr' ? <p className="max-w-md text-sm text-muted-foreground">Write custom directions and notes in Marathi if you want them printed in Marathi.</p> : null}
+          </div>
+        </PrescriptionSection>
+
+        <PrescriptionMedicines items={prescriptionItems} onChange={setPrescriptionItems} />
+
+        <PrescriptionSection title="Treatment and advice">
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <PrescriptionOptionPicker type="GENERAL_SUGGESTION" label="General suggestions" value={generalSuggestions} onChange={setGeneralSuggestions} />
+            <PrescriptionOptionPicker type="INVESTIGATION" label="Investigations / Advice" value={investigations} onChange={setInvestigations} />
+            <PrescriptionOptionPicker type="TREATMENT" branchId={patient.branchId} label="Suggested treatments" value={suggestedTreatments} onChange={setSuggestedTreatments} />
+            <FormField label="Precautions" className="sm:col-span-2 lg:col-span-3">
+              <Textarea value={String(values.precautions)} onChange={(event) => set('precautions', event.target.value)} />
+            </FormField>
+          </div>
+          <div className="grid items-start gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField label="Follow-up">
+              <Select value={String(values.followUpDays)} onChange={(event) => set('followUpDays', event.target.value)}>
+                <option value="">No follow-up</option>
+                <option value="30">After 30 days</option>
+                <option value="40">After 40 days</option>
+                <option value="60">After 60 days</option>
+                <option value="90">After 90 days</option>
+                <option value="custom">Custom number of days</option>
+              </Select>
+            </FormField>
+            {customFollowUp ? <FormField label="Custom follow-up days"><Input type="number" min="1" value={String(values.customFollowUpDays ?? '')} onChange={(event) => set('customFollowUpDays', event.target.value)} /></FormField> : null}
+            {followUpDays > 0 ? <p className="self-end text-sm text-muted-foreground">The follow-up will be printed and added to reminders.</p> : null}
+          </div>
+        </PrescriptionSection>
+      </div>
+    </Dialog>
+  );
+}
+
+function PrescriptionSection({ title, children }: { title: string; children: ReactNode }) {
+  return <section aria-label={title} className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-4">
+    <h3 className="text-base font-semibold">{title}</h3>
+    {children}
+  </section>;
+}
+
+function PrescriptionDetail({ title, value }: { title: string; value?: string | number | null }) {
+  return <div className="min-w-0">
+    <dt className="text-sm text-muted-foreground">{title}</dt>
+    <dd className="font-medium [overflow-wrap:anywhere]">{value?.toString().trim() || 'Not recorded'}</dd>
+  </div>;
 }
 
 function PrescriptionHistory({ patient }: { patient: Patient360 }) {
@@ -800,45 +989,30 @@ function PrescriptionHistory({ patient }: { patient: Patient360 }) {
     ['Smoking', profile?.smokingStatus], ['Alcohol', profile?.alcoholHistory], ['Clinical alerts', profile?.clinicalAlerts],
   ];
   const recorded = fields.filter(([, value]) => value?.trim());
-  return <section className="space-y-3 rounded-card border border-border bg-surface-raised p-4 sm:col-span-2" aria-label="Recorded patient history">
-    <div><h3 className="font-semibold">Recorded patient history</h3><p className="text-sm text-muted-foreground">Medical profile and latest issued prescription, for review while prescribing.</p></div>
-    {profile?.criticalAlert ? <p className="rounded-control bg-danger-soft p-3 text-sm font-semibold text-danger" role="alert">Critical medical alert{profile.clinicalAlerts ? `: ${profile.clinicalAlerts}` : ''}</p> : null}
+  const previousDetails = previous ? ([
+    ['Diagnosis', previous.diagnoses?.join(', ') || previous.diagnosisSummary],
+    ['Treatment provided', previous.treatments?.join(', ')],
+    ['Suggested treatments', previous.suggestedTreatments?.join(', ')],
+    ['Patient history notes', previous.patientHistory],
+    ['Consultation notes', previous.consultationNotes],
+    ['General suggestions', previous.generalSuggestions?.join(', ')],
+    ['Investigations / advice', previous.investigations?.join(', ')],
+    ['Instructions', previous.instructions],
+    ['Precautions', previous.precautions],
+    ['Follow-up', previous.followUpDays ? `After ${previous.followUpDays} days` : undefined],
+  ] as Array<[string, string | null | undefined]>).filter(([, value]) => value?.trim()) : [];
+  return <section className="space-y-3 rounded-card border border-border bg-surface-raised p-4" aria-label="Recorded patient history">
+    <h4 className="text-sm font-semibold">Recorded patient history</h4>
     {recorded.length ? <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{recorded.map(([title, value]) => <div key={title} className="min-w-0"><dt className="text-xs font-semibold text-muted-foreground">{title}</dt><dd className="whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}</dl> : <p className="text-sm text-muted-foreground">{profile ? 'No medical history has been recorded.' : 'Medical profile unavailable.'}</p>}
     <div className="space-y-3 border-t border-border pt-3">
       <h4 className="font-semibold">Latest prescription</h4>
       {previous ? <>
-        <p className="text-sm text-muted-foreground">{new Date(previous.prescribedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · {previous.prescriptionNo} · Dr. {previous.doctor.name}</p>
-        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{([
-          ['Diagnosis', previous.diagnoses?.join(', ') || previous.diagnosisSummary], ['Treatment provided', previous.treatments?.join(', ')], ['Suggested treatments', previous.suggestedTreatments?.join(', ')],
-          ['Patient history notes', previous.patientHistory], ['Consultation notes', previous.consultationNotes],
-          ['General suggestions', previous.generalSuggestions?.join(', ')], ['Investigations / advice', previous.investigations?.join(', ')],
-          ['Instructions', previous.instructions], ['Precautions', previous.precautions],
-          ['Follow-up', previous.followUpDays ? `After ${previous.followUpDays} days` : undefined],
-        ] as Array<[string, string | null | undefined]>).filter(([, value]) => value?.trim()).map(([title, value]) => <div key={title} className="min-w-0"><dt className="text-xs font-semibold text-muted-foreground">{title}</dt><dd className="whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}</dl>
-        <div><p className="text-xs font-semibold text-muted-foreground">Medicines</p><ul className="mt-1 space-y-2">{previous.items.map((item) => <li key={item.id} className="text-sm [overflow-wrap:anywhere]"><span className="font-semibold">{[item.medicineName, item.strength ? `${item.strength}${item.strengthUnit ? ` ${item.strengthUnit}` : ''}` : ''].filter(Boolean).join(' · ')}</span>{[item.dosage, item.route, item.frequency, item.timing, item.duration, item.instructions].filter(Boolean).length ? <div>{[item.dosage, item.route, item.frequency, item.timing, item.duration, item.instructions].filter(Boolean).join(' · ')}</div> : null}</li>)}</ul></div>
+        <p className="text-sm text-muted-foreground">{new Date(previous.prescribedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })} · {previous.prescriptionNo} · {previous.doctor.name}</p>
+        {previousDetails.length ? <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{previousDetails.map(([title, value]) => <div key={title} className="min-w-0"><dt className="text-xs font-semibold text-muted-foreground">{title}</dt><dd className="whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}</dl> : null}
+        {previous.items.length ? <div><p className="text-xs font-semibold text-muted-foreground">Medicines</p><ul className="mt-1 space-y-2">{previous.items.map((item) => <li key={item.id} className="text-sm [overflow-wrap:anywhere]"><span className="font-semibold">{item.medicineName}</span>{[item.dosage, item.route, item.frequency, item.duration, item.instructions].filter(Boolean).length ? <div>{[item.dosage, item.route, item.frequency, item.duration, item.instructions].filter(Boolean).join(' · ').replace(/\n/g, ' · ')}</div> : null}</li>)}</ul></div> : null}
       </> : <p className="text-sm text-muted-foreground">No previous issued prescription.</p>}
     </div>
   </section>;
-}
-
-function SuggestionPicker({ type, label: title, value, onChange, placeholder }: { type: 'DIAGNOSIS' | 'GENERAL_SUGGESTION' | 'INVESTIGATION'; label: string; value: string[]; onChange: (values: string[]) => void; placeholder: string }) {
-  const [search, setSearch] = useState(''); const debounced = useDebouncedValue(search.trim(), 180);
-  const [saveError, setSaveError] = useState('');
-  const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: ['prescription-suggestions', type, debounced], queryFn: () => apiRequest<{ data: PrescriptionSuggestion[] }>(`/clinical/prescription-suggestions?type=${type}&search=${encodeURIComponent(debounced)}`) });
-  const saveSuggestion = useMutation({ mutationFn: (item: string) => apiRequest('/clinical/prescription-suggestions', { method: 'POST', body: JSON.stringify({ type, value: item }) }), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['prescription-suggestions', type] }); } });
-  const add = async (item: string, saved = false) => {
-    const next = item.trim();
-    if (!next || value.some((entry) => entry.toLowerCase() === next.toLowerCase()) || saveSuggestion.isPending) return;
-    setSaveError('');
-    if (!saved) {
-      const entryName = type === 'DIAGNOSIS' ? 'diagnosis' : type === 'INVESTIGATION' ? 'investigation' : 'suggestion';
-      if (next.length < 2 || next.length > 200) { setSaveError(`Enter a ${entryName} between 2 and 200 characters.`); return; }
-      try { await saveSuggestion.mutateAsync(next); } catch { setSaveError(`Could not save this ${entryName}. Please try again.`); return; }
-    }
-    onChange([...value, next]); setSearch('');
-  };
-  return <div className="grid gap-1 text-sm"><span className="font-semibold text-foreground">{title}</span><div className="flex flex-wrap gap-2 rounded-control border border-border bg-surface p-2">{value.map((item) => <span key={item} className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary"><span className="[overflow-wrap:anywhere]">{item}</span><button type="button" disabled={saveSuggestion.isPending} onClick={() => onChange(value.filter((entry) => entry !== item))} aria-label={`Remove ${item}`}><X className="size-3" /></button></span>)}<Input className="min-w-[180px] flex-1 border-0 p-1 shadow-none focus-visible:ring-0" value={search} aria-label={title} onChange={(event) => { setSearch(event.target.value); setSaveError(''); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void add(search); } }} placeholder={placeholder} />{search.trim() ? <div className="relative basis-full"><div className="absolute z-10 mt-1 max-h-44 w-full overflow-y-auto rounded-control border bg-surface p-1 shadow-card">{search.trim() !== debounced || query.isLoading ? <p className="p-2 text-xs text-muted-foreground">Searching...</p> : query.isError ? <p className="p-2 text-xs text-danger">Could not load saved suggestions.</p> : (query.data?.data ?? []).map((suggestion) => <button type="button" key={suggestion.id} className="block w-full rounded px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => void add(suggestion.value, true)}>{suggestion.value}</button>)}<button type="button" className="block w-full rounded border-t border-border px-2 py-2 text-left text-sm text-primary hover:bg-muted" disabled={saveSuggestion.isPending} onClick={() => void add(search)}>{saveSuggestion.isPending ? 'Saving…' : `Add “${search}”`}</button></div></div> : null}</div>{saveError ? <p role="alert" className="text-sm text-danger">{saveError}</p> : null}</div>;
 }
 
 function Field({ label: title, children }: { label: string; children: React.ReactNode }) { return <label className="grid gap-1 text-sm"><span className="font-semibold text-foreground">{title}</span>{children}</label>; }

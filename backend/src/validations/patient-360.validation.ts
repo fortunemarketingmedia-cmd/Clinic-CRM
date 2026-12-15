@@ -89,13 +89,10 @@ const prescriptionItemSchema = z.object({
   route: optionalText, timing: optionalText, instructions: optionalText,
 }).superRefine((item, context) => {
   const form = item.medicineType?.trim().toLowerCase() ?? '';
-  const dose = item.dosage.trim().toLowerCase();
   const route = item.route?.trim().toLowerCase() ?? '';
   const topical = ['cream', 'gel', 'lotion', 'serum', 'shampoo', 'conditioner', 'ointment'].includes(form);
   const oral = ['tablet', 'capsule'].includes(form);
-  const nonSolid = topical || ['syrup', 'injection'].includes(form);
   const conflict = (message: string, path: string) => context.addIssue({ code: 'custom', path: [path], message });
-  if ((form === 'tablet' && /\bcapsules?\b/.test(dose)) || (form === 'capsule' && /\btablets?\b/.test(dose)) || (nonSolid && /\b(?:tablets?|capsules?)\b/.test(dose)) || (oral && (/^apply\b/.test(dose) || /^\d+(?:\.\d+)?\s*ml$/.test(dose)))) conflict('Dose conflicts with medicine type; review both fields.', 'dosage');
   if ((topical && ['oral', 'by mouth', 'intravenous', 'intramuscular'].includes(route)) || (oral && ['intravenous', 'intramuscular'].includes(route)) || (form === 'injection' && ['oral', 'by mouth'].includes(route))) conflict('Route conflicts with medicine type; review both fields.', 'route');
   if ((form === 'tablet' && /^capsules?$/i.test(item.strengthUnit ?? '')) || (form === 'capsule' && /^tablets?$/i.test(item.strengthUnit ?? ''))) conflict('Strength unit conflicts with medicine type; review both fields.', 'strengthUnit');
 });
@@ -111,10 +108,15 @@ export const prescriptionSchema = z.object({
   generalSuggestions: optionalList, investigations: optionalList, instructions: optionalText, precautions: optionalText,
   followUpDays: z.coerce.number().int().positive().max(3650).optional(), followUpDate: clinicDate().optional(),
   status: z.nativeEnum(PrescriptionStatus).refine((value) => value === 'DRAFT', 'New prescriptions must be drafts').default('DRAFT'),
-  items: z.array(prescriptionItemSchema).min(1),
+  items: z.array(prescriptionItemSchema).default([]),
 });
 
-export const prescriptionSuggestionQuerySchema = z.object({ type: z.nativeEnum(PrescriptionSuggestionType).optional(), search: z.string().trim().max(200).optional() });
+export const prescriptionSuggestionQuerySchema = z.object({
+  type: z.nativeEnum(PrescriptionSuggestionType).optional(),
+  search: z.string().trim().max(200).optional(),
+  includeInactive: z.literal('1').optional(),
+}).refine(({ type, includeInactive }) => !includeInactive || Boolean(type), 'Select an option type to include removed entries');
 export const prescriptionSuggestionSchema = z.object({ type: z.nativeEnum(PrescriptionSuggestionType), value: z.string().trim().min(2).max(200) });
+export const prescriptionSuggestionRemoveSchema = prescriptionSuggestionSchema.extend({ active: z.literal(false) });
 
 export const medicineQuerySchema = z.object({ search: z.string().optional() });

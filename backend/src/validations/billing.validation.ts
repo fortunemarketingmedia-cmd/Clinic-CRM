@@ -12,6 +12,7 @@ export const estimateStatusSchema = z.object({ status: z.nativeEnum(EstimateStat
 
 export const invoiceSchema = z.object({
   idempotencyKey: z.string().min(8).max(128).optional(),
+  invoiceDate: clinicDate().optional(),
   patientId: z.string().min(1), branchId: z.string().min(1), dueDate: clinicDate().optional(), validUntil: clinicDate().optional(), notes: z.string().optional(), terms: z.string().optional(), discountReason: z.string().optional(),
   recipientGstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/, 'Enter a valid recipient GSTIN').optional(),
   placeOfSupplyState: z.string().trim().min(2).optional(), placeOfSupplyCode: z.string().regex(/^[0-9]{2}$/).optional(), taxKind: z.enum(['CGST_SGST', 'IGST']).optional(),

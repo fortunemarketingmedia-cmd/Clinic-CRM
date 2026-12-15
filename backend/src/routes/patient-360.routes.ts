@@ -15,6 +15,7 @@ patient360Routes.get('/prescription-test-print', requireRole(Role.ADMIN), (req, 
 patient360Routes.get('/medicines', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listMedicines(req, res).catch(next); });
 patient360Routes.get('/prescription-suggestions', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listPrescriptionSuggestions(req, res).catch(next); });
 patient360Routes.post('/prescription-suggestions', requireRole(...prescribingRoles), (req, res, next) => { patient360Controller.createPrescriptionSuggestion(req, res).catch(next); });
+patient360Routes.patch('/prescription-suggestions', requireRole(...prescribingRoles), (req, res, next) => { patient360Controller.removePrescriptionSuggestion(req, res).catch(next); });
 patient360Routes.get('/templates', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listTemplates(req, res).catch(next); });
 patient360Routes.get('/patients/:patientId/360', (req, res, next) => { patient360Controller.getPatient360(req, res).catch(next); });
 patient360Routes.get('/patients/:patientId/encounters', requireRole(...clinicalRoles), (req, res, next) => { patient360Controller.listEncounters(req, res).catch(next); });

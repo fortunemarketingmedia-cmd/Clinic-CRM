@@ -465,6 +465,7 @@ enum PrescriptionSuggestionType {
   INSTRUCTION
   FREQUENCY
   DURATION
+  DOSE
 }
 
 enum FormType {
@@ -1396,6 +1397,7 @@ model Patient {
   registrationRequestDigest   String?
   registrationOverrides       Json?
   age                         Int?
+  ageRecordedAt               DateTime?                    @db.Date
   sex                         Sex?
   address                     String?
   occupation                  String?
@@ -1772,6 +1774,7 @@ model Prescription {
   encounterId      String?
   doctorId         String
   prescribedAt     DateTime           @default(now())
+  ageAtIssue       Int?
   consultationType String?
   consultationSummary String?
   diagnosisSummary String?

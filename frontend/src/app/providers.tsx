@@ -18,6 +18,7 @@ function relatedQueries(path: string) {
   const resource = path.split('?')[0];
 
   if (resource.startsWith('/billing')) return [...patientQueries, ...dashboardQueries];
+  if (resource === '/clinical/prescription-suggestions') return [['prescription-suggestions']];
   if (resource.startsWith('/records/')) return [['patient-follow-ups'], ...leadQueries, ...appointmentQueries, ...patientQueries, ...patientFileQueries, ...dashboardQueries, ['follow-ups'], ['tasks'], ['notification-follow-ups'], ['notification-tasks'], ['follow-up-worklist'], ['header-reminders']];
   if (resource.startsWith('/leads') || resource.startsWith('/ad-leads')) return [...leadQueries, ...dashboardQueries, ...reminderQueries];
   if (resource.startsWith('/appointments') || resource.startsWith('/waitlist') || resource.startsWith('/front-desk/')) return [...appointmentQueries, ...leadQueries, ...dashboardQueries, ...reminderQueries];

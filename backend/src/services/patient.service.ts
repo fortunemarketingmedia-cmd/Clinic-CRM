@@ -20,6 +20,7 @@ import { validateSubmission, type SnapshotField } from './form-policy.js';
 import { accessService } from './access.service.js';
 import { settingsService } from './settings.service.js';
 import { appointmentRepository } from '../repositories/appointment.repository.js';
+import { patientAge, patientAgeChange } from '../utils/patient-age.js';
 
 function requireBranchForReceptionist(role: Role, branchId?: string) {
   void role;
@@ -106,6 +107,7 @@ export const patientService = {
     const record = await patientRepository.findById(id);
     if (!record) throw new HttpError(404, 'Patient not found');
     const { formSubmissions, registrationOverrides, intakeAttestations, ...patient } = record;
+    patient.age = patientAge(patient);
     if (role && !staffRoles.includes(role)) {
       return { ...patient, medicalProfile: undefined, sessions: undefined, files: undefined };
     }
@@ -231,7 +233,8 @@ export const patientService = {
       });
       if (!existing) throw new HttpError(404, 'Patient not found');
       const { medicalProfile, registrationOverrides, ...details } = input;
-      const demographics = clientProfile ? { ...details, ...profileDemographics(clientProfile) } : details;
+      const submitted = clientProfile ? { ...details, ...profileDemographics(clientProfile) } : details;
+      const demographics = { ...submitted, ...patientAgeChange(submitted, existing) };
       const profile = clientProfile ? profileMedicalFields(clientProfile, existing.medicalProfile) : medicalProfile;
       const branchId = demographics.branchId ?? existing.branchId;
       const transferred = branchId !== existing.branchId;
@@ -250,7 +253,7 @@ export const patientService = {
       const previous: Record<string, unknown> = {};
       const updated: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(demographics) as [keyof typeof demographics, unknown][]) {
-        if (String(value) === String(existing[key])) continue;
+        if (value === undefined || String(value) === String(existing[key])) continue;
         previous[key] = existing[key];
         updated[key] = value;
       }

@@ -5,6 +5,7 @@ import { prisma, type DbTransaction } from '../config/db.js';
 import { normalizeEmail, normalizeMobile } from '../utils/identity.js';
 import { HttpError } from '../utils/http-error.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
+import { patientAge, patientAgeChange, type AgeRecord } from '../utils/patient-age.js';
 
 type PatientInput = {
   personId?: string;
@@ -59,14 +60,18 @@ export const patientRepository = {
           : undefined,
       };
     const [items, total] = await prisma.$transaction([
-      prisma.patient.findMany({ where, select: { id: true, patientNo: true, fullName: true, mobile: true, email: true, age: true, sex: true, status: true, branchId: true, createdAt: true, updatedAt: true, branch: true, lead: { select: { id: true, status: true, source: true, appointmentAt: true } } },
+      prisma.patient.findMany({ where, select: { id: true, patientNo: true, fullName: true, mobile: true, email: true, age: true, ageRecordedAt: true, dateOfBirth: true, sex: true, status: true, branchId: true, createdAt: true, updatedAt: true, branch: true, lead: { select: { id: true, status: true, source: true, appointmentAt: true } } },
       orderBy: search ? [{ fullName: 'asc' }, { createdAt: 'desc' }] : { createdAt: 'desc' },
       skip: (filters.page - 1) * filters.pageSize,
       take: filters.pageSize,
       }),
       prisma.patient.count({ where }),
     ]);
-    return { items, total, page: filters.page, pageSize: filters.pageSize };
+    const now = new Date();
+    return {
+      items: items.map(({ ageRecordedAt, dateOfBirth, ...patient }) => ({ ...patient, age: patientAge({ ...patient, ageRecordedAt, dateOfBirth }, now) })),
+      total, page: filters.page, pageSize: filters.pageSize,
+    };
   },
 
   findById(id: string) {
@@ -135,7 +140,7 @@ export const patientRepository = {
   convertLead(data: PatientInput & { leadId: string; branchId: string; patientNo: string; qrToken: string }) {
     return prisma.$transaction(async (tx) => {
       const patient = await tx.patient.create({
-        data,
+        data: { ...data, ...patientAgeChange(data) },
         include: { branch: true, lead: true, medicalProfile: true },
       });
 
@@ -170,7 +175,7 @@ export const patientRepository = {
           fullName: data.fullName,
           mobile: data.mobile,
           email: data.email,
-          age: data.age,
+          ...patientAgeChange(data),
           dateOfBirth: data.dateOfBirth,
           sex: data.sex,
           address: data.address,
@@ -212,7 +217,7 @@ export const patientRepository = {
         fullName: data.fullName,
         mobile: data.mobile,
         email: data.email,
-        age: data.age,
+        ...patientAgeChange(data),
         dateOfBirth: data.dateOfBirth,
         sex: data.sex,
         address: data.address,
@@ -243,13 +248,15 @@ export const patientRepository = {
     attestation?: IntakeAttestation,
   ) {
     return prisma.$transaction(async (tx) => {
-      if (attestation) {
+      let ageRecord: AgeRecord | undefined;
+      if (attestation || patientData.age !== undefined || patientData.dateOfBirth !== undefined) {
         await tx.$executeRaw`SELECT id FROM "Patient" WHERE "qrToken" = ${qrToken} FOR UPDATE`;
         const current = await tx.patient.findUniqueOrThrow({ where: { qrToken } });
-        if (patientData.mobile && normalizeMobile(patientData.mobile) !== normalizeMobile(current.mobile)) {
+        ageRecord = current;
+        if (attestation && patientData.mobile && normalizeMobile(patientData.mobile) !== normalizeMobile(current.mobile)) {
           await this.assertUniqueContact(tx, { mobile: patientData.mobile, email: current.email }, current.id);
         }
-        if (current.personId) await tx.person.update({
+        if (attestation && current.personId) await tx.person.update({
           where: { id: current.personId },
           data: {
             fullName: patientData.fullName, primaryMobile: patientData.mobile,
@@ -260,7 +267,7 @@ export const patientRepository = {
       }
       const patient = await tx.patient.update({
         where: { qrToken, deletedAt: null },
-        data: { ...patientData, intakeAttestations: attestation ? { create: attestation } : undefined },
+        data: { ...patientData, ...patientAgeChange(patientData, ageRecord), intakeAttestations: attestation ? { create: attestation } : undefined },
       });
 
       await tx.medicalProfile.upsert({

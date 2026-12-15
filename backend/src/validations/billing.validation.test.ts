@@ -30,3 +30,10 @@ test('treatment bill accepts a valid till date separately from payment due date'
   assert.equal(parsed.dueDate?.toISOString().slice(0, 10), '2027-01-31');
   assert.equal(invoiceSchema.safeParse({ ...taxedBill, validUntil: 'not-a-date' }).success, false);
 });
+
+test('a selected bill date is read as clinic time', () => {
+  const parsed = invoiceSchema.parse({ ...taxedBill, invoiceDate: '2026-12-12T00:00' });
+  assert.equal(parsed.invoiceDate?.toISOString(), '2026-12-11T18:30:00.000Z');
+  assert.equal(invoiceSchema.parse(taxedBill).invoiceDate, undefined);
+  assert.equal(invoiceSchema.safeParse({ ...taxedBill, invoiceDate: 'invalid' }).success, false);
+});

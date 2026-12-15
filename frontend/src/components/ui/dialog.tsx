@@ -1,11 +1,11 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-export function Dialog({ open, title, description, onClose, children, footer, className }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string }) {
+export function Dialog({ open, title, description, onClose, children, footer, className, initialFocusRef }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string; initialFocusRef?: RefObject<HTMLElement | null> }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -13,12 +13,24 @@ export function Dialog({ open, title, description, onClose, children, footer, cl
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-    return () => { if (dialog.open) dialog.close(); };
-  }, [open]);
+    if (!open) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    const opener = document.activeElement;
+    if (!dialog.open) dialog.showModal();
+    initialFocusRef?.current?.focus();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [open, initialFocusRef]);
 
-  return <dialog ref={ref} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} className={cn('w-[min(92vw,560px)] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-dialog border border-border bg-surface p-0 text-foreground shadow-popover backdrop:bg-deep/50', className)}>
+  return <dialog ref={ref} aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} onCancel={(event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  }} className={cn('w-[min(92vw,560px)] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-dialog border border-border bg-surface p-0 text-foreground shadow-popover backdrop:bg-deep/50', className)}>
     <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
       <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
         <div><h2 id={titleId} className="text-lg font-semibold tracking-tight">{title}</h2>{description ? <p id={descriptionId} className="mt-1 text-sm text-muted-foreground">{description}</p> : null}</div>

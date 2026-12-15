@@ -162,7 +162,7 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#66883C').text(requestedVersion === 'original' ? 'HISTORICAL BILL AS ISSUED' : requestedVersion ? `HISTORICAL BILL AFTER PAYMENT ${versionAllocations.length}` : 'CURRENT BILL', LEFT, titleY + 27);
   doc.font('Helvetica').fontSize(8.5).fillColor(muted)
     .text('Original bill: ' + invoice.invoiceNo, 318, titleY + 1, { width: 230, align: 'right' })
-    .text('Issued: ' + date(invoice.issuedAt || invoice.invoiceDate), 318, titleY + 16, { width: 230, align: 'right' });
+    .text('Bill date: ' + date(invoice.invoiceDate), 318, titleY + 16, { width: 230, align: 'right' });
   if (history.length) doc.text('Statement as of: ' + paymentDate(history.at(-1)!.at), 318, titleY + 31, { width: 230, align: 'right' });
 
   const patientName = wrap(invoice.recipientName || invoice.patient.fullName, 218, 'Helvetica-Bold', 10.5);

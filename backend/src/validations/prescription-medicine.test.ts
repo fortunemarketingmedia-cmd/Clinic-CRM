@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prescriptionSchema, prescriptionSuggestionSchema } from './patient-360.validation.js';
+import { prescriptionSchema, prescriptionSuggestionQuerySchema, prescriptionSuggestionRemoveSchema, prescriptionSuggestionSchema } from './patient-360.validation.js';
 const make = (item: Record<string, string>) => ({ doctorId: 'doctor', items: [{ medicineName: 'Medicine', ...item }] });
-test('conflicting medicine type, dosage and route are rejected', () => {
-  assert.equal(prescriptionSchema.safeParse(make({ medicineType: 'Cream', dosage: '1 tablet' })).success, false);
-  assert.equal(prescriptionSchema.safeParse(make({ medicineType: 'Capsule', dosage: '1 tablet' })).success, false);
-  assert.equal(prescriptionSchema.safeParse(make({ medicineType: 'Tablet', dosage: 'Apply a thin layer' })).success, false);
-  assert.equal(prescriptionSchema.safeParse(make({ medicineType: 'Tablet', dosage: '5 ml' })).success, false);
+test('dose text is accepted independently of medicine type', () => {
+  const dosage = 'Example instruction\n5 ml';
+  const parsed = prescriptionSchema.parse(make({ medicineType: 'Tablet', dosage }));
+  assert.equal(parsed.items[0].dosage, dosage);
+});
+
+test('conflicting route and strength unit are still rejected', () => {
   assert.equal(prescriptionSchema.safeParse(make({ medicineType: 'Tablet', strengthUnit: 'capsule' })).success, false);
   assert.equal(prescriptionSchema.safeParse(make({ medicineType: 'Lotion', route: 'oral' })).success, false);
 });
@@ -32,4 +34,17 @@ test('prescriptions preserve separate treatment lists and custom medicine direct
   assert.deepEqual(prescriptionSchema.parse(make({})).suggestedTreatments, []);
   assert.equal(prescriptionSuggestionSchema.parse({ type: 'FREQUENCY', value: ' Custom frequency text ' }).value, 'Custom frequency text');
   assert.equal(prescriptionSuggestionSchema.parse({ type: 'DURATION', value: ' Custom duration text ' }).value, 'Custom duration text');
+});
+
+test('prescriptions allow zero medicines and save custom dose options', () => {
+  assert.deepEqual(prescriptionSchema.parse({ doctorId: 'doctor', items: [] }).items, []);
+  assert.deepEqual(prescriptionSchema.parse({ doctorId: 'doctor' }).items, []);
+  assert.equal(prescriptionSuggestionSchema.parse({ type: 'DOSE', value: ' Custom dose ' }).value, 'Custom dose');
+});
+
+test('prescription option removal requires a type and an explicit inactive state', () => {
+  assert.equal(prescriptionSuggestionRemoveSchema.parse({ type: 'DOSE', value: ' 1 tablet ', active: false }).value, '1 tablet');
+  assert.equal(prescriptionSuggestionRemoveSchema.safeParse({ type: 'DOSE', value: '1 tablet', active: true }).success, false);
+  assert.equal(prescriptionSuggestionQuerySchema.safeParse({ includeInactive: '1' }).success, false);
+  assert.equal(prescriptionSuggestionQuerySchema.safeParse({ type: 'TREATMENT', includeInactive: '1' }).success, true);
 });
