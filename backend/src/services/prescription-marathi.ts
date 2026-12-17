@@ -3,6 +3,7 @@ const labels: Record<string, string> = {
   'Prescription date': 'औषधपत्राची तारीख',
   'Patient history': 'रुग्णाचा वैद्यकीय इतिहास',
   'Diagnosis continued': 'निदान पुढे चालू',
+  'Consultation notes': 'सल्लामसलतीच्या नोंदी',
   'Height / Weight': 'उंची / वजन',
   Medicine: 'औषध',
   Route: 'औषध घेण्याचा मार्ग',

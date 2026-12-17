@@ -5,7 +5,7 @@ import { marathiDigits, marathiDirection, marathiLabel } from './prescription-ma
 
 export type PrintPrescription = {
   printLanguage?: string; prescriptionNo: string; prescribedAt: Date; consultationSummary?: string | null;
-  patientHistory?: string | null; diagnosisSummary?: string | null;
+  consultationNotes?: string | null; patientHistory?: string | null; diagnosisSummary?: string | null;
   diagnoses: string[]; treatments: string[]; suggestedTreatments?: string[]; generalSuggestions: string[]; investigations: string[];
   instructions?: string | null; precautions?: string | null; followUpDays?: number | null;
   height?: unknown; weight?: unknown;
@@ -294,6 +294,9 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       ], `${t('Medicine')} ${index + 1}`);
     });
     if (consultationOverflow.length) drawPanel(null, consultationOverflow.map((cell) => [cell]));
+
+    const consultationNotes = p.consultationNotes?.trim();
+    if (consultationNotes) drawPanel(null, [[{ label: 'Consultation notes', value: consultationNotes }]]);
 
     const advice = filledCells([
       { label: 'Treatment provided', value: p.treatments.map(direction).join(', ') },
