@@ -69,6 +69,11 @@ export type ClinicService = {
   resourceType: 'CONSULTATION' | 'TREATMENT_ROOM';
   active: boolean;
 };
+/** A clinic service, or a treatment a doctor saved while prescribing (which has no price or duration). */
+export type CatalogueTreatment = Pick<ClinicService, 'id' | 'branchId' | 'name' | 'category' | 'basePrice' | 'resourceType' | 'active'> & {
+  durationMinutes: number | null;
+  source: 'SERVICE' | 'PRESCRIPTION';
+};
 export type ClinicResource = {
   id: string;
   branchId: string;

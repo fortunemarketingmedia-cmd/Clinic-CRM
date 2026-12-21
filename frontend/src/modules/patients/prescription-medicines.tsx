@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { applicationInstructionPresets, englishDirection, marathiDirection } from '@/lib/prescription-directions';
 import { apiRequest } from '@/services/api';
 import type { PrescriptionItem } from '@/types/clinical';
 import { splitMedicineStrength } from './medicine-strength';
@@ -25,25 +26,8 @@ const directionFields = [
   { field: 'dosage', type: 'DOSE', label: 'Dose / application', defaults: ['1 tablet', '1/2 tablet', '1 capsule', '5 ml', '10 ml', 'Apply a thin layer', 'Apply 2–3 drops', 'One fingertip unit', 'As directed'] },
   { field: 'frequency', type: 'FREQUENCY', label: 'Frequency', defaults: ['Morning', 'Afternoon', 'Evening', 'Night', 'Morning and Afternoon', 'Morning and Night', 'Every 5–6 Hours', 'Every 6 Hours', 'Twice a Week', 'Before Breakfast', 'After Breakfast', 'Before Dinner', 'After Dinner'] },
   { field: 'duration', type: 'DURATION', label: 'Duration', defaults: ['For Today', '3 days', '5 days', '7 days', '10 days', '15 days', '30 days', '40 days', '60 days', '90 days'] },
-  { field: 'instructions', type: 'INSTRUCTION', label: 'Application instructions', defaults: ['Use as face wash', 'Use as shampoo'] },
+  { field: 'instructions', type: 'INSTRUCTION', label: 'Application instructions', defaults: [...applicationInstructionPresets, 'Use as face wash', 'Use as shampoo'] },
 ] as const;
-
-const marathiFrequency = ['सकाळी, दुपारी आणि रात्री'];
-const marathiApplicationInstructions = [
-  'टाळूच्या वरच्या भागावर १ मि.ली. मसाज करून लावणे',
-  'चेहऱ्यावर आणि मानेवर लावणे',
-  'आंघोळीनंतर ३ मिनिटांच्या आत संपूर्ण अंगाला लावणे',
-  'उघड्या अंगाला लावणे',
-  'काळ्या डागांवर लावणे',
-  'पांढऱ्या चट्ट्यांवर लावणे',
-  'केसांना लावणे',
-  'डोक्याला लावून ५ मिनिटांनी धुणे',
-  'रात्री संपूर्ण डोक्याला लावणे',
-  'मानेपासून खाली संपूर्ण अंगाला लावणे',
-  'रॅशवर किंवा चट्ट्यांवर लावणे',
-  'चेहरा न धुता डागांवर १ तास लावणे',
-  'पांढऱ्या चट्ट्यांवर लावून २ मिनिटे कोवळे ऊन दाखवणे',
-];
 
 function newItem(name: string): PrescriptionDraftItem {
   return { draftId: crypto.randomUUID(), medicineName: name, dosage: '', frequency: '', duration: '' };
@@ -57,6 +41,7 @@ export function PrescriptionMedicines({ items, onChange, printLanguage }: {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [editTarget, setEditTarget] = useState<MedicineNameTarget | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const focusDraftId = useRef<string | null>(null);
   const term = search.trim();
   const debounced = useDebouncedValue(term, 180);
@@ -69,15 +54,9 @@ export function PrescriptionMedicines({ items, onChange, printLanguage }: {
   const searching = term !== debounced || query.isFetching;
   const exactMatches = medicines.filter((medicine) => medicine.name.trim().toLowerCase() === term.toLowerCase());
   const canAddNew = term.length >= 2 && !searching && query.isSuccess && exactMatches.length === 0;
-  const fields = directionFields.map((field) => {
-    if (printLanguage !== 'mr') return field;
-    if (field.field === 'frequency') return { ...field, defaults: [...marathiFrequency, ...field.defaults] };
-    if (field.field === 'instructions') return { ...field, defaults: [...marathiApplicationInstructions, ...field.defaults] };
-    return field;
-  });
 
   function addItem(item: PrescriptionDraftItem) {
-    focusDraftId.current = item.draftId;
+    searchInput.current?.focus({ preventScroll: true });
     onChange((current) => [...current, item]);
     setSearch('');
   }
@@ -123,7 +102,7 @@ export function PrescriptionMedicines({ items, onChange, printLanguage }: {
       <FormField label="Medicine name">
         <div className="relative">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
-          <Input className="pl-9" value={search} maxLength={160} autoComplete="off" onChange={(event) => setSearch(event.target.value)}
+          <Input ref={searchInput} className="pl-9" value={search} maxLength={160} autoComplete="off" onChange={(event) => setSearch(event.target.value)}
             placeholder="Search or add a medicine" onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
               if (event.key === 'Escape' && search) {
@@ -165,7 +144,7 @@ export function PrescriptionMedicines({ items, onChange, printLanguage }: {
             ref={(button) => {
               if (button && focusDraftId.current === item.draftId) {
                 focusDraftId.current = null;
-                button.focus();
+                button.focus({ preventScroll: true });
               }
             }}
             onClick={() => editItem(item)} aria-label={`Edit prescription medicine ${item.medicineName}`}>
@@ -174,8 +153,10 @@ export function PrescriptionMedicines({ items, onChange, printLanguage }: {
           <Button type="button" variant="ghost" className="size-10 shrink-0 p-0 text-danger hover:text-danger" onClick={() => onChange((current) => current.filter((entry) => entry.draftId !== item.draftId))} aria-label={`Remove ${item.medicineName}`}><Trash2 className="size-4" aria-hidden /></Button>
         </div>
         <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
-          {fields.map(({ field, type, label, defaults }) => (
-            <PrescriptionOptionPicker key={field} type={type} label={label} defaults={defaults}
+          {directionFields.map(({ field, type, label, defaults }) => (
+            <PrescriptionOptionPicker key={field} type={type} label={label}
+              defaults={defaults} canonicalName={englishDirection}
+              displayName={printLanguage === 'mr' ? marathiDirection : englishDirection}
               value={item[field]?.split('\n').map((entry) => entry.trim()).filter(Boolean) ?? []}
               onChange={(entries) => update(item.draftId, field, entries)} />
           ))}

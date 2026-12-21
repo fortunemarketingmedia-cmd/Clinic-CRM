@@ -14,6 +14,13 @@ import { clinicDate } from '../utils/clinic-time.js';
 const optionalText = z.string().trim().optional();
 
 export const clinicalListQuerySchema = z.object({ branchId: z.string().optional(), date: clinicDate().optional() });
+export const treatmentCatalogueQuerySchema = z.object({ branchId: z.string().trim().min(1).optional() });
+export const patientTreatmentQuerySchema = treatmentCatalogueQuerySchema.extend({
+  view: z.enum(['ongoing', 'history']).default('ongoing'),
+  search: z.string().trim().max(200).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
 
 export const encounterSchema = z.object({
   appointmentId: z.string().optional(), branchId: z.string().min(1), doctorId: z.string().min(1), therapistId: z.string().optional(),

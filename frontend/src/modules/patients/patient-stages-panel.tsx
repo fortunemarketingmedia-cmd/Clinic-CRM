@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Eraser, Eye, Plus, Undo2, X, Zap } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,8 +42,7 @@ const toDateInput = (value: Date) => `${value.getFullYear()}-${String(value.getM
 const sittingOrder = (a: ProcedureSession, b: ProcedureSession) => (a.sittingNumber ?? 0) - (b.sittingNumber ?? 0) || +new Date(a.performedAt ?? a.createdAt) - +new Date(b.performedAt ?? b.createdAt);
 
 /** Sitting sheets for one treatment. Recording is unlocked only once the treatment's consent is signed. */
-export function CourseSittings({ patient, course, canRecord, hasConsent }: { patient: Patient360; course: string; canRecord: boolean; hasConsent: boolean }) {
-  const sessions = useMemo(() => (patient.procedureSessions ?? []).filter((session) => session.status !== 'CANCELLED'), [patient.procedureSessions]);
+export function CourseSittings({ patient, course, sessions, canRecord, hasConsent }: { patient: Patient360; course: string; sessions: ProcedureSession[]; canRecord: boolean; hasConsent: boolean }) {
   const [recording, setRecording] = useState<{ course: string; chart: ChartType; sitting: number } | null>(null);
   const [editing, setEditing] = useState<ProcedureSession | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -97,7 +96,7 @@ export function CourseSittings({ patient, course, canRecord, hasConsent }: { pat
         {canStart ? <Button type="button" onClick={() => setRecording({ course, chart: chartType, sitting: nextSitting })}><Plus className="size-4" />Record sitting {nextSitting}</Button> : null}
       </div>
     </div>
-    {!hasConsent ? <div className="flex items-start gap-3 rounded-dialog border border-warning/30 bg-warning-soft p-4 text-sm text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><p><b>Consent required.</b> Sittings can be recorded once the informed consent for this treatment is signed by the patient and the doctor.</p></div> : null}
+    {canRecord && !hasConsent ? <div className="flex items-start gap-3 rounded-dialog border border-warning/30 bg-warning-soft p-4 text-sm text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><p><b>Consent required.</b> Sittings can be recorded once the informed consent for this treatment is signed by the patient and the doctor.</p></div> : null}
     {sittingCount ? <div ref={track} id={trackId} role="region" aria-label="Recorded sittings" tabIndex={sittingCount > 1 ? 0 : undefined}
       onScroll={updateScroll}
       className={cn('relative grid min-w-0 grid-flow-col snap-x snap-mandatory items-start gap-4 overflow-x-auto scroll-smooth rounded-dialog pb-3 motion-reduce:scroll-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
@@ -125,7 +124,7 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
         <h5 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{session.sittingName || `${chartLabels[chart]} sitting`}</h5>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{formatDay(session.performedAt ?? session.createdAt)} · {session.practitioner.name}</p>
       </div>
-      <StatusBadge tone={session.status === 'COMPLETED' ? 'success' : session.status === 'PLANNED' ? 'warning' : 'info'}>
+      <StatusBadge tone={session.status === 'COMPLETED' ? 'success' : session.status === 'CANCELLED' ? 'neutral' : session.status === 'PLANNED' ? 'warning' : 'info'}>
         {session.status.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase())}
       </StatusBadge>
     </div>
@@ -140,7 +139,7 @@ function SittingCard({ session, fallbackChart, canEdit, onEdit, onDeleted }: { s
     </dl>
     {areas.length ? <ul aria-label="Treatment areas" className="mt-3 flex flex-wrap gap-2">{areas.map((area) => <li key={area} className="rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary">{treatmentAreaLabels[area]}</li>)}</ul> : null}
     {details.length ? <p className="mt-3 whitespace-pre-wrap border-t border-border pt-3 text-sm leading-relaxed [overflow-wrap:anywhere]">{details.join(' · ')}</p> : null}
-    <div className="mt-4 flex flex-wrap gap-2"><SittingPreviewButton session={session} fallbackChart={chart} />{canEdit ? <EditButton onClick={onEdit} /> : null}<DeleteRecordButton kind="sitting" buttonLabel="Delete Sitting" id={session.id} what="treatment sitting" name={`${session.sittingName || `${chartLabels[chart]} sitting`} · Sitting ${session.sittingNumber ?? '—'} · ${formatDay(session.performedAt ?? session.createdAt)}`} warning={session.packageId ? 'This sitting was counted against a package; the package session is given back.' : undefined} onDeleted={onDeleted} /></div>
+    <div className="mt-4 flex flex-wrap gap-2"><SittingPreviewButton session={session} fallbackChart={chart} />{canEdit ? <><EditButton onClick={onEdit} /><DeleteRecordButton kind="sitting" buttonLabel="Delete Sitting" id={session.id} what="treatment sitting" name={`${session.sittingName || `${chartLabels[chart]} sitting`} · Sitting ${session.sittingNumber ?? '—'} · ${formatDay(session.performedAt ?? session.createdAt)}`} warning={session.packageId ? 'This sitting was counted against a package; the package session is given back.' : undefined} onDeleted={onDeleted} /></> : null}</div>
   </article>;
 }
 

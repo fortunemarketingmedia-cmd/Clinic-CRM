@@ -110,6 +110,16 @@ test('treatment visibility uses the existing clinical role boundary', async (t) 
   assert.equal((await request('DEVELOPER', path, 'PATCH')).status, 403);
 });
 
+test('the treatments workspace uses the existing clinical role boundary', async (t) => {
+  t.mock.method(patient360Controller, 'listTreatments', async (_req: Request, res: Response) => res.json({ data: [] }));
+  t.mock.method(patient360Controller, 'listTreatmentCatalogue', async (_req: Request, res: Response) => res.json({ data: [] }));
+  for (const path of ['/api/clinical/treatments', '/api/clinical/treatments?view=history', '/api/clinical/treatment-catalogue']) {
+    assert.equal((await request('ADMIN', path)).status, 200);
+    assert.equal((await request('RECEPTIONIST', path)).status, 200);
+    assert.equal((await request('DEVELOPER', path)).status, 403);
+  }
+});
+
 test('prescription alignment test print is available only to administrators', async () => {
   const path = '/api/clinical/prescription-test-print?x=1&y=-1';
   assert.equal((await request('RECEPTIONIST', path)).status, 403);

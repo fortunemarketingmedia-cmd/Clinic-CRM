@@ -136,13 +136,14 @@ export const patient360Repository = {
       if (Boolean(existing) === removed) return;
 
       if (removed) {
-        const [sitting, consent, service] = await Promise.all([
+        const [sitting, consent, service, saved] = await Promise.all([
           tx.procedureSession.findFirst({ where: { patientId, procedureName: treatmentName, status: { not: 'CANCELLED' } }, select: { id: true } }),
           tx.consentRecord.findFirst({ where: { patientId, treatmentName }, select: { id: true } }),
           tx.clinicService.findFirst({ where: { name: treatmentName, resourceType: 'TREATMENT_ROOM', active: true,
             OR: [{ branchId: null }, { branchId: patient.branchId }] }, select: { id: true } }),
+          tx.prescriptionSuggestion.findFirst({ where: { type: 'TREATMENT', active: true, value: treatmentName }, select: { id: true } }),
         ]);
-        if (!sitting && !consent && !service) throw new HttpError(404, 'Treatment not found for this patient');
+        if (!sitting && !consent && !service && !saved) throw new HttpError(404, 'Treatment not found for this patient');
         await tx.patientTreatmentRemoval.create({ data: key });
       } else {
         await tx.patientTreatmentRemoval.delete({ where: { patientId_treatmentName: key } });
@@ -201,6 +202,9 @@ export const patient360Repository = {
       orderBy: { value: 'asc' },
       take: includeInactive || type === 'INSTRUCTION' ? undefined : 100,
     });
+  },
+  listSavedTreatments() {
+    return prisma.prescriptionSuggestion.findMany({ where: { type: 'TREATMENT', active: true }, select: { id: true, value: true }, orderBy: { createdAt: 'asc' } });
   },
   upsertPrescriptionSuggestion(type: PrescriptionSuggestionType, value: string, createdById: string, active = true) {
     return prisma.$transaction(async (tx) => {

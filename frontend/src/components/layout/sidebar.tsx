@@ -4,6 +4,7 @@ import {
   BarChart3,
   CalendarDays,
   ClipboardCheck,
+  ClipboardList,
   Columns3,
   LayoutDashboard,
   ListTodo,
@@ -44,6 +45,7 @@ export const navigationSections = [
     label: 'Front Desk',
     items: [
       { label: 'Appointments', icon: CalendarDays, href: '/appointments', roles: allOperational },
+      { label: 'Treatments', icon: ClipboardList, href: '/treatments', roles: allOperational },
       { label: 'Schedules & Rooms', icon: Stethoscope, href: '/schedules', roles: allOperational },
     ],
   },

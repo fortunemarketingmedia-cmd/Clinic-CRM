@@ -18,7 +18,7 @@ import { filterAndRankSearch } from '@/lib/search';
 import { consentKeysForTreatment, generalConsentKey, parseConsentText } from '@/lib/treatment-consents';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
-import type { ClinicService } from '@/types/appointment';
+import type { CatalogueTreatment } from '@/types/appointment';
 import type { Patient360 } from '@/types/clinical';
 import type { ConsentRecord, ConsentTemplate } from '@/types/forms';
 import type { StaffMember } from '@/types/front-desk';
@@ -49,33 +49,44 @@ type ConsentStep = 'SIGNED' | 'PENDING' | 'REQUIRED';
  * One workspace per patient treatment: choose the treatment, complete its informed consent (the doctor's signature is
  * applied automatically), then record sittings. Sittings stay locked until the consent is signed.
  */
-export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient360; canRecord: boolean }) {
+export function PatientTreatmentPanel({ patient, canRecord, initialCourse = '', startTreatment = false, history = false }: {
+  patient: Patient360;
+  canRecord: boolean;
+  initialCourse?: string;
+  startTreatment?: boolean;
+  history?: boolean;
+}) {
   const client = useQueryClient();
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(startTreatment && canRecord);
   const [extraCourses, setExtraCourses] = useState<string[]>([]);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(initialCourse);
   const [consentFor, setConsentFor] = useState('');
   const [viewing, setViewing] = useState<ConsentRecord | null>(null);
   const [completing, setCompleting] = useState<ConsentRecord | null>(null);
 
-  const servicesQuery = useQuery({ queryKey: ['patient-treatment-services', patient.branchId], queryFn: () => apiRequest<{ data: ClinicService[] }>(`/front-desk/services?branchId=${encodeURIComponent(patient.branchId)}`) });
+  const servicesQuery = useQuery({ queryKey: ['treatment-catalogue', patient.branchId], queryFn: () => apiRequest<{ data: CatalogueTreatment[] }>(`/clinical/treatment-catalogue?branchId=${encodeURIComponent(patient.branchId)}`) });
   const templatesQuery = useQuery({ queryKey: ['patient-consent-templates', patient.branchId], queryFn: () => apiRequest<{ data: ConsentTemplate[] }>(`/consents/templates?branchId=${encodeURIComponent(patient.branchId)}`) });
   const recordsQuery = usePatientConsents(patient.id);
 
   const treatments = useMemo(() => (servicesQuery.data?.data ?? [])
-    .filter((service) => service.active && service.resourceType === 'TREATMENT_ROOM')
+    .filter((service) => service.active)
     .sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '') || a.name.localeCompare(b.name)), [servicesQuery.data?.data]);
   const templatesByKey = useMemo(() => new Map((templatesQuery.data?.data ?? []).filter((template) => template.status === 'PUBLISHED').map((template) => [template.key, template])), [templatesQuery.data?.data]);
   const procedureRecords = useMemo(() => (recordsQuery.data?.data ?? []).filter(isTreatmentConsent), [recordsQuery.data?.data]);
-  const sessions = useMemo(() => (patient.procedureSessions ?? []).filter((session) => session.status !== 'CANCELLED'), [patient.procedureSessions]);
-
   const removedNames = useMemo(() => new Set(patient.removedTreatmentNames), [patient.removedTreatmentNames]);
+  const inactivePatient = Boolean(patient.status && patient.status !== 'ACTIVE');
+  const sessions = useMemo(() => (patient.procedureSessions ?? []).filter((session) => history
+    ? inactivePatient || removedNames.has(session.procedureName) || session.status === 'COMPLETED' || session.status === 'CANCELLED'
+    : session.status !== 'CANCELLED'), [patient.procedureSessions, history, inactivePatient, removedNames]);
+  const recordedCourseNames = useMemo(() => new Set(sessions.map((session) => session.procedureName)), [sessions]);
   const courses = useMemo(() => [...new Set([
-    ...sessions.map((session) => session.procedureName),
+    ...recordedCourseNames,
     ...procedureRecords.map((record) => record.treatmentName).filter((name): name is string => Boolean(name)),
     ...extraCourses,
-  ])].filter((name) => !removedNames.has(name)), [sessions, procedureRecords, extraCourses, removedNames]);
+  ])].filter((name) => history
+    ? inactivePatient || removedNames.has(name) || recordedCourseNames.has(name)
+    : !removedNames.has(name)), [recordedCourseNames, procedureRecords, extraCourses, removedNames, history, inactivePatient]);
   const course = courses.includes(selected) ? selected : courses[0] ?? '';
   const stepOf = (name: string): ConsentStep => {
     const own = procedureRecords.filter((record) => record.treatmentName === name);
@@ -128,22 +139,22 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-xl font-semibold">Treatment plan</h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Choose a treatment, sign its informed consent, then record the sittings — all in one place for {patient.fullName}.</p>
+        <h2 className="text-xl font-semibold">{history ? 'Treatment history' : 'Treatment plan'}</h2>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{history ? 'Review past treatments, consents and sitting records.' : `Manage consent and sittings for ${patient.fullName}.`}</p>
       </div>
       {canRecord ? <Button type="button" onClick={() => setCatalogOpen(true)}><Plus className="size-4" />Add treatment</Button> : null}
     </div>
 
     {visibility.isError && !deleting ? <p role="alert" className="text-sm text-danger">{visibility.error.message}</p> : null}
 
-    {!courses.length ? <Card className="grid min-h-56 place-items-center border-dashed text-center">
-      <div><FileSignature className="mx-auto size-9 text-primary" aria-hidden /><h3 className="mt-3 font-semibold">No treatment started yet</h3><p className="mt-1 max-w-md text-sm text-muted-foreground">Use “Add treatment” to choose a service. Its consent form opens next, and sittings unlock once it is signed.</p></div>
+    {!courses.length ? <Card className="grid place-items-center border-dashed text-center">
+      <div><FileSignature className="mx-auto size-9 text-primary" aria-hidden /><h3 className="mt-3 font-semibold">{history ? 'No past treatments recorded' : 'No treatment started yet'}</h3>{canRecord ? <p className="mt-1 max-w-md text-sm text-muted-foreground">Use “Add treatment” to choose a service. Its consent form opens next, and sittings unlock once it is signed.</p> : null}</div>
     </Card> : <div className="min-w-0 space-y-4">
       <ul className="flex gap-3 overflow-x-auto p-1 pb-2" aria-label="Treatments">
         {courses.map((name) => {
           const state = stepOf(name);
           return <li key={name} className="w-56 max-w-[80%] shrink-0">
-            <button type="button" onClick={() => setSelected(name)} aria-current={name === course} className={cn('h-full w-full rounded-dialog border bg-surface p-3.5 text-left shadow-card transition-colors', name === course ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border hover:border-primary/40')}>
+            <button type="button" onClick={() => setSelected(name)} aria-current={name === course} className={cn('w-full rounded-dialog border bg-surface p-3.5 text-left shadow-card transition-colors', name === course ? 'border-primary bg-primary-soft ring-1 ring-primary' : 'border-border hover:border-primary/40')}>
               <div className="text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{name}</div>
               <div className="mt-2 flex flex-wrap items-center gap-2"><StatusBadge tone={consentTone(state)}>{consentLabel(state)}</StatusBadge><span className="text-xs text-muted-foreground">{sittingCount(name)} sitting{sittingCount(name) === 1 ? '' : 's'}</span></div>
             </button>
@@ -153,7 +164,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
 
       <Card className="space-y-6 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h3 className={patientSectionHeading}>{course}</h3><p className="text-sm text-muted-foreground">{[service?.category, service ? `${service.durationMinutes} min` : null, service?.basePrice != null ? `₹${Number(service.basePrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ') || 'Treatment details'}</p></div>
+          <div><h3 className={patientSectionHeading}>{course}</h3><p className="text-sm text-muted-foreground">{[service?.category, service?.durationMinutes ? `${service.durationMinutes} min` : null, service?.basePrice != null ? `₹${Number(service.basePrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ') || 'Treatment details'}</p></div>
           <div className="flex flex-wrap items-center gap-3">
             <ol className="flex items-center gap-2 text-xs font-medium" aria-label="Progress">
               <li className="flex items-center gap-1.5 text-success"><CheckCircle2 className="size-4" aria-hidden />Chosen</li>
@@ -174,7 +185,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
             <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-card bg-success-soft text-success"><ShieldCheck className="size-5" aria-hidden /></span><div><div className="flex flex-wrap items-center gap-2"><h4 className="text-base font-semibold">Informed consent</h4><StatusBadge tone={consentTone(step)}>{consentLabel(step)}</StatusBadge></div><div className="mt-1 text-sm leading-relaxed text-muted-foreground">{step === 'SIGNED' && signedRecord ? `Signed ${formatDateTime(signedRecord.signedAt)}${signedRecord.doctorName ? ` · ${signedRecord.doctorName}` : ''}` : step === 'PENDING' ? 'Patient has signed. The doctor’s signature completes the form.' : 'Required before the first sitting.'}</div></div></div>
             <div className="flex flex-wrap gap-2">
               {step === 'SIGNED' && signedRecord ? <Button type="button" variant="secondary" onClick={() => setViewing(signedRecord)}><Eye className="size-4" />View consent</Button> : null}
-              {step === 'PENDING' && pendingRecord ? <Button type="button" onClick={() => setCompleting(pendingRecord)}><PenLine className="size-4" />Apply doctor signature</Button> : null}
+              {step === 'PENDING' && pendingRecord && canRecord ? <Button type="button" onClick={() => setCompleting(pendingRecord)}><PenLine className="size-4" />Apply doctor signature</Button> : null}
               {step === 'REQUIRED' && canRecord && service ? <Button type="button" onClick={() => setConsentFor(course)}><FileSignature className="size-4" />Open consent form</Button> : null}
               {step === 'REQUIRED' && canRecord && !service ? <span className="text-xs text-muted-foreground">This treatment is no longer in the service list.</span> : null}
             </div>
@@ -182,7 +193,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
           {courseRecords.length > 1 || (courseRecords.length === 1 && step !== 'SIGNED') ? <ul className="mt-3 divide-y divide-border rounded-card border border-border bg-surface text-sm">{courseRecords.map((record) => <li key={record.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"><span className="flex items-center gap-2"><ConsentStatusChip status={record.status} /><span className="text-xs text-muted-foreground">{record.template.name} · v{record.templateVersion} · {formatDateTime(record.signedAt)}</span></span><Button type="button" variant="ghost" className="h-8 px-3 text-xs" onClick={() => setViewing(record)}>View</Button></li>)}</ul> : null}
         </section>
 
-        <CourseSittings key={course} patient={patient} course={course} canRecord={canRecord} hasConsent={step === 'SIGNED'} />
+        <CourseSittings key={course} patient={patient} course={course} sessions={sessions} canRecord={canRecord} hasConsent={step === 'SIGNED'} />
       </Card>
     </div>}
 
@@ -205,7 +216,7 @@ export function PatientTreatmentPanel({ patient, canRecord }: { patient: Patient
 }
 
 /** Searchable, paged catalogue of treatment services. Picking one starts its consent. */
-function TreatmentCatalog({ treatments, loading, error, templatesByKey, signedNames, onPick, onClose }: { treatments: ClinicService[]; loading: boolean; error?: string; templatesByKey: Map<string, ConsentTemplate>; signedNames: Set<string>; onPick: (name: string) => void; onClose: () => void }) {
+function TreatmentCatalog({ treatments, loading, error, templatesByKey, signedNames, onPick, onClose }: { treatments: CatalogueTreatment[]; loading: boolean; error?: string; templatesByKey: Map<string, ConsentTemplate>; signedNames: Set<string>; onPick: (name: string) => void; onClose: () => void }) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [page, setPage] = useState(1);
@@ -247,7 +258,7 @@ function TreatmentCatalog({ treatments, loading, error, templatesByKey, signedNa
             const forms = consentKeysForTreatment(service.name).map((key) => templatesByKey.get(key)).filter((template): template is ConsentTemplate => Boolean(template));
             return <li key={service.id}><button type="button" onClick={() => onPick(service.name)} className="group flex w-full items-center gap-3 rounded-dialog border border-border bg-surface p-3 text-left transition-colors hover:border-primary/50 hover:bg-primary-soft/40">
               <span className="grid size-9 shrink-0 place-items-center rounded-card bg-primary-soft text-primary"><FileSignature className="size-4" aria-hidden /></span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{service.name}</span><span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><Clock3 className="size-3" aria-hidden />{service.durationMinutes} min</span>{service.basePrice != null ? <span>₹{Number(service.basePrice).toLocaleString('en-IN')}</span> : null}{forms[0] ? <span className="truncate">{shortFormName(forms[0])}</span> : null}</span></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-medium [overflow-wrap:anywhere]">{service.name}</span><span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">{service.durationMinutes ? <span className="inline-flex items-center gap-1"><Clock3 className="size-3" aria-hidden />{service.durationMinutes} min</span> : <span>Added from prescription</span>}{service.basePrice != null ? <span>₹{Number(service.basePrice).toLocaleString('en-IN')}</span> : null}{forms[0] ? <span className="truncate">{shortFormName(forms[0])}</span> : null}</span></span>
               {signedNames.has(service.name) ? <StatusBadge tone="success" className="hidden shrink-0 sm:inline-flex">Consent on file</StatusBadge> : null}
               <ChevronRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden />
             </button></li>;
@@ -262,7 +273,7 @@ function TreatmentCatalog({ treatments, loading, error, templatesByKey, signedNa
   </div>, document.body);
 }
 
-function ConsentDrawer({ patient, service, templatesByKey, templatesLoading, records, onClose }: { patient: Patient360; service: ClinicService; templatesByKey: Map<string, ConsentTemplate>; templatesLoading: boolean; records: ConsentRecord[]; onClose: () => void }) {
+function ConsentDrawer({ patient, service, templatesByKey, templatesLoading, records, onClose }: { patient: Patient360; service: CatalogueTreatment; templatesByKey: Map<string, ConsentTemplate>; templatesLoading: boolean; records: ConsentRecord[]; onClose: () => void }) {
   const keys = consentKeysForTreatment(service.name);
   const forms = keys.map((key) => templatesByKey.get(key)).filter((template): template is ConsentTemplate => Boolean(template));
   const missing = !templatesLoading && forms.length < keys.length;
@@ -283,7 +294,7 @@ function ConsentDrawer({ patient, service, templatesByKey, templatesLoading, rec
     <div className="relative flex h-full w-full max-w-[860px] flex-col bg-background shadow-popover animate-drawer-in">
       <header className="flex items-start justify-between gap-3 border-b bg-surface px-5 py-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">{service.category || 'Treatment'} · {service.durationMinutes} min</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">{[service.category || 'Treatment', service.durationMinutes ? `${service.durationMinutes} min` : null].filter(Boolean).join(' · ')}</p>
           <h2 className="mt-0.5 truncate text-lg font-semibold">{service.name}</h2>
           {forms.length > 1 ? <p className="mt-0.5 text-xs text-muted-foreground">This treatment combines procedures — {forms.length} consent forms are required.</p> : null}
         </div>
@@ -314,7 +325,7 @@ function ConsentDrawer({ patient, service, templatesByKey, templatesLoading, rec
   </div>, document.body);
 }
 
-function ConsentForm({ patient, service, template, previous, signedRecord, nextLabel, onSigned, onNext, onDone }: { patient: Patient360; service: ClinicService; template: ConsentTemplate; previous?: ConsentRecord; signedRecord?: ConsentRecord; nextLabel?: string; onSigned: (record: ConsentRecord) => void; onNext: () => void; onDone: () => void }) {
+function ConsentForm({ patient, service, template, previous, signedRecord, nextLabel, onSigned, onNext, onDone }: { patient: Patient360; service: CatalogueTreatment; template: ConsentTemplate; previous?: ConsentRecord; signedRecord?: ConsentRecord; nextLabel?: string; onSigned: (record: ConsentRecord) => void; onNext: () => void; onDone: () => void }) {
   const client = useQueryClient();
   const { session } = useSessionStore();
   // A treatment that already has a signed consent opens on that signed form; staff can still start a new one.
@@ -439,7 +450,7 @@ function ConsentForm({ patient, service, template, previous, signedRecord, nextL
   </div>;
 }
 
-function ConsentShareLink({ patient, service, template, appointmentId }: { patient: Patient360; service: ClinicService; template: ConsentTemplate; appointmentId?: string }) {
+function ConsentShareLink({ patient, service, template, appointmentId }: { patient: Patient360; service: CatalogueTreatment; template: ConsentTemplate; appointmentId?: string }) {
   const [copied, setCopied] = useState(false);
   const [share, setShare] = useState<{ invitationId: string; url: string; expiresAt: string } | null>(null);
   const invitation = useMutation({ mutationFn: () => apiRequest<{ data: { invitationId: string; url: string; expiresAt: string } }>('/consents/invitations', { method: 'POST', body: JSON.stringify({ templateId: template.id, patientId: patient.id, appointmentId, treatmentName: service.name }) }), onSuccess: (result) => setShare(result.data) });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { renderPrescription } from './prescription-letterhead.js';
-import { marathiDirection } from './prescription-marathi.js';
+import { applicationInstructionPresets, englishDirection, marathiDirection } from '../shared/prescription-directions.js';
 const medicine = { medicineName: 'Example medicine', medicineType: null, dosage: 'Apply', frequency: 'Daily', duration: '7 days', instructions: null };
 const sample = { prescriptionNo: 'RX-TEST', prescribedAt: new Date('2026-12-11T00:00:00Z'), patient: { fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Example'], treatments: [], generalSuggestions: [], investigations: [], items: Array.from({ length: 50 }, () => medicine), followUpDays: 30 };
 
@@ -14,6 +14,20 @@ test('Marathi prescriptions embed the script and preserve English names and cust
   const pdf = await renderPrescription({ ...sample, printLanguage: 'mr', items: [{ ...medicine, dosage: '1 capsule', instructions: 'नमुना सूचना, Example A.' }] });
   assert.match(pdf.toString('latin1'), /NotoSansDevanagari/);
   assert.ok(pageTextPositions(pdf)[0].some((line) => line.value.includes('Example medicine')));
+});
+
+test('the English PDF translates previously saved Marathi medicine presets and preserves custom wording', async () => {
+  assert.equal(applicationInstructionPresets.length, 13);
+  for (const instruction of applicationInstructionPresets) {
+    assert.match(marathiDirection(instruction), /[\u0900-\u097f]/u);
+    assert.equal(englishDirection(marathiDirection(instruction)), instruction);
+  }
+  assert.equal(englishDirection('७ दिवस'), '7 days');
+  assert.equal(englishDirection('नमुना सूचना'), 'नमुना सूचना');
+  const instruction = applicationInstructionPresets[0];
+  const item = { ...medicine, dosage: '१ गोळी', frequency: 'सकाळी\nदुपारी\nरात्री', instructions: marathiDirection(instruction) };
+  const text = pageTextPositions(await renderPrescription({ ...sample, items: [item], printLanguage: 'en' }))[0].map(({ value }) => value);
+  for (const value of ['1 tablet', 'Morning', 'Afternoon', 'Night', instruction]) assert.ok(text.includes(value), value);
 });
 test('A4 print has continuation pages and preview alone contains the letterhead image', async () => {
   const print = (await renderPrescription(sample)).toString('latin1');

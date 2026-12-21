@@ -5,9 +5,12 @@ import type { Role } from '@prisma/client';
 import { Role as RoleEnum } from '@prisma/client';
 import type { z } from 'zod';
 import { patient360Repository, savePrescriptionWithMedicines } from '../repositories/patient-360.repository.js';
+import { listPatientTreatments } from '../repositories/patient-treatment.repository.js';
+import { frontDeskRepository } from '../repositories/front-desk.repository.js';
 import { followUpRepository } from '../repositories/follow-up.repository.js';
 import { HttpError } from '../utils/http-error.js';
 import type {
+  patientTreatmentQuerySchema,
   encounterSchema,
   encounterUpdateSchema,
   prescriptionSchema,
@@ -24,6 +27,7 @@ import { assertEncounterEditable, assertEncounterSignable, assertTreatmentPlanTr
 import { timelineRepository } from '../repositories/timeline.repository.js';
 import crypto from 'node:crypto';
 import { inventoryService } from './inventory.service.js';
+import { mergeTreatmentCatalogue } from './treatment-catalogue.js';
 import { prisma } from '../config/db.js';
 import { patientAge } from '../utils/patient-age.js';
 
@@ -49,6 +53,24 @@ async function audit(actor: Actor, event: Parameters<typeof auditService.record>
 }
 
 export const patient360Service = {
+  async listTreatments(query: z.infer<typeof patientTreatmentQuerySchema>, actor: Actor) {
+    requireClinicalRole(actor);
+    await accessService.assertBranchAccess(actor.id, actor.role, query.branchId);
+    const result = await listPatientTreatments(query);
+    await audit({ ...actor, branchId: query.branchId }, { action: query.view === 'history' ? 'TREATMENT_HISTORY_VIEWED' : 'ACTIVE_TREATMENTS_VIEWED', entity: 'Patient' });
+    return result;
+  },
+
+  async listTreatmentCatalogue(branchId: string | undefined, actor: Actor) {
+    requireClinicalRole(actor);
+    await accessService.assertBranchAccess(actor.id, actor.role, branchId);
+    const [services, saved] = await Promise.all([
+      frontDeskRepository.listServices(branchId, { includeInactive: true, resourceType: 'TREATMENT_ROOM' }),
+      patient360Repository.listSavedTreatments(),
+    ]);
+    return mergeTreatmentCatalogue(services, saved);
+  },
+
   async getPatient360(patientId: string, actor: Actor) {
     const access = await requirePatient(patientId, actor);
     const record = await patient360Repository.getPatient360(patientId, clinicalRoles.includes(actor.role) ? undefined : access.branchId);

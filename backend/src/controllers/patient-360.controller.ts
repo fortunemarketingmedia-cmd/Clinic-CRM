@@ -3,6 +3,8 @@ import type { Request, Response } from 'express';
 import { patient360Service } from '../services/patient-360.service.js';
 import { HttpError } from '../utils/http-error.js';
 import {
+  patientTreatmentQuerySchema,
+  treatmentCatalogueQuerySchema,
   addendumSchema,
   clinicalListQuerySchema,
   encounterSchema,
@@ -25,6 +27,8 @@ function actor(req: Request) {
 }
 
 export const patient360Controller = {
+  async listTreatments(req: Request, res: Response) { return res.json(await patient360Service.listTreatments(patientTreatmentQuerySchema.parse(req.query), actor(req))); },
+  async listTreatmentCatalogue(req: Request, res: Response) { const { branchId } = treatmentCatalogueQuerySchema.parse(req.query); return res.json({ data: await patient360Service.listTreatmentCatalogue(branchId, actor(req)) }); },
   async getPatient360(req: Request, res: Response) { return res.json({ data: await patient360Service.getPatient360(req.params.patientId, actor(req)) }); },
   async listEncounters(req: Request, res: Response) { return res.json({ data: await patient360Service.listEncounters(req.params.patientId, actor(req)) }); },
   async createEncounter(req: Request, res: Response) { return res.status(201).json({ data: await patient360Service.createEncounter(req.params.patientId, encounterSchema.parse(req.body), actor(req)) }); },

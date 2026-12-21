@@ -1,10 +1,10 @@
-import type { ClinicResourceType, ScheduleExceptionType } from '@prisma/client';
+import type { AppointmentResource, ClinicResourceType, ScheduleExceptionType } from '@prisma/client';
 import { prisma } from '../config/db.js';
 
 export const frontDeskRepository = {
-  listServices(branchId?: string) {
+  listServices(branchId?: string, { includeInactive = false, resourceType }: { includeInactive?: boolean; resourceType?: AppointmentResource } = {}) {
     return prisma.clinicService.findMany({
-      where: { active: true, OR: branchId ? [{ branchId }, { branchId: null }] : undefined },
+      where: { active: includeInactive ? undefined : true, resourceType, OR: branchId ? [{ branchId }, { branchId: null }] : undefined },
       orderBy: { name: 'asc' },
     });
   },

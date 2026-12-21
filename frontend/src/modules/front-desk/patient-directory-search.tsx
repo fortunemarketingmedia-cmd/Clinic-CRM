@@ -13,11 +13,12 @@ import type { Patient } from '@/types/patient';
 
 type PatientDirectorySearchProps = {
   branchId: string;
-  title: string;
-  description: string;
+  title?: string;
+  description?: string;
+  onSelectPatient?: (id: string) => void;
 };
 
-export function PatientDirectorySearch({ branchId, title, description }: PatientDirectorySearchProps) {
+export function PatientDirectorySearch({ branchId, title, description, onSelectPatient }: PatientDirectorySearchProps) {
   const [term, setTerm] = useState('');
   const debouncedTerm = useDebouncedValue(term.trim(), 200);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -35,17 +36,17 @@ export function PatientDirectorySearch({ branchId, title, description }: Patient
 
   return (
     <>
-      <Card>
-        <div className="flex items-start gap-3">
+      <Card className={onSelectPatient ? 'border-0 p-0 shadow-none' : undefined}>
+        {title ? <div className="flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-control bg-primary/10 text-primary">
             <UserRound className="size-5" />
           </span>
           <div>
             <h2 className="font-semibold">{title}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
           </div>
-        </div>
-        <label className="relative mt-4 block">
+        </div> : null}
+        <label className={title ? 'relative mt-4 block' : 'relative block'}>
           <span className="sr-only">Search patient directory</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -70,7 +71,7 @@ export function PatientDirectorySearch({ branchId, title, description }: Patient
                       {patient.patientNo} · {patient.mobile} · {patient.branch?.name ?? 'Branch not recorded'}
                     </p>
                   </div>
-                  <Button type="button" onClick={() => setSelectedPatientId(patient.id)}>Open patient profile</Button>
+                  <Button type="button" onClick={() => (onSelectPatient ?? setSelectedPatientId)(patient.id)}>{onSelectPatient ? 'Select patient' : 'Open patient profile'}</Button>
                 </div>
               ))
             ) : (

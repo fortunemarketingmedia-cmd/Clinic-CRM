@@ -13,18 +13,21 @@ import type { PrescriptionSuggestion } from '@/types/clinical';
 
 type PickerOption = { name: string; category?: string | null };
 const optionKey = (name: string) => name.trim().toLowerCase();
+const unchangedName = (name: string) => name;
 
 type OptionType = Exclude<PrescriptionSuggestion['type'], 'PHRASE'>;
 type SavedOptions = { data: Array<PrescriptionSuggestion & { active: boolean }> };
 const optionPath = '/clinical/prescription-suggestions';
 
-export function PrescriptionOptionPicker({ type, branchId, label, value, onChange, defaults = [], className, placeholder }: {
+export function PrescriptionOptionPicker({ type, branchId, label, value, onChange, defaults = [], displayName = unchangedName, canonicalName = unchangedName, className, placeholder }: {
   type: OptionType;
   branchId?: string;
   label: string;
   value: string[];
   onChange: (options: string[]) => void;
   defaults?: readonly string[];
+  displayName?: (name: string) => string;
+  canonicalName?: (name: string) => string;
   className?: string;
   placeholder?: string;
 }) {
@@ -45,24 +48,25 @@ export function PrescriptionOptionPicker({ type, branchId, label, value, onChang
     queryKey,
     queryFn: ({ signal }) => apiRequest<SavedOptions>(`${optionPath}?type=${type}&includeInactive=1`, { signal }),
   });
-  const catalogue = new Map<string, PickerOption>(defaults.map((name) => [optionKey(name), { name }]));
+  const choiceKey = (name: string) => optionKey(canonicalName(name));
+  const catalogue = new Map<string, PickerOption>(defaults.map((name) => [choiceKey(name), { name }]));
   for (const service of services.data?.data ?? []) {
-    if (service.active && service.resourceType === 'TREATMENT_ROOM') catalogue.set(optionKey(service.name), service);
+    if (service.active && service.resourceType === 'TREATMENT_ROOM') catalogue.set(choiceKey(service.name), service);
   }
   const savedOptions = saved.data?.data ?? [];
-  const activeNames = new Set(savedOptions.filter((entry) => entry.active).map((entry) => optionKey(entry.value)));
+  const activeNames = new Set(savedOptions.filter((entry) => entry.active).map((entry) => choiceKey(entry.value)));
   for (const entry of savedOptions) {
-    const key = optionKey(entry.value);
+    const key = choiceKey(entry.value);
     if (!activeNames.has(key)) catalogue.delete(key);
-    else if (entry.active && !catalogue.has(key)) catalogue.set(key, { name: entry.value });
+    else if (entry.active && (!catalogue.has(key) || key !== optionKey(entry.value))) catalogue.set(key, { name: entry.value });
   }
   const entries = [...catalogue.values()];
   if (type === 'TREATMENT') entries.sort((a, b) => a.name.localeCompare(b.name));
-  const options = filterAndRankSearch(entries, term, (item) => [item.name], (item) => [item.category]);
-  const selected = new Set(value.map(optionKey));
-  const exactMatch = catalogue.get(optionKey(term));
+  const options = filterAndRankSearch(entries, term, (item) => [item.name, canonicalName(item.name), displayName(item.name)], (item) => [item.category]);
+  const selected = new Set(value.map(choiceKey));
+  const exactMatch = catalogue.get(choiceKey(term)) ?? entries.find((item) => optionKey(displayName(item.name)) === optionKey(term));
   const loading = services.isLoading || saved.isLoading;
-  const canCreate = term.length >= 2 && !loading && !exactMatch && !selected.has(optionKey(term));
+  const canCreate = term.length >= 2 && !loading && !exactMatch && !selected.has(choiceKey(term));
 
   function close() {
     setOpen(false);
@@ -70,7 +74,7 @@ export function PrescriptionOptionPicker({ type, branchId, label, value, onChang
   }
 
   function pick(name: string) {
-    if (!selected.has(optionKey(name))) onChange([...value, name]);
+    if (!selected.has(choiceKey(name))) onChange([...value, canonicalName(name)]);
     setSearch('');
     close();
   }
@@ -105,33 +109,34 @@ export function PrescriptionOptionPicker({ type, branchId, label, value, onChang
     <label htmlFor={id} className="block text-sm font-medium text-foreground">{label}</label>
     {value.length ? <ul className="flex flex-wrap gap-2" aria-label={`Selected ${label.toLowerCase()}`}>
       {value.map((name) => <li key={name} className="inline-flex max-w-full items-center gap-1 rounded-control bg-primary-soft py-0.5 pl-2.5 text-sm text-primary">
-        <span className="[overflow-wrap:anywhere]">{name}</span>
+        <span className="[overflow-wrap:anywhere]">{displayName(name)}</span>
         <Button type="button" variant="ghost" className="h-8 w-8 shrink-0 px-0" disabled={changeOption.isPending}
-          onClick={() => onChange(value.filter((item) => item !== name))} aria-label={`Remove ${name}`}><X className="size-4" /></Button>
+          onClick={() => onChange(value.filter((item) => item !== name))} aria-label={`Remove ${displayName(name)}`}><X className="size-4" /></Button>
       </li>)}
     </ul> : null}
     <Input ref={input} id={id} value={search} maxLength={200} readOnly={changeOption.isPending} autoComplete="off" placeholder={placeholder ?? (type === 'TREATMENT' ? 'Search treatment catalogue' : `Search or add ${label.toLowerCase()}`)}
       onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
       onChange={(event) => { setSearch(event.target.value); setOpen(true); setRemoving(null); changeOption.reset(); }}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         if (event.key === 'Enter') { event.preventDefault(); addSearch(); }
         if (event.key === 'Escape' && open) { event.preventDefault(); close(); }
       }} />
     {open ? <div className="overflow-hidden rounded-control border border-border bg-surface">
       {services.isError || saved.isError ? <p role="status" className="p-3 text-sm text-muted-foreground">Some catalogue entries could not be loaded.</p> : null}
       {options.length ? <ul className="max-h-48 divide-y divide-border overflow-y-auto p-1" aria-label={`${label} options`}>
-        {options.map((item) => <li key={optionKey(item.name)} className="min-w-0">
+        {options.map((item) => <li key={choiceKey(item.name)} className="min-w-0">
           <div className="flex items-start gap-1">
             <Button type="button" variant="ghost" className="h-auto min-h-10 min-w-0 flex-1 justify-start whitespace-normal px-3 py-2 text-left [overflow-wrap:anywhere]"
-              onClick={() => { input.current?.focus({ preventScroll: true }); pick(item.name); }} disabled={changeOption.isPending || selected.has(optionKey(item.name))}>
-              <span className="min-w-0">{item.name}{item.category ? <span className="block text-xs text-muted-foreground">{item.category}</span> : null}</span>
+              onClick={() => { input.current?.focus({ preventScroll: true }); pick(item.name); }} disabled={changeOption.isPending || selected.has(choiceKey(item.name))}>
+              <span className="min-w-0">{displayName(item.name)}{item.category ? <span className="block text-xs text-muted-foreground">{item.category}</span> : null}</span>
             </Button>
             <Button type="button" variant="ghost" className="size-10 shrink-0 p-0 text-danger hover:text-danger"
-              aria-label={`Remove ${item.name} from dropdown`} disabled={loading || changeOption.isPending}
+              aria-label={`Remove ${displayName(item.name)} from dropdown`} disabled={loading || changeOption.isPending}
               onClick={() => { changeOption.reset(); setRemoving(item.name); }}><Trash2 className="size-4" aria-hidden /></Button>
           </div>
           {removing === item.name ? <div className="space-y-2 rounded-control bg-danger-soft p-2">
-            <p className="text-sm text-danger [overflow-wrap:anywhere]">Remove “{item.name}” from this dropdown?</p>
+            <p className="text-sm text-danger [overflow-wrap:anywhere]">Remove “{displayName(item.name)}” from this dropdown?</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="secondary" disabled={changeOption.isPending} onClick={() => setRemoving(null)}>Cancel</Button>
               <Button type="button" variant="danger" disabled={changeOption.isPending}

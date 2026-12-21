@@ -1,7 +1,8 @@
 import PDFDocument from 'pdfkit';
 import path from 'node:path';
 import fs from 'node:fs';
-import { marathiDigits, marathiDirection, marathiLabel } from './prescription-marathi.js';
+import { englishDirection, marathiDigits, marathiDirection } from '../shared/prescription-directions.js';
+import { marathiLabel } from './prescription-marathi.js';
 
 export type PrintPrescription = {
   printLanguage?: string; prescriptionNo: string; prescribedAt: Date; consultationSummary?: string | null;
@@ -105,8 +106,8 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
   const dy = options.preview ? 0 : (options.yMm ?? 0) * mm;
   const marathi = p.printLanguage === 'mr';
   const t = marathi ? marathiLabel : (label: string) => label;
-  const direction = marathi ? marathiDirection : (value?: string | null) => value;
-  const selectedDirections = (value?: string | null) => value?.split('\n').map(direction).join('\n');
+  const direction = (value?: string | null) => marathi && value != null ? marathiDirection(value) : value;
+  const selectedDirections = (value?: string | null) => value?.split('\n').map(marathi ? marathiDirection : englishDirection).join('\n');
   const leading = marathi ? 13 : 11;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: paper, margin: 0, autoFirstPage: false });
