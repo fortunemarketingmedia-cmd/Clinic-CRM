@@ -28,13 +28,31 @@ const directionFields = [
   { field: 'instructions', type: 'INSTRUCTION', label: 'Application instructions', defaults: ['Use as face wash', 'Use as shampoo'] },
 ] as const;
 
+const marathiFrequency = ['सकाळी, दुपारी आणि रात्री'];
+const marathiApplicationInstructions = [
+  'टाळूच्या वरच्या भागावर १ मि.ली. मसाज करून लावणे',
+  'चेहऱ्यावर आणि मानेवर लावणे',
+  'आंघोळीनंतर ३ मिनिटांच्या आत संपूर्ण अंगाला लावणे',
+  'उघड्या अंगाला लावणे',
+  'काळ्या डागांवर लावणे',
+  'पांढऱ्या चट्ट्यांवर लावणे',
+  'केसांना लावणे',
+  'डोक्याला लावून ५ मिनिटांनी धुणे',
+  'रात्री संपूर्ण डोक्याला लावणे',
+  'मानेपासून खाली संपूर्ण अंगाला लावणे',
+  'रॅशवर किंवा चट्ट्यांवर लावणे',
+  'चेहरा न धुता डागांवर १ तास लावणे',
+  'पांढऱ्या चट्ट्यांवर लावून २ मिनिटे कोवळे ऊन दाखवणे',
+];
+
 function newItem(name: string): PrescriptionDraftItem {
   return { draftId: crypto.randomUUID(), medicineName: name, dosage: '', frequency: '', duration: '' };
 }
 
-export function PrescriptionMedicines({ items, onChange }: {
+export function PrescriptionMedicines({ items, onChange, printLanguage }: {
   items: PrescriptionDraftItem[];
   onChange: Dispatch<SetStateAction<PrescriptionDraftItem[]>>;
+  printLanguage: 'en' | 'mr';
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -51,6 +69,12 @@ export function PrescriptionMedicines({ items, onChange }: {
   const searching = term !== debounced || query.isFetching;
   const exactMatches = medicines.filter((medicine) => medicine.name.trim().toLowerCase() === term.toLowerCase());
   const canAddNew = term.length >= 2 && !searching && query.isSuccess && exactMatches.length === 0;
+  const fields = directionFields.map((field) => {
+    if (printLanguage !== 'mr') return field;
+    if (field.field === 'frequency') return { ...field, defaults: [...marathiFrequency, ...field.defaults] };
+    if (field.field === 'instructions') return { ...field, defaults: [...marathiApplicationInstructions, ...field.defaults] };
+    return field;
+  });
 
   function addItem(item: PrescriptionDraftItem) {
     focusDraftId.current = item.draftId;
@@ -150,7 +174,7 @@ export function PrescriptionMedicines({ items, onChange }: {
           <Button type="button" variant="ghost" className="size-10 shrink-0 p-0 text-danger hover:text-danger" onClick={() => onChange((current) => current.filter((entry) => entry.draftId !== item.draftId))} aria-label={`Remove ${item.medicineName}`}><Trash2 className="size-4" aria-hidden /></Button>
         </div>
         <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
-          {directionFields.map(({ field, type, label, defaults }) => (
+          {fields.map(({ field, type, label, defaults }) => (
             <PrescriptionOptionPicker key={field} type={type} label={label} defaults={defaults}
               value={item[field]?.split('\n').map((entry) => entry.trim()).filter(Boolean) ?? []}
               onChange={(entries) => update(item.draftId, field, entries)} />

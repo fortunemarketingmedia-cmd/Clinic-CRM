@@ -932,7 +932,7 @@ function ClinicalComposer({ kind, patient, authorizedDoctors, defaultDoctorId, i
           </div>
         </PrescriptionSection>
 
-        <PrescriptionMedicines items={prescriptionItems} onChange={setPrescriptionItems} />
+        <PrescriptionMedicines items={prescriptionItems} onChange={setPrescriptionItems} printLanguage={printLanguage} />
 
         <PrescriptionSection title="Treatment and advice">
           <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">

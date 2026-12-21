@@ -86,12 +86,16 @@ test('prescription PDFs use English reference headings and omit extra medicine l
       for (const hidden of ['Visit type', 'Video Consultation']) assert.ok(!values.includes(hidden));
       assert.ok(values.includes('First note line'));
       assert.ok(values.includes('Second note line'));
+      assert.ok(values.includes('Consultation notes'));
+      const y = (value: string) => page.find((line) => line.value === value)!.y;
+      assert.ok(y('Example') < y('Consultation notes'));
+      assert.ok(y('Second note line') < y('Rx'));
+      assert.ok(y('Rx') < y(`1. ${item.medicineName}`));
       assert.ok(values.includes('Recorded history text'));
       assert.ok(values.includes(item.dosage));
       assert.ok(values.includes(item.instructions));
       assert.ok(page.every((line) => !line.value.includes('250 mg')));
       if (printLanguage === 'en') {
-        assert.ok(values.includes('Consultation notes'));
         for (const direction of ['Morning', 'Night', '7 days', '10 days']) assert.ok(values.includes(direction));
       }
     }
@@ -99,21 +103,32 @@ test('prescription PDFs use English reference headings and omit extra medicine l
 });
 
 test('consultation notes are omitted when blank and continue across pages when long', async () => {
-  const prescription = { ...sample, items: [medicine] };
+  const prescription = { ...sample, items: [medicine], treatments: ['Example treatment'] };
   const noteLines = Array.from({ length: 60 }, (_, index) => `Consultation entry ${index + 1}`);
   for (const preview of [false, true]) {
     const options = { preview };
     const blank = await renderPrescription({ ...prescription, consultationNotes: ' \n ' }, options);
     const absent = await renderPrescription(prescription, options);
     assert.deepEqual(pageCommands(blank), pageCommands(absent));
+    assert.equal(pageBoxes(blank)[0].find((box) => box.x === 176)?.y, 212);
 
-    const pdf = await renderPrescription({ ...prescription, consultationNotes: noteLines.join('\n') }, options);
+    const pdf = await renderPrescription({
+      ...prescription,
+      diagnoses: ['Long diagnosis '.repeat(10) + 'DIAGNOSIS-END'],
+      consultationNotes: noteLines.join('\n'),
+    }, options);
     const pages = pageTextPositions(pdf);
     assert.ok(pages.length > 1);
     assert.ok(pages.every((page) => page.some(({ value }) => value === 'Consultation notes')));
     const lines = pages.flat().filter(({ value }) => value.startsWith('Consultation entry '));
     assert.deepEqual(lines.map(({ value }) => value), noteLines);
     assert.ok(lines.every(({ y }) => y < 735));
+    const text = pages.flat().map(({ value }) => value);
+    const diagnosisEnd = text.findIndex((value) => value.includes('DIAGNOSIS-END'));
+    assert.ok(diagnosisEnd >= 0 && diagnosisEnd < text.indexOf(noteLines[0]));
+    assert.ok(text.indexOf(noteLines.at(-1)!) < text.indexOf('Rx'));
+    assert.ok(text.indexOf('Rx') < text.indexOf('1. Example medicine'));
+    assert.ok(text.indexOf(noteLines.at(-1)!) < text.indexOf('Treatment provided'));
   }
 });
 

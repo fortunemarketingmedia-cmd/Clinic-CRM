@@ -21,6 +21,7 @@ const template = fs.existsSync(localTemplate) ? localTemplate : path.resolve(pro
 // leave the left services column and the bottom pre-printed disclaimer clear.
 const paper: [number, number] = [595, 841];
 const body = { x: 176, width: 385, top: 185, bottom: 735 };
+const rxHeaderHeight = 27;
 const consultationArea = { x: 35, width: 127, top: 182, bottom: 252 };
 // The physical letterhead's patient labels sit lower than their digital artwork.
 // These field offsets do not move the Rx body or replace device calibration.
@@ -145,6 +146,8 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     const referenceFits = wrapText(doc, `${reference} - continued`, body.width - 64, 9).length === 1;
     let pageNumber = 0;
     let y = body.top;
+    let inRx = false;
+    let rxHeaderPending = false;
 
     function drawFollowUp() {
       if (!p.followUpDays) return;
@@ -172,13 +175,19 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       if (p.height != null) patientField(`Height: ${p.height} cm`, 'height');
       if (p.weight != null) patientField(`Weight: ${p.weight} kg`, 'weight');
 
-      text('Rx', body.x, body.top, 13, true);
+      y = body.top;
+      if (inRx) drawRxHeader();
+    }
+
+    function drawRxHeader() {
+      text('Rx', body.x, y, 13, true);
       const ref = referenceFits
         ? `${reference}${pageNumber > 1 ? ' - continued' : ''}`
         : pageNumber > 1 ? 'Prescription continued' : 'Prescription reference below';
-      text(ref, body.x + body.width - measureText(doc, ref, 9), body.top + 3, 9);
-      rule(body.x, body.top + 19, body.x + body.width, body.top + 19);
-      y = body.top + 27;
+      text(ref, body.x + body.width - measureText(doc, ref, 9), y + 3, 9);
+      rule(body.x, y + 19, body.x + body.width, y + 19);
+      y += rxHeaderHeight;
+      rxHeaderPending = false;
     }
 
     function measureRow(cells: FilledCell[], availableWidth = body.width): Row {
@@ -235,7 +244,7 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
     function drawPanel(title: string | null, cells: Cell[][], shortTitle = title) {
       const rows = cells.map(filledCells).filter((row) => row.length > 0).map((row) => measureRow(row));
       const startingRowHeight = (row: Row) => rowPadding(row) + Math.min(2, countLines(row)) * leading;
-      const pageCapacity = body.bottom - (body.top + 27);
+      const pageCapacity = body.bottom - body.top - (inRx ? rxHeaderHeight : 0);
       // Large rows can start in the remaining space instead of leaving a mostly empty page behind.
       const keepTogetherLimit = pageCapacity / 2;
       const continuedHeading = shortTitle ? wrapText(doc, `${shortTitle} (${t('continued')})`, body.width - 2 * padX, headingSize, true) : [];
@@ -252,7 +261,9 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
         firstRowHeight = startingRowHeight(rows[0]);
       }
       // Keep short sections together and keep each heading with the start of its first row.
-      if ((panelHeight <= keepTogetherLimit && y + panelHeight > body.bottom) || y + titleHeight + firstRowHeight > body.bottom) newPage();
+      const panelTop = y + (rxHeaderPending ? rxHeaderHeight : 0);
+      if ((panelHeight <= keepTogetherLimit && panelTop + panelHeight > body.bottom) || panelTop + titleHeight + firstRowHeight > body.bottom) newPage();
+      if (rxHeaderPending) drawRxHeader();
 
       y += drawHeading(heading, body, y);
       for (const [index, row] of rows.entries()) {
@@ -282,10 +293,17 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       { label: 'Patient name', value: nameLines.length > 1 ? p.patient.fullName : undefined },
       { label: 'Prescription date', value: year.startsWith('202') ? undefined : [day, month, year].join('/') },
       { label: 'Patient history', value: direction(p.patientHistory) },
-      { label: 'Diagnosis continued', value: diagnosisLines.slice(1).join(' ') },
     ]);
     const consultationOverflow = drawConsultation(consultation);
 
+    const beforeTreatment = filledCells([
+      { label: 'Diagnosis continued', value: diagnosisLines.slice(1).join(' ') },
+      { label: 'Consultation notes', value: p.consultationNotes },
+    ]);
+    if (beforeTreatment.length) drawPanel(null, beforeTreatment.map((cell) => [cell]));
+
+    inRx = true;
+    rxHeaderPending = true;
     p.items.forEach((item, index) => {
       drawPanel(`${index + 1}. ${item.medicineName}`, [
         [{ value: selectedDirections(item.dosage) }, { value: selectedDirections(item.frequency) }, { value: selectedDirections(item.duration) }],
@@ -294,9 +312,6 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       ], `${t('Medicine')} ${index + 1}`);
     });
     if (consultationOverflow.length) drawPanel(null, consultationOverflow.map((cell) => [cell]));
-
-    const consultationNotes = p.consultationNotes?.trim();
-    if (consultationNotes) drawPanel(null, [[{ label: 'Consultation notes', value: consultationNotes }]]);
 
     const advice = filledCells([
       { label: 'Treatment provided', value: p.treatments.map(direction).join(', ') },
@@ -307,6 +322,10 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
       { label: 'Suggested treatments', value: p.suggestedTreatments?.map(direction).join(', ') },
     ]);
     if (advice.length) drawPanel(t('Advice'), advice.map((cell) => [cell]));
+    if (rxHeaderPending) {
+      if (y + rxHeaderHeight > body.bottom) newPage();
+      else drawRxHeader();
+    }
 
     // The signature goes above the follow-up on the final page.
     text(t('Doctor signature'), body.x, footer.signatureY, 9);
