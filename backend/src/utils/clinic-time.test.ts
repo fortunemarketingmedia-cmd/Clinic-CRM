@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
-import { clinicDate } from './clinic-time.js';
+import { clinicDate, clinicWorkingTime } from './clinic-time.js';
 import { createAppointmentSchema, updateAppointmentSchema } from '../validations/appointment.validation.js';
 
 const schema = z.object({ at: clinicDate(), maybe: clinicDate().optional() });
@@ -39,4 +39,9 @@ test('appointment edits accept contact and source changes, including clearing te
   assert.equal(edited.source, 'WALK_IN');
   assert.equal(edited.notes, '');
   assert.equal(updateAppointmentSchema.safeParse({ mobile: '123' }).success, false);
+});
+
+test('a prescription follow-up day falls due at 11:00 AM IST on that day', () => {
+  assert.equal(clinicWorkingTime(new Date('2027-01-21')).toISOString(), '2027-01-21T05:30:00.000Z');
+  assert.equal(clinicWorkingTime(new Date('2027-01-20T20:00:00Z')).toISOString(), '2027-01-21T05:30:00.000Z');
 });

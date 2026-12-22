@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { RowsSkeleton } from '@/components/ui/skeleton';
+import { clinicDateTime, formatClinicDateTime } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { TaskRecordActions } from '@/modules/follow-ups/work-record-actions';
 import { useSessionStore } from '@/store/session-store';
@@ -78,14 +79,14 @@ export function TasksView() {
   });
   const create = useMutation({
     mutationFn: () => {
-      const dueAt = new Date(taskForm.dueAt);
+      const dueAt = clinicDateTime(taskForm.dueAt);
       const defaultReminder = new Date(Math.max(Date.now(), dueAt.getTime() - 15 * 60_000)).toISOString();
       return apiRequest('/tasks', {
       method: 'POST',
       body: JSON.stringify({
         ...taskForm,
         description: taskForm.description || undefined,
-        reminderAt: taskForm.reminderAt ? new Date(taskForm.reminderAt).toISOString() : defaultReminder,
+        reminderAt: taskForm.reminderAt ? clinicDateTime(taskForm.reminderAt).toISOString() : defaultReminder,
         assignedUserId: taskForm.assignedUserId,
         branchId: taskBranchId,
         automaticallyCreated: false,
@@ -186,8 +187,8 @@ export function TasksView() {
               <option value="DOCUMENT_REVIEW">Document review</option>
             </Select></label>
             <label className="block text-xs text-muted-foreground md:col-span-2">Description (optional)<Input className="mt-1" placeholder="Details the assignee needs to know" value={taskForm.description} onChange={(event) => setTaskForm((current) => ({ ...current, description: event.target.value }))} /></label>
-            <label className="block text-xs text-muted-foreground">Due date and time <span className="font-semibold text-danger">*</span><Input className="mt-1" type="datetime-local" value={taskForm.dueAt} onChange={(event) => setTaskForm((current) => ({ ...current, dueAt: event.target.value }))} /></label>
-            <label className="block text-xs text-muted-foreground">Notification time (optional)<Input className="mt-1" type="datetime-local" value={taskForm.reminderAt} onChange={(event) => setTaskForm((current) => ({ ...current, reminderAt: event.target.value }))} /><span className="mt-1 block">Defaults to 15 minutes before the task is due.</span></label>
+            <label className="block text-xs text-muted-foreground">Due date and time (IST) <span className="font-semibold text-danger">*</span><Input className="mt-1" type="datetime-local" value={taskForm.dueAt} onChange={(event) => setTaskForm((current) => ({ ...current, dueAt: event.target.value }))} /></label>
+            <label className="block text-xs text-muted-foreground">Notification time (IST, optional)<Input className="mt-1" type="datetime-local" value={taskForm.reminderAt} onChange={(event) => setTaskForm((current) => ({ ...current, reminderAt: event.target.value }))} /><span className="mt-1 block">Defaults to 15 minutes before the task is due.</span></label>
             <label className="block text-xs text-muted-foreground">Priority<Select className="mt-1 w-full" value={taskForm.priority} onChange={(event) => setTaskForm((current) => ({ ...current, priority: event.target.value }))}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></Select></label>
             <label className="block text-xs text-muted-foreground md:col-span-2">Assign to <span className="font-semibold text-danger">*</span><Select className="mt-1 w-full" value={taskForm.assignedUserId} disabled={!taskBranchId} onChange={(event) => setTaskForm((current) => ({ ...current, assignedUserId: event.target.value }))}><option value="">{!taskBranchId ? 'Select the branch first' : formStaffQuery.isLoading ? 'Loading team...' : 'Select team member'}</option>{formStaff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></label>
           </div>
@@ -277,7 +278,7 @@ export function TasksView() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className={new Date(task.dueAt).getTime() < Date.now() && !['COMPLETED', 'CANCELLED'].includes(task.status) ? 'font-medium text-danger' : 'text-muted-foreground'}>{new Date(task.dueAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  <span className={new Date(task.dueAt).getTime() < Date.now() && !['COMPLETED', 'CANCELLED'].includes(task.status) ? 'font-medium text-danger' : 'text-muted-foreground'}>{formatClinicDateTime(task.dueAt)}</span>
                   <StatusBadge tone={task.status === 'COMPLETED' ? 'success' : task.status === 'IN_PROGRESS' ? 'info' : task.status === 'CANCELLED' ? 'neutral' : task.status === 'OVERDUE' ? 'danger' : 'primary'} className="capitalize">
                     {task.status.replaceAll('_', ' ').toLowerCase()}
                   </StatusBadge>

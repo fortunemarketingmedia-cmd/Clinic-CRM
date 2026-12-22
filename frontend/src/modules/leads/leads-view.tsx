@@ -20,6 +20,7 @@ import { DetailField } from '@/components/ui/detail-field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CLINIC_TIME_ZONE, clinicDateTime, clinicDateTimeInput } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -81,10 +82,7 @@ function percent(value: number, total: number) {
 }
 
 function toDateTimeLocal(value?: string | null) {
-  if (!value) return '';
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  return value ? clinicDateTimeInput(value) : '';
 }
 
 function formatDateTime(value?: string | null) {
@@ -94,6 +92,7 @@ function formatDateTime(value?: string | null) {
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: CLINIC_TIME_ZONE,
   }).format(new Date(value));
 }
 
@@ -174,11 +173,11 @@ export function LeadsView() {
     }
 
     if (createdFrom && activeTab !== 'ARCHIVED') {
-      params.set('createdFrom', new Date(createdFrom).toISOString());
+      params.set('createdFrom', clinicDateTime(createdFrom).toISOString());
     }
 
     if (createdTo && activeTab !== 'ARCHIVED') {
-      params.set('createdTo', new Date(createdTo).toISOString());
+      params.set('createdTo', clinicDateTime(createdTo).toISOString());
     }
 
     params.set('includeClosed', 'true');
@@ -187,8 +186,8 @@ export function LeadsView() {
     if (archiveOwner && activeTab === 'ARCHIVED') params.set('ownerId', archiveOwner);
     if (archiveTreatment && activeTab === 'ARCHIVED') params.set('interestedTreatment', archiveTreatment);
     if (archiveLostReason && activeTab === 'ARCHIVED') params.set('lostReason', archiveLostReason);
-    if (createdFrom && activeTab === 'ARCHIVED') params.set('closedFrom', new Date(createdFrom).toISOString());
-    if (createdTo && activeTab === 'ARCHIVED') params.set('closedTo', new Date(createdTo).toISOString());
+    if (createdFrom && activeTab === 'ARCHIVED') params.set('closedFrom', clinicDateTime(createdFrom).toISOString());
+    if (createdTo && activeTab === 'ARCHIVED') params.set('closedTo', clinicDateTime(createdTo).toISOString());
     params.set('page', String(page));
     params.set('pageSize', '50');
     return params.toString();
@@ -447,8 +446,8 @@ export function LeadsView() {
     search.trim() ? `Search: ${search.trim()}` : undefined,
     status ? `Status: ${leadStatuses.find((leadStatus) => leadStatus.value === status)?.label ?? status}` : undefined,
     source ? `Source: ${sourceLabel(source)}` : undefined,
-    createdFrom ? `From: ${formatDateTime(createdFrom)}` : undefined,
-    createdTo ? `To: ${formatDateTime(createdTo)}` : undefined,
+    createdFrom ? `From: ${formatDateTime(clinicDateTime(createdFrom).toISOString())}` : undefined,
+    createdTo ? `To: ${formatDateTime(clinicDateTime(createdTo).toISOString())}` : undefined,
   ].filter(Boolean) as string[];
   const tabs: Array<{ label: string; value: LeadTab }> = [
     { label: 'All', value: 'ALL' },
@@ -572,7 +571,8 @@ export function LeadsView() {
 
             {duplicateMatches && (duplicateMatches.leads.length || duplicateMatches.patients.length) ? (
               <div className="rounded-control border border-warning/30 bg-warning-soft p-3 text-sm text-warning md:col-span-2 ">
-                <div className="font-semibold">Existing record found</div>
+                <div className="font-semibold">This mobile or email is already in use</div>
+                <p className="mt-1">You can still save this lead if it is for another person, such as a family member.</p>
                 <div className="mt-2 space-y-1">
                   {duplicateMatches.patients.map((patient) => (
                     <div key={patient.id}>

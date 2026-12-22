@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { HttpError } from '../utils/http-error.js';
 import { prisma, type DbTransaction } from '../config/db.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
-import { normalizeMobile } from '../utils/identity.js';
+import { isSameName, normalizeMobile } from '../utils/identity.js';
 import { patientRepository } from './patient.repository.js';
 
 type AppointmentFilters = {
@@ -361,8 +361,9 @@ export const appointmentRepository = {
         include: { patient: true, person: { include: { patient: true } } },
       });
       const patient = lead.patient ?? lead.person?.patient;
-      if (mobile !== undefined && patient && normalizeMobile(mobile) !== normalizeMobile(patient.mobile)) {
-        await patientRepository.assertUniqueContact(tx, { mobile, email: patient.email }, patient.id);
+      if (patient && ((mobile !== undefined && normalizeMobile(mobile) !== normalizeMobile(patient.mobile))
+        || (name !== undefined && !isSameName(name, patient.fullName)))) {
+        await patientRepository.assertUniqueContact(tx, { fullName: name ?? patient.fullName, mobile: mobile ?? patient.mobile, email: patient.email }, patient.id);
       }
       await tx.lead.update({
         where: { id: appointment.leadId },

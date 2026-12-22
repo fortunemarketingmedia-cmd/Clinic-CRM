@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { SegmentedTabs } from '@/components/ui/data-visuals';
 import { RowsSkeleton } from '@/components/ui/skeleton';
+import { CLINIC_TIME_ZONE } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { filterAndRankSearch } from '@/lib/search';
 import { FollowUpRecordActions, TaskRecordActions } from '@/modules/follow-ups/work-record-actions';
@@ -35,7 +36,7 @@ type ReminderRow = {
 };
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: CLINIC_TIME_ZONE }).format(new Date(value));
 }
 
 export function NotificationsView() {

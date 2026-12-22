@@ -3,12 +3,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { DeleteRecordButton, EditButton, EditRecordDialog, fromLocalInput, toDateTimeInput } from '@/components/ui/record-actions';
+import { formatClinicDateTime } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import type { FollowUp, Task } from '@/types/foundation';
 import type { StaffMember } from '@/types/front-desk';
 
 const priorities = [{ value: 'LOW', label: 'Low' }, { value: 'MEDIUM', label: 'Medium' }, { value: 'HIGH', label: 'High' }, { value: 'URGENT', label: 'Urgent' }];
-const when = (value: string) => new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+const when = formatClinicDateTime;
 
 /** Edit (what, when, priority, notes) and admin Delete for one follow-up. */
 export function FollowUpRecordActions({ followUp, onChanged, className }: { followUp: FollowUp; onChanged?: () => void; className?: string }) {
@@ -26,8 +27,8 @@ export function FollowUpRecordActions({ followUp, onChanged, className }: { foll
       fields={[
         { name: 'activityType', label: 'Follow-up action', required: true },
         { name: 'channel', label: 'Channel', type: 'select', required: true, options: [{ value: 'CALL', label: 'Call' }, { value: 'WHATSAPP', label: 'WhatsApp' }, { value: 'IN_PERSON', label: 'In person' }, { value: 'SMS', label: 'SMS' }, { value: 'EMAIL', label: 'Email' }] },
-        { name: 'dueAt', label: 'Due date & time', type: 'datetime', required: true },
-        { name: 'reminderAt', label: 'Notification date & time', type: 'datetime', hint: 'Leave blank to keep the automatic reminder.' },
+        { name: 'dueAt', label: 'Due date & time (IST)', type: 'datetime', required: true },
+        { name: 'reminderAt', label: 'Notification date & time (IST)', type: 'datetime', hint: 'Leave blank to keep the automatic reminder.' },
         { name: 'priority', label: 'Priority', type: 'select', required: true, options: priorities },
         { name: 'assignedUserId', label: 'Assigned team member', type: 'select', required: true, options: (staff.length ? staff : [followUp.assignedUser]).map((member) => ({ value: member.id, label: member.name })) },
         { name: 'status', label: 'Status', type: 'select', required: true, options: [{ value: 'OPEN', label: 'Open' }, { value: 'IN_PROGRESS', label: 'In progress' }, { value: 'COMPLETED', label: 'Completed' }, { value: 'OVERDUE', label: 'Overdue' }, { value: 'CANCELLED', label: 'Cancelled' }] },
@@ -54,8 +55,8 @@ export function TaskRecordActions({ task, onChanged, className }: { task: Task; 
       fields={[
         { name: 'title', label: 'Task', required: true },
         { name: 'type', label: 'Task type', type: 'select', required: true, options: [{ value: 'GENERAL', label: 'General task' }, { value: 'CALL', label: 'Call' }, { value: 'APPOINTMENT', label: 'Appointment' }, { value: 'PATIENT_SUPPORT', label: 'Patient support' }, { value: 'DOCUMENT_REVIEW', label: 'Document review' }] },
-        { name: 'dueAt', label: 'Due date & time', type: 'datetime', required: true },
-        { name: 'reminderAt', label: 'Notification date & time', type: 'datetime', hint: 'Leave blank to keep the automatic reminder.' },
+        { name: 'dueAt', label: 'Due date & time (IST)', type: 'datetime', required: true },
+        { name: 'reminderAt', label: 'Notification date & time (IST)', type: 'datetime', hint: 'Leave blank to keep the automatic reminder.' },
         { name: 'priority', label: 'Priority', type: 'select', required: true, options: priorities },
         { name: 'assignedUserId', label: 'Assigned team member', type: 'select', required: true, options: (staff.length ? staff : [task.assignedUser]).map((member) => ({ value: member.id, label: member.name })) },
         { name: 'status', label: 'Status', type: 'select', required: true, options: [{ value: 'OPEN', label: 'Open' }, { value: 'IN_PROGRESS', label: 'In progress' }, { value: 'COMPLETED', label: 'Completed' }, { value: 'OVERDUE', label: 'Overdue' }, { value: 'CANCELLED', label: 'Cancelled' }] },

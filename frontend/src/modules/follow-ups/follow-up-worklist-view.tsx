@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { RowsSkeleton } from '@/components/ui/skeleton';
+import { clinicDateKey, formatClinicDateTime } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { filterAndRankSearch } from '@/lib/search';
 import { useSessionStore } from '@/store/session-store';
@@ -20,16 +21,15 @@ type WorklistTab = 'CURRENT' | 'UPCOMING' | 'PAST' | 'COMPLETED';
 
 function tabFor(item: FollowUp, now = new Date()): WorklistTab {
   if (['COMPLETED', 'CANCELLED'].includes(item.status)) return 'COMPLETED';
-  const start = new Date(now); start.setHours(0, 0, 0, 0);
-  const end = new Date(now); end.setHours(23, 59, 59, 999);
-  const due = new Date(item.dueAt).getTime();
-  if (due < start.getTime()) return 'PAST';
-  if (due > end.getTime()) return 'UPCOMING';
+  const today = clinicDateKey(now);
+  const due = clinicDateKey(item.dueAt);
+  if (due < today) return 'PAST';
+  if (due > today) return 'UPCOMING';
   return 'CURRENT';
 }
 
 function formatDateTime(value?: string | null) {
-  return value ? new Date(value).toLocaleString('en-IN') : '-';
+  return value ? formatClinicDateTime(value) : '-';
 }
 
 export function FollowUpWorklistView() {

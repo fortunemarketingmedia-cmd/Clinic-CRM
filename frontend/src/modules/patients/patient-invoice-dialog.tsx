@@ -14,18 +14,27 @@ import type { ClinicService } from '@/types/appointment';
 import type { Patient360 } from '@/types/clinical';
 import { billingPaymentMethods } from './billing-payment-methods';
 
+const itemNames = {
+  CONSULTATION: 'Consultation',
+  VIDEO_CONSULTATION: 'Video consultation',
+  FOLLOW_UP: 'Follow-up',
+  ADVANCE: 'Advance',
+  TREATMENT: 'Treatment',
+} as const;
+type ItemKind = keyof typeof itemNames;
 type DraftItem = {
   id: string;
-  kind: 'CONSULTATION' | 'VIDEO_CONSULTATION' | 'TREATMENT';
+  kind: ItemKind;
   service?: ClinicService;
+  /** A treatment typed for this bill only. It is never saved to the treatment catalogue. */
+  customName?: string;
   rate: string;
   taxType: 'GST' | 'NON_GST';
   gstRate: string;
-  sacCode: string;
 };
 type CreatedInvoice = { id: string };
 
-const newItem = (): DraftItem => ({ id: crypto.randomUUID(), kind: 'CONSULTATION', rate: '', taxType: 'NON_GST', gstRate: '18', sacCode: '' });
+const newItem = (): DraftItem => ({ id: crypto.randomUUID(), kind: 'CONSULTATION', rate: '', taxType: 'NON_GST', gstRate: '5' });
 const gstRates = ['5', '12', '18', '28'];
 const defaultTerms = 'Services once provided are subject to the clinic cancellation and refund policy.';
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
@@ -44,10 +53,6 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
   const [validUntil, setValidUntil] = useState('');
   const [payingNow, setPayingNow] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [placeOfSupplyState, setPlaceOfSupplyState] = useState('');
-  const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState('');
-  const [taxKind, setTaxKind] = useState<'CGST_SGST' | 'IGST'>('CGST_SGST');
-  const [recipientGstin, setRecipientGstin] = useState('');
   const created = useRef<CreatedInvoice | null>(null);
   const [invoiceCreated, setInvoiceCreated] = useState(false);
   const services = useQuery({
@@ -58,23 +63,21 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
   const hasGstItem = items.some((item) => item.taxType === 'GST');
   const clinicSettings = useQuery({
     queryKey: ['settings'],
-    queryFn: () => apiRequest<{ data: { gstNumber?: string | null; state?: string | null } }>('/settings'),
+    queryFn: () => apiRequest<{ data: { gstNumber?: string | null } }>('/settings'),
     enabled: hasGstItem,
+    // The GSTIN may have just been added in another tab.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const validGstin = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test((clinicSettings.data?.data.gstNumber ?? '').trim().toUpperCase());
-  const supplierStateCode = (clinicSettings.data?.data.gstNumber ?? '').slice(0, 2);
-  const resolvedPlaceState = placeOfSupplyState || clinicSettings.data?.data.state || (supplierStateCode === '27' ? 'Maharashtra' : '');
-  const resolvedPlaceCode = placeOfSupplyCode || supplierStateCode;
-  const validTaxDetails = !hasGstItem || (resolvedPlaceState.trim().length >= 2 && /^[0-9]{2}$/.test(resolvedPlaceCode) && (resolvedPlaceCode === supplierStateCode ? taxKind === 'CGST_SGST' : taxKind === 'IGST') && (!recipientGstin.trim() || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(recipientGstin.trim().toUpperCase())));
   const treatments = (services.data?.data ?? []).filter((service) => service.active && service.resourceType === 'TREATMENT_ROOM');
   const lines = items.map((item, index) => ({
-    type: 'SERVICE',
-    description: item.kind === 'CONSULTATION' ? 'Consultation' : item.kind === 'VIDEO_CONSULTATION' ? 'Video consultation' : item.service?.name,
+    type: item.customName ? 'CUSTOM' : 'SERVICE',
+    description: item.kind === 'TREATMENT' ? item.service?.name ?? item.customName : itemNames[item.kind],
     serviceId: item.service?.id,
     quantity: 1,
     unitPrice: Number(item.rate),
     taxPercent: item.taxType === 'GST' ? Number(item.gstRate) : 0,
-    sacCode: item.taxType === 'GST' ? item.sacCode.trim() : undefined,
     sortOrder: (index + 1) * 10,
   }));
   const validRates = items.every(({ rate }) => /^\d+(?:\.\d{1,2})?$|^\.\d{1,2}$/.test(rate) && Number.isFinite(Number(rate)));
@@ -89,8 +92,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
     Number.isSafeInteger(payingPaise) && payingPaise >= 0 && payingPaise <= totalPaise &&
     (payingPaise === 0 || billingPaymentMethods.some(([mode]) => mode === paymentMethod));
   const valid = Boolean(invoiceDate) && validRates && Number.isSafeInteger(subtotalPaise + taxPaise) && total > 0 &&
-    items.every((item) => item.taxType !== 'GST' || /^[0-9]{4,8}$/.test(item.sacCode.trim())) &&
-    lines.every((line) => line.description) && (!hasTreatmentItem || Boolean(validUntil)) && (!hasGstItem || validGstin) && validTaxDetails && validPayment;
+    lines.every((line) => line.description) && (!hasTreatmentItem || Boolean(validUntil)) && (!hasGstItem || validGstin) && validPayment;
   const updateItem = (id: string, changes: Partial<DraftItem>) =>
     setItems((current) => current.map((item) => item.id === id ? { ...item, ...changes } : item));
 
@@ -100,7 +102,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
         const { data } = await apiRequest<{ data: CreatedInvoice }>('/billing/invoices', {
           method: 'POST',
           headers: { 'Idempotency-Key': writeKey },
-          body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, invoiceDate: `${invoiceDate}T00:00`, notes: notes.trim() || undefined, terms: terms.trim() || undefined, validUntil: hasTreatmentItem ? validUntil : undefined, items: lines, ...(hasGstItem ? { placeOfSupplyState: resolvedPlaceState.trim(), placeOfSupplyCode: resolvedPlaceCode, taxKind, recipientGstin: recipientGstin.trim().toUpperCase() || undefined } : {}) }),
+          body: JSON.stringify({ patientId: patient.id, branchId: patient.branchId, invoiceDate: `${invoiceDate}T00:00`, notes: notes.trim() || undefined, terms: terms.trim() || undefined, validUntil: hasTreatmentItem ? validUntil : undefined, items: lines }),
         });
         created.current = data;
         setInvoiceCreated(true);
@@ -155,11 +157,9 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
               <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.85fr)]">
                 <InvoiceField label="Item">
                   <Select value={item.kind} onChange={(event) => updateItem(item.id, {
-                    kind: event.target.value === 'TREATMENT' ? 'TREATMENT' : event.target.value === 'VIDEO_CONSULTATION' ? 'VIDEO_CONSULTATION' : 'CONSULTATION', service: undefined, rate: '',
+                    kind: event.target.value as ItemKind, service: undefined, customName: undefined, rate: '',
                   })}>
-                    <option value="CONSULTATION">Consultation</option>
-                    <option value="VIDEO_CONSULTATION">Video consultation</option>
-                    <option value="TREATMENT">Treatment</option>
+                    {Object.entries(itemNames).map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
                   </Select>
                 </InvoiceField>
                 <InvoiceField label="Price (₹) · editable">
@@ -177,29 +177,22 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
                   </Select>
                 </InvoiceField> : null}
               </div>
-              {item.taxType === 'GST' ? <div className="mt-3 max-w-xs"><InvoiceField label="SAC / HSN code"><Input inputMode="numeric" maxLength={8} required value={item.sacCode} onChange={(event) => updateItem(item.id, { sacCode: event.target.value })} placeholder="Enter the accountant-approved code" /></InvoiceField></div> : null}
               {item.kind === 'TREATMENT' ? (
                 <div className="mt-4 border-t border-border pt-4">
-                  {item.service ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-primary-soft px-3 py-1.5">
-                    <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{item.service.name}{item.service.basePrice != null ? <span className="ml-2 text-xs font-normal text-muted-foreground">Catalogue {money.format(Number(item.service.basePrice))}</span> : null}</span>
-                    <Button type="button" variant="ghost" className="min-h-8 px-3" onClick={() => updateItem(item.id, { service: undefined, rate: '' })}>Change</Button>
+                  {item.service || item.customName ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-primary-soft px-3 py-1.5">
+                    <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{item.service?.name ?? item.customName}{item.customName ? <span className="ml-2 text-xs font-normal text-muted-foreground">This bill only</span> : item.service?.basePrice != null ? <span className="ml-2 text-xs font-normal text-muted-foreground">Catalogue {money.format(Number(item.service.basePrice))}</span> : null}</span>
+                    <Button type="button" variant="ghost" className="min-h-8 px-3" onClick={() => updateItem(item.id, { service: undefined, customName: undefined, rate: '' })}>Change</Button>
                   </div> : <TreatmentSearch treatments={treatments} loading={services.isPending} failed={services.isError}
                     onRetry={() => { void services.refetch(); }}
+                    onAdd={(customName) => updateItem(item.id, { customName })}
                     onSelect={(service) => updateItem(item.id, { service, rate: service.basePrice == null ? '' : String(service.basePrice) })} />}
                 </div>
               ) : null}
             </fieldset>
           ))}
           {hasGstItem && !validGstin ? <p role="alert" className="rounded-card border border-warning/30 bg-warning-soft px-4 py-3 text-sm leading-6 text-warning">
-            {clinicSettings.isPending ? 'Checking the clinic GSTIN…' : clinicSettings.isError ? 'Could not verify the clinic GSTIN. Try again before generating a GST bill.' : <>A GST bill needs the clinic GSTIN. <a className="font-semibold underline underline-offset-2" href="/settings?section=clinic" target="_blank" rel="noopener noreferrer">Open Clinic profile</a> to enter it, or choose No GST if this service is exempt.</>}
+            {clinicSettings.isPending ? 'Checking the clinic GSTIN…' : clinicSettings.isError ? 'Could not verify the clinic GSTIN. Try again before generating a GST bill.' : <>The clinic GSTIN is not saved in Settings yet. <a className="font-semibold underline underline-offset-2" href="/settings?section=clinic" target="_blank" rel="noopener noreferrer">Open Clinic profile</a> and save it once, then return here.</>}
           </p> : null}
-          {hasGstItem ? <div className="grid gap-3 rounded-card border border-border bg-surface p-4 sm:grid-cols-2">
-            <InvoiceField label="Place of supply state"><Input required value={resolvedPlaceState} onChange={(event) => setPlaceOfSupplyState(event.target.value)} placeholder="Maharashtra" /></InvoiceField>
-            <InvoiceField label="State code"><Input required inputMode="numeric" maxLength={2} value={resolvedPlaceCode} onChange={(event) => setPlaceOfSupplyCode(event.target.value)} placeholder="27" /></InvoiceField>
-            <InvoiceField label="GST type"><Select value={taxKind} onChange={(event) => setTaxKind(event.target.value === 'IGST' ? 'IGST' : 'CGST_SGST')}><option value="CGST_SGST">CGST + SGST (same state)</option><option value="IGST">IGST (different state)</option></Select></InvoiceField>
-            <InvoiceField label="Recipient GSTIN (if registered)"><Input maxLength={15} value={recipientGstin} onChange={(event) => setRecipientGstin(event.target.value)} placeholder="Optional" /></InvoiceField>
-            {!validTaxDetails ? <p role="alert" className="text-xs text-danger sm:col-span-2">Enter the correct place of supply and choose the matching GST type.</p> : null}
-          </div> : null}
           <Button type="button" variant="secondary" className="border border-border bg-surface" onClick={() => setItems((current) => [...current, newItem()])}><Plus className="size-4" aria-hidden />Add item</Button>
         </fieldset>
 
@@ -211,7 +204,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
         <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,0.8fr)]">
           <fieldset disabled={locked} className="grid min-w-0 content-start gap-4 rounded-dialog border border-border bg-surface p-4 shadow-card">
             <h3 className="text-sm font-semibold text-foreground">Payment on this bill</h3>
-            {hasTreatmentItem ? <InvoiceField label="Paying now (₹)"><Input type="number" min="0" max={total} step="0.01" value={payingNow} onChange={(event) => setPayingNow(event.target.value)} placeholder="0.00" /></InvoiceField> : <p className="text-sm text-muted-foreground">Consultation bills are paid in full when generated.</p>}
+            {hasTreatmentItem ? <InvoiceField label="Paying now (₹)"><Input type="number" min="0" max={total} step="0.01" value={payingNow} onChange={(event) => setPayingNow(event.target.value)} placeholder="0.00" /></InvoiceField> : <p className="text-sm text-muted-foreground">This bill is paid in full when generated.</p>}
             <InvoiceField label="Payment method"><Select value={paymentMethod} required={payingPaise > 0} onChange={(event) => setPaymentMethod(event.target.value)}><option value="">Select payment method</option>{billingPaymentMethods.map(([mode, name]) => <option key={mode} value={mode}>{name}</option>)}</Select></InvoiceField>
             {hasTreatmentItem && payingPaise > totalPaise ? <p role="alert" className="text-sm text-danger">Amount paying now cannot exceed the bill total.</p> : null}
           </fieldset>
@@ -242,40 +235,50 @@ function InvoiceField({ label, children }: { label: string; children: ReactNode 
   return <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground"><span>{label}</span>{children}</label>;
 }
 
-function TreatmentSearch({ treatments, loading, failed, onRetry, onSelect }: {
+function TreatmentSearch({ treatments, loading, failed, onRetry, onSelect, onAdd }: {
   treatments: ClinicService[];
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
   onSelect: (treatment: ClinicService) => void;
+  onAdd: (name: string) => void;
 }) {
   const [search, setSearch] = useState('');
-  const results = filterAndRankSearch(treatments, search, (item) => [item.name], (item) => [item.category]);
+  const term = search.trim();
+  const results = term ? filterAndRankSearch(treatments, term, (item) => [item.name], (item) => [item.category]) : [];
+  const exactMatches = results.filter((item) => item.name.trim().toLowerCase() === term.toLowerCase());
+  const canAdd = term.length >= 2 && !loading && !failed && exactMatches.length === 0;
   return <>
-    <InvoiceField label="Search treatment">
+    <InvoiceField label="Treatment name">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden />
-        <Input value={search} autoFocus onChange={(event) => setSearch(event.target.value)} className="pl-9"
-          placeholder="Treatment name or category" onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
+        <Input value={search} autoFocus maxLength={160} autoComplete="off" onChange={(event) => setSearch(event.target.value)} className="pl-9"
+          placeholder="Search or add a treatment" onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            if (search.trim() && results.length === 1) onSelect(results[0]);
+            if (exactMatches.length === 1) onSelect(exactMatches[0]);
+            else if (results.length === 1) onSelect(results[0]);
+            else if (!results.length && canAdd) onAdd(term);
           }} />
       </div>
     </InvoiceField>
-    {loading ? <p role="status" className="mt-2 text-sm text-muted-foreground">Loading treatments…</p>
-      : failed ? <Button type="button" variant="secondary" className="mt-2" onClick={onRetry}>Retry loading treatments</Button>
-      : results.length ? (
-        <ul aria-label="Matching treatments" className="mt-2 max-h-44 divide-y divide-border overflow-y-auto rounded-control border border-border">
-          {results.map((service) => (
-            <li key={service.id}>
-              <button type="button" onClick={() => onSelect(service)} className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-offset-[-2px]">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{service.name}</span>
-                {service.basePrice != null ? <span className="text-xs tabular-nums text-muted-foreground">{money.format(Number(service.basePrice))}</span> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : <p role="status" className="mt-2 text-sm text-muted-foreground">{search.trim() ? 'No matching treatments.' : 'No treatments in the catalogue.'}</p>}
+    {term ? <div className="mt-1 overflow-hidden rounded-control border border-border bg-surface" aria-label="Treatment search results">
+      {loading ? <p role="status" className="p-3 text-sm text-muted-foreground">Loading treatments…</p>
+        : failed ? <div className="p-2"><Button type="button" variant="secondary" onClick={onRetry}>Retry loading treatments</Button></div>
+        : results.length ? <ul className="max-h-56 divide-y divide-border overflow-y-auto p-1">
+          {results.map((service) => <li key={service.id}>
+            <Button type="button" variant="ghost" className="h-auto min-h-10 w-full justify-between gap-2 whitespace-normal px-3 py-2 text-left [overflow-wrap:anywhere]" onClick={() => onSelect(service)}>
+              <span className="min-w-0">{service.name}</span>
+              {service.basePrice != null ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{money.format(Number(service.basePrice))}</span> : null}
+            </Button>
+          </li>)}
+        </ul> : <p role="status" className="p-3 text-sm text-muted-foreground">No catalogue matches.</p>}
+      {canAdd ? <div className="border-t border-border p-2">
+        <Button type="button" variant="secondary" className="h-auto max-w-full whitespace-normal py-2 text-left [overflow-wrap:anywhere]" onClick={() => onAdd(term)}>
+          <Plus className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0">Add “{term}” to this bill only</span>
+        </Button>
+      </div> : null}
+    </div> : null}
   </>;
 }

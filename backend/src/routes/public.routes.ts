@@ -5,6 +5,7 @@ import { leadController } from '../controllers/lead.controller.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { requireSharedSecret } from '../middleware/shared-secret.js';
 import { env } from '../config/env.js';
+import { documentShareController } from '../controllers/document-share.controller.js';
 import { formsController } from '../controllers/forms.controller.js';
 
 export const publicRoutes = Router();
@@ -33,6 +34,10 @@ publicRoutes.get('/consents/:token', (req, res, next) => {
 });
 publicRoutes.post('/consents/:token/sign', (req, res, next) => {
   formsController.submitPublicConsent(req, res).catch(next);
+});
+
+publicRoutes.get('/documents/:token', rateLimit({ windowMs: 60 * 1000, max: 30, keyPrefix: 'public-documents' }), (req, res, next) => {
+  documentShareController.open(req, res).catch(next);
 });
 
 publicRoutes.post('/ads/google', requireSharedSecret(env.GOOGLE_ADS_INGEST_SECRET), (req, res, next) => {

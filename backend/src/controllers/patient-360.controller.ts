@@ -49,6 +49,12 @@ export const patient360Controller = {
   async createPrescription(req: Request, res: Response) { return res.status(201).json({ data: await patient360Service.createPrescription(req.params.patientId, prescriptionSchema.parse(req.body), actor(req)) }); },
   async signPrescription(req: Request, res: Response) { return res.json({ data: await patient360Service.signPrescription(req.params.id, actor(req)) }); },
   async prescriptionTestPrint(req: Request, res: Response) { const buffer = await renderPrescriptionTest({ xMm: Math.max(-5, Math.min(5, Number(req.query.x) || 0)), yMm: Math.max(-5, Math.min(5, Number(req.query.y) || 0)) }); res.type('application/pdf'); return res.send(buffer); },
+  async prescriptionPreview(req: Request, res: Response) {
+    const buffer = await patient360Service.getPrescriptionPreview(req.params.id, actor(req));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.type('application/octet-stream');
+    return res.send(buffer);
+  },
   async prescriptionPdf(req: Request, res: Response) {
     const buffer = await patient360Service.getPrescriptionPdf(req.params.id, actor(req), {
       test: req.query.test === '1',

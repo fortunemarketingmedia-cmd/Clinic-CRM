@@ -17,11 +17,11 @@ test('GST bill records its service code and place of supply', () => {
   assert.equal(parsed.taxKind, 'CGST_SGST');
 });
 
-test('GST bill cannot omit the service code or tax particulars', () => {
-  const missingCode = invoiceSchema.safeParse({ ...taxedBill, items: [{ ...taxedBill.items[0], sacCode: undefined }] });
-  const missingPlace = invoiceSchema.safeParse({ ...taxedBill, placeOfSupplyCode: undefined });
-  assert.equal(missingCode.success, false);
-  assert.equal(missingPlace.success, false);
+test('GST bill can leave the service code and tax particulars to clinic settings', () => {
+  const { placeOfSupplyState: _state, placeOfSupplyCode: _code, taxKind: _kind, ...bill } = taxedBill;
+  void _state; void _code; void _kind;
+  assert.equal(invoiceSchema.safeParse({ ...bill, items: [{ ...bill.items[0], sacCode: undefined }] }).success, true);
+  assert.equal(invoiceSchema.safeParse({ ...bill, items: [{ ...bill.items[0], sacCode: '12' }] }).success, false);
 });
 
 test('treatment bill accepts a valid till date separately from payment due date', () => {

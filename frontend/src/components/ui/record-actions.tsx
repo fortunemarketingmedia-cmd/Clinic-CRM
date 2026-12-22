@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { clinicDateTime, clinicDateTimeInput } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 
@@ -28,19 +29,14 @@ function useCanDelete(kind: DeletableRecord) {
   return role === 'ADMIN' || (role === 'RECEPTIONIST' && kind !== 'package');
 }
 
-export const toDateInput = (value?: string | Date | null) => {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-};
+// Dates and times are always the clinic's (IST), whatever timezone this computer is set to.
+export const toDateInput = (value?: string | Date | null) => toDateTimeInput(value).slice(0, 10);
 export const toDateTimeInput = (value?: string | Date | null) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${toDateInput(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  if (!value || Number.isNaN(new Date(value).getTime())) return '';
+  return clinicDateTimeInput(value);
 };
-/** Local date/datetime input value → ISO string (undefined when empty). */
-export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : undefined);
+/** Date or IST datetime input value → ISO string (undefined when empty). */
+export const fromLocalInput = (value: string) => (value ? (value.includes('T') ? clinicDateTime(value) : new Date(value)).toISOString() : undefined);
 /** Drops empty strings so optional fields are not sent as "". */
 export const withoutEmpty = <T extends Record<string, unknown>>(values: T) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== '' && value !== undefined)) as Partial<T>;
 

@@ -1,3 +1,4 @@
+import { clinicWorkingTime } from '../utils/clinic-time.js';
 import { renderPrescription, type PrintOptions } from './prescription-letterhead.js';
 import { legacyDeclaration } from './client-profile.service.js';
 import { additionalRegistrationFields } from './patient-registration-fields.js';
@@ -50,6 +51,20 @@ function requireClinicalRole(actor: Actor) {
 async function audit(actor: Actor, event: Parameters<typeof auditService.record>[1]) {
   const { userId, branchId, ipAddress, device, correlationId } = actor;
   await auditService.record({ userId, branchId, ipAddress, device, correlationId }, event);
+}
+
+async function loadPrescriptionForPdf(id: string, actor: Actor) {
+  requireClinicalRole(actor);
+  const prescription = await patient360Repository.getPrescriptionDocument(id);
+  if (!prescription) throw new HttpError(404, 'Prescription not found');
+  await requirePatient(prescription.patientId, actor);
+  await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
+  return withAgeAtIssue(prescription);
+}
+
+function withAgeAtIssue(prescription: NonNullable<Awaited<ReturnType<typeof patient360Repository.getPrescriptionDocument>>>) {
+  const age = prescription.ageAtIssue ?? patientAge(prescription.patient, prescription.prescribedAt);
+  return { ...prescription, patient: { ...prescription.patient, age } };
 }
 
 export const patient360Service = {
@@ -211,9 +226,10 @@ export const patient360Service = {
       if (followUpDate && patient.personId) {
         const source = 'PRESCRIPTION_FOLLOW_UP';
         const notes = `Review prescription ${prescriptionNo}`;
+        const dueAt = clinicWorkingTime(followUpDate);
         const existing = await followUpRepository.findOpenByPatientSource(patientId, source, tx);
-        if (existing) await followUpRepository.rescheduleOpenPatientFollowUp(existing.id, followUpDate, notes, tx);
-        else await followUpRepository.create({ personId: patient.personId, patientId, assignedUserId: actor.id, branchId: patient.branchId, activityType: 'Prescription follow-up', channel: 'INTERNAL', direction: 'INTERNAL', dueAt: followUpDate, notes, reminderAt: new Date(Math.max(Date.now(), followUpDate.getTime() - 24 * 60 * 60_000)), priority: 'MEDIUM', source, createdById: actor.id }, tx);
+        if (existing) await followUpRepository.rescheduleOpenPatientFollowUp(existing.id, dueAt, notes, tx);
+        else await followUpRepository.create({ personId: patient.personId, patientId, assignedUserId: actor.id, branchId: patient.branchId, activityType: 'Prescription follow-up', channel: 'INTERNAL', direction: 'INTERNAL', dueAt, notes, reminderAt: new Date(Math.max(Date.now(), dueAt.getTime() - 24 * 60 * 60_000)), priority: 'MEDIUM', source, createdById: actor.id }, tx);
       }
       await timelineRepository.create({ personId: patient.personId ?? undefined, leadId: patient.leadId ?? undefined, patientId, createdById: actor.id, type: 'PRESCRIPTION_CREATED', title: 'Prescription issued', description: prescriptionNo }, tx);
       await auditService.record(actor, { action: 'PRESCRIPTION_CREATED', entity: 'Prescription', entityId: created.id, newValue: { prescriptionNo, status: created.status } }, tx);
@@ -230,14 +246,19 @@ export const patient360Service = {
     return signed;
   },
   async getPrescriptionPdf(id: string, actor: Actor, options: Omit<PrintOptions, 'preview'> = {}) {
-    requireClinicalRole(actor);
+    const prescription = await loadPrescriptionForPdf(id, actor);
+    // The browser's PDF viewer can print any file it displays. Only send the calibrated overlay.
+    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, patientHistory: null, consultationNotes: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: 165, weight: 65, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : prescription, { xMm: options.xMm, yMm: options.yMm });
+  },
+  /** For the patient's private link: includes the letterhead, because patients have no preprinted paper. */
+  async renderPatientPrescription(id: string) {
     const prescription = await patient360Repository.getPrescriptionDocument(id);
     if (!prescription) throw new HttpError(404, 'Prescription not found');
-    await requirePatient(prescription.patientId, actor);
-    await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
-    const age = prescription.ageAtIssue ?? patientAge(prescription.patient, prescription.prescribedAt);
-    // The browser's PDF viewer can print any file it displays. Only send the calibrated overlay.
-    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, patientHistory: null, consultationNotes: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: 165, weight: 65, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : { ...prescription, patient: { ...prescription.patient, age } }, { xMm: options.xMm, yMm: options.yMm });
+    return renderPrescription(withAgeAtIssue(prescription), { preview: true });
+  },
+  async getPrescriptionPreview(id: string, actor: Actor) {
+    const prescription = await loadPrescriptionForPdf(id, actor);
+    return renderPrescription(prescription, { preview: true });
   },
 
   listMedicines(search?: string) { return patient360Repository.listMedicines(search); },

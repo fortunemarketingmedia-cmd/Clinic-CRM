@@ -1,6 +1,7 @@
 import { Role } from '@prisma/client';
 import { Router } from 'express';
 import { patient360Controller } from '../controllers/patient-360.controller.js';
+import { documentShareController } from '../controllers/document-share.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireRole } from '../middleware/role.js';
 
@@ -38,3 +39,5 @@ patient360Routes.get('/patients/:patientId/prescriptions', requireRole(...prescr
 patient360Routes.post('/patients/:patientId/prescriptions', requireRole(...prescribingRoles), (req, res, next) => { patient360Controller.createPrescription(req, res).catch(next); });
 patient360Routes.post('/prescriptions/:id/sign', requireRole(...prescribingRoles), (req, res, next) => { patient360Controller.signPrescription(req, res).catch(next); });
 patient360Routes.get('/prescriptions/:id/pdf', requireRole(...prescriptionReadRoles), (req, res, next) => { patient360Controller.prescriptionPdf(req, res).catch(next); });
+patient360Routes.post('/prescriptions/:id/share', requireRole(...prescriptionReadRoles), (req, res, next) => { documentShareController.share('prescription', req, res).catch(next); });
+patient360Routes.get('/prescriptions/:id/preview', requireRole(...prescriptionReadRoles), (req, res, next) => { patient360Controller.prescriptionPreview(req, res).catch(next); });

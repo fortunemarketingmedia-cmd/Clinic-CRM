@@ -15,7 +15,7 @@ import { integrationService } from './integration.service.js';
 import { followUpRepository } from '../repositories/follow-up.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
 import { prisma, type DbTransaction } from '../config/db.js';
-import { normalizeMobile } from '../utils/identity.js';
+import { isSameName, normalizeMobile } from '../utils/identity.js';
 import { parseLeadImport } from '../utils/lead-import.js';
 import type { z } from 'zod';
 import type { createLeadSchema } from '../validations/lead.validation.js';
@@ -58,7 +58,7 @@ async function createLeadFollowUp(
 ) {
   if (!lead.personId) return;
   const reminderAt = new Date(Math.max(Date.now(), dueAt.getTime() - 15 * 60_000));
-  await followUpRepository.create({
+  await followUpRepository.schedule({
     personId: lead.personId,
     leadId: lead.id,
     patientId: lead.patient?.id,
@@ -262,15 +262,16 @@ export const leadService = {
             ...(input.email ? [{ email: { equals: input.email, mode: 'insensitive' as const } }] : []),
           ];
           const where = { branchId, OR: contacts } satisfies Prisma.LeadWhereInput & Prisma.PatientWhereInput;
-          const [existingLead, existingPatient] = await Promise.all([
-            db.lead.findFirst({ where, select: { id: true } }),
-            db.patient.findFirst({ where, select: { id: true } }),
+          const [existingLeads, existingPatients] = await Promise.all([
+            db.lead.findMany({ where, select: { name: true } }),
+            db.patient.findMany({ where, select: { fullName: true } }),
           ]);
-          if (existingLead || existingPatient) return null;
+          // Family members can share a contact, so only a repeated name is a duplicate row.
+          if ([...existingLeads.map((lead) => lead.name), ...existingPatients.map((patient) => patient.fullName)].some((name) => isSameName(name, input.name))) return null;
           return (await persistLead({ ...input, createdById: actor.id }, audit, db)).id;
         });
         if (!leadId) {
-          issues.push({ row: row.row, status: 'duplicate', message: 'A lead or patient in this branch already has this mobile or email.' });
+          issues.push({ row: row.row, status: 'duplicate', message: 'This name already exists in this branch with the same mobile or email.' });
           continue;
         }
         imported += 1;

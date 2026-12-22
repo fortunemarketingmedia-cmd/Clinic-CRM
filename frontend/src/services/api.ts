@@ -202,11 +202,12 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   return data;
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
+export async function apiBlob(path: string, signal?: AbortSignal): Promise<Blob> {
   const request = (accessToken: string | null) =>
     fetchWithTimeout(`${API_URL}${path}`, {
       credentials: 'include',
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      signal,
     });
   let response = await request(getAccessToken());
   if (response.status === 401) {

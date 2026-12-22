@@ -46,11 +46,12 @@ export const followUpService = {
       personId ??= patient.personId ?? (await personService.findOrCreate({ fullName: patient.fullName, primaryMobile: patient.mobile, email: patient.email ?? undefined })).id;
     }
     if (!personId) throw new HttpError(400, 'Select the person or patient for this follow-up');
-    const followUp = await followUpRepository.create({
+    const { record: followUp, changed } = await followUpRepository.schedule({
       ...followUpData,
       personId,
       reminderAt: followUpData.reminderAt ?? defaultReminderAt(followUpData.dueAt),
     });
+    if (!changed) return followUp;
     if (input.leadId) {
       await followUpRepository.updateLeadNextAction(input.leadId, input.activityType, input.dueAt);
     }
@@ -100,7 +101,26 @@ export const followUpService = {
     if (!existing) throw new HttpError(404, 'Follow-up not found');
     await accessService.assertBranchAccess(userId, role, existing.branchId);
     const { resolution, nextReminderAt, ...completion } = input;
-    const followUp = await followUpRepository.complete(id, { ...completion, completedById: userId });
+    // The next follow-up is created for patient follow-ups too, not only lead follow-ups.
+    const next = resolution === 'NEXT_ACTION' ? {
+      personId: existing.personId,
+      leadId: existing.leadId ?? undefined,
+      patientId: existing.patientId ?? undefined,
+      assignedUserId: existing.assignedUserId,
+      branchId: existing.branchId,
+      activityType: input.nextAction ?? 'Next follow-up',
+      channel: existing.channel,
+      direction: existing.direction,
+      dueAt: input.nextFollowUpAt ?? new Date(),
+      reminderAt: nextReminderAt ?? defaultReminderAt(input.nextFollowUpAt ?? new Date()),
+      notes: input.notes,
+      priority: existing.priority,
+      source: 'FOLLOW_UP_NEXT_ACTION',
+      relatedAppointmentId: existing.relatedAppointmentId ?? undefined,
+      createdById: userId,
+    } : undefined;
+    const { record: followUp, changed } = await followUpRepository.complete(id, { ...completion, completedById: userId }, next);
+    if (!changed) return followUp;
     if (followUp.lead) {
       const { prisma } = await import('../config/db.js');
       await prisma.lead.update({
@@ -116,25 +136,6 @@ export const followUpService = {
           data: { nextAction: input.nextAction, nextActionDueAt: input.nextFollowUpAt, nextFollowupAt: input.nextFollowUpAt },
         });
       }
-      // The next follow-up is created for patient follow-ups too, not only lead follow-ups.
-      await followUpRepository.create({
-        personId: existing.personId,
-        leadId: existing.leadId ?? undefined,
-        patientId: existing.patientId ?? undefined,
-        assignedUserId: existing.assignedUserId,
-        branchId: existing.branchId,
-        activityType: input.nextAction ?? 'Next follow-up',
-        channel: existing.channel,
-        direction: existing.direction,
-        dueAt: input.nextFollowUpAt ?? new Date(),
-        reminderAt: nextReminderAt
-          ?? (input.nextFollowUpAt ? new Date(Math.max(Date.now(), input.nextFollowUpAt.getTime() - 15 * 60_000)) : new Date()),
-        notes: input.notes,
-        priority: existing.priority,
-        source: 'FOLLOW_UP_NEXT_ACTION',
-        relatedAppointmentId: existing.relatedAppointmentId ?? undefined,
-        createdById: userId,
-      });
     } else if (followUp.lead && leadStatusByResolution[resolution]) {
       const { prisma } = await import('../config/db.js');
       await prisma.lead.update({

@@ -2,7 +2,7 @@ import { latestIntakeAttestation, type IntakeAttestation } from '../services/cli
 import type { EnquirySource, LeadStatus, Prisma, Sex } from '@prisma/client';
 import crypto from 'node:crypto';
 import { prisma, type DbTransaction } from '../config/db.js';
-import { normalizeEmail, normalizeMobile } from '../utils/identity.js';
+import { isSameName, normalizeEmail, normalizeMobile } from '../utils/identity.js';
 import { HttpError } from '../utils/http-error.js';
 import { normalizeSearchTerm, textSearchVariants } from '../utils/search.js';
 import { patientAge, patientAgeChange, type AgeRecord } from '../utils/patient-age.js';
@@ -108,20 +108,6 @@ export const patientRepository = {
     });
   },
 
-  findDuplicates(input: { mobile?: string; email?: string }) {
-    return prisma.patient.findMany({
-      where: {
-        OR: [
-          input.mobile ? { mobile: input.mobile } : undefined,
-          input.email ? { email: { equals: input.email, mode: 'insensitive' } } : undefined,
-        ].filter(Boolean) as Array<{ mobile: string } | { email: { equals: string; mode: 'insensitive' } }>,
-      },
-      include: { branch: true, lead: true, medicalProfile: true },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    });
-  },
-
   /** Next client number: "<year>-<serial>", e.g. 2026-0001. The serial restarts every calendar year (IST). */
   async nextPatientNo(db: DbTransaction = prisma) {
     const year = currentPatientNumberYear();
@@ -139,6 +125,7 @@ export const patientRepository = {
 
   convertLead(data: PatientInput & { leadId: string; branchId: string; patientNo: string; qrToken: string }) {
     return prisma.$transaction(async (tx) => {
+      await this.assertUniqueContact(tx, data);
       const patient = await tx.patient.create({
         data: { ...data, ...patientAgeChange(data) },
         include: { branch: true, lead: true, medicalProfile: true },
@@ -165,9 +152,12 @@ export const patientRepository = {
   ) {
     return prisma.$transaction(async (tx) => {
       if (data.attestation) await this.assertUniqueContact(tx, data);
+      // Keep the patient on the same person as the enquiry, so later bookings reach this record.
+      const personTaken = data.personId ? await tx.patient.findFirst({ where: { personId: data.personId, deletedAt: undefined }, select: { id: true } }) : null;
       const patient = await tx.patient.create({
         data: {
           leadId: data.leadId,
+          personId: personTaken ? undefined : data.personId,
           intakeAttestations: data.attestation ? { create: data.attestation } : undefined,
           branchId: data.branchId,
           patientNo: data.patientNo,
@@ -253,8 +243,9 @@ export const patientRepository = {
         await tx.$executeRaw`SELECT id FROM "Patient" WHERE "qrToken" = ${qrToken} FOR UPDATE`;
         const current = await tx.patient.findUniqueOrThrow({ where: { qrToken } });
         ageRecord = current;
-        if (attestation && patientData.mobile && normalizeMobile(patientData.mobile) !== normalizeMobile(current.mobile)) {
-          await this.assertUniqueContact(tx, { mobile: patientData.mobile, email: current.email }, current.id);
+        if (attestation && ((patientData.mobile && normalizeMobile(patientData.mobile) !== normalizeMobile(current.mobile))
+          || (patientData.fullName && !isSameName(patientData.fullName, current.fullName)))) {
+          await this.assertUniqueContact(tx, { fullName: patientData.fullName ?? current.fullName, mobile: patientData.mobile ?? current.mobile, email: current.email }, current.id);
         }
         if (attestation && current.personId) await tx.person.update({
           where: { id: current.personId },
@@ -283,19 +274,19 @@ export const patientRepository = {
     });
   },
 
-  async assertUniqueContact(tx: DbTransaction, input: { mobile: string; email?: string | null }, excludeId = '') {
+  /** Several patients may share a mobile or email. Only the same name on the same contact is a duplicate. */
+  async assertUniqueContact(tx: DbTransaction, input: { fullName: string; mobile: string; email?: string | null }, excludeId = '') {
     const mobile = normalizeMobile(input.mobile);
     const email = normalizeEmail(input.email) ?? '';
     if (mobile.length < 8) throw new HttpError(400, 'Enter a valid mobile number');
     const locks = [`patient-mobile:${mobile}`, ...(email ? [`patient-email:${email}`] : [])].sort();
     for (const key of locks) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
-    const duplicates = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "Patient"
+    const duplicates = await tx.$queryRaw<{ fullName: string }[]>`
+      SELECT "fullName" FROM "Patient"
       WHERE "deletedAt" IS NULL AND id <> ${excludeId}
         AND (right(regexp_replace(mobile, '[^0-9]', '', 'g'), 10) = ${mobile}
-          OR (${email} <> '' AND lower(trim(email)) = ${email}))
-      LIMIT 1`;
-    if (duplicates.length) throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
+          OR (${email} <> '' AND lower(trim(email)) = ${email}))`;
+    if (duplicates.some((patient) => isSameName(patient.fullName, input.fullName))) throw new HttpError(409, 'A patient with this name already exists with the same mobile or email');
   },
 
   upsertMedicalProfile(patientId: string, data: MedicalProfileData, updatedById?: string, reason?: string, transaction?: DbTransaction) {

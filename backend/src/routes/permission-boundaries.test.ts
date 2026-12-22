@@ -122,22 +122,25 @@ test('prescription PDF requests use the print overlay even with the legacy previ
   t.mock.method(auditService, 'record', async () => undefined);
 
   const path = '/api/clinical/prescriptions/prescription-1/pdf';
-  const [print, preview] = await Promise.all([
+  const [print, legacyPreview, preview] = await Promise.all([
     request('RECEPTIONIST', `${path}?x=2&y=-1`),
     request('RECEPTIONIST', `${path}?x=2&y=-1&preview=1`),
+    request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/preview'),
   ]);
-  for (const response of [print, preview]) {
+  for (const response of [print, legacyPreview, preview]) {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
   }
-  const [printPdf, previewPdf] = await Promise.all([print, preview].map(async (response) => Buffer.from(await response.arrayBuffer()).toString('latin1')));
-  assert.ok((previewPdf.match(/\/Type \/Page\b/g) ?? []).length > 1);
+  assert.equal(preview.headers.get('content-type'), 'application/octet-stream');
+  const [printPdf, legacyPdf, previewPdf] = await Promise.all([print, legacyPreview, preview].map(async (response) => Buffer.from(await response.arrayBuffer()).toString('latin1')));
+  assert.ok((legacyPdf.match(/\/Type \/Page\b/g) ?? []).length > 1);
   assert.doesNotMatch(printPdf, /\/Subtype \/Image/);
-  assert.doesNotMatch(previewPdf, /\/Subtype \/Image/);
+  assert.doesNotMatch(legacyPdf, /\/Subtype \/Image/);
+  assert.match(previewPdf, /\/Subtype \/Image/);
   // PDF IDs and creation timestamps can differ. The printed page streams must match.
   const streams = (pdf: string) => [...pdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map((match) => match[1]);
   assert.ok(streams(printPdf).length > 0);
-  assert.deepEqual(streams(previewPdf), streams(printPdf));
+  assert.deepEqual(streams(legacyPdf), streams(printPdf));
 });
 
 

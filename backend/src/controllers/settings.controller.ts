@@ -4,7 +4,7 @@ import { settingsService } from '../services/settings.service.js';
 import { settingsSchema } from '../validations/settings.validation.js';
 
 // Billing and tax settings belong to Finance, which stays administrator-only.
-const financeSettingKeys = ['gstNumber', 'invoicePrefix', 'gstPercent', 'invoiceTerms', 'invoiceSignature', 'invoiceFooter', 'paymentInstructions', 'invoiceTemplate'] as const;
+const financeSettingKeys = ['gstNumber', 'defaultSacCode', 'invoicePrefix', 'gstPercent', 'invoiceTerms', 'invoiceSignature', 'invoiceFooter', 'paymentInstructions', 'invoiceTemplate'] as const;
 
 export const settingsController = {
   async get(_req: Request, res: Response) {

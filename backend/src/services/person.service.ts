@@ -2,7 +2,7 @@ import type { DbTransaction } from '../config/db.js';
 import { personRepository, type PersonInput } from '../repositories/person.repository.js';
 import { auditService, type AuditContext } from './audit.service.js';
 import { HttpError } from '../utils/http-error.js';
-import { normalizeEmail, normalizeMobile } from '../utils/identity.js';
+import { matchPersonByName, normalizeEmail, normalizeMobile } from '../utils/identity.js';
 
 function normalized(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>): PersonInput {
   return {
@@ -30,15 +30,17 @@ export const personService = {
     });
   },
 
-  async findOrCreate(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>, tx?: DbTransaction) {
+  async findOrCreate(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>, tx?: DbTransaction, options: { withoutPatient?: boolean } = {}) {
     const data = normalized(input);
-    const existing = await personRepository.findExact(data, tx);
+    // One number can belong to a whole family: reuse a person only when the name matches too.
+    const candidates = await personRepository.findByContact(data, tx);
+    const existing = matchPersonByName(options.withoutPatient ? candidates.filter((person) => !person.patient) : candidates, data.fullName);
     return existing ?? personRepository.create(data, tx);
   },
 
   async create(input: Omit<PersonInput, 'normalizedMobile' | 'normalizedEmail' | 'normalizedAlternateMobile'>, audit: AuditContext) {
     const data = normalized(input);
-    const existing = await personRepository.findExact(data);
+    const existing = matchPersonByName(await personRepository.findByContact(data), data.fullName);
     if (existing) throw new HttpError(409, 'A matching person already exists');
     const person = await personRepository.create(data);
     await auditService.record(audit, { action: 'PERSON_CREATED', entity: 'Person', entityId: person.id });

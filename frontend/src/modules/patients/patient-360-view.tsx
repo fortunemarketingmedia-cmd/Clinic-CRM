@@ -22,7 +22,7 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { ApiError, apiBlob, apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 import { visitTypeLabel } from '@/lib/appointment-visit';
-import { CLINIC_TIME_ZONE, clinicDateKey, clinicDateRange, formatClinicDateTime } from '@/lib/clinic-time';
+import { CLINIC_TIME_ZONE, clinicDateKey, clinicDateRange, clinicDateTimeInput, formatClinicDateTime } from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
 import { englishDirection, marathiDirection } from '@/lib/prescription-directions';
 import type { Appointment, ClinicResource } from '@/types/appointment';
@@ -34,6 +34,8 @@ import { AppointmentRecordActions } from '../appointments/appointment-record-act
 import { ConsultationBookingDialog } from '../appointments/consultation-booking-dialog';
 const RoomBookingDialog = dynamic(() => import('../front-desk/schedules-view').then((module) => module.RoomBookingDialog), { loading: () => <PageSkeleton /> });
 import { PrescriptionMedicines, type PrescriptionDraftItem } from './prescription-medicines';
+import { DocumentSendActions } from './document-send-actions';
+import { PrescriptionPreviewDialog } from './prescription-preview-dialog';
 import { PrescriptionOptionPicker } from './prescription-option-picker';
 import { PatientNotesPanel } from './patient-notes-panel';
 import { PatientInvoiceDialog } from './patient-invoice-dialog';
@@ -56,7 +58,7 @@ const operationalRoles = ['ADMIN', 'RECEPTIONIST'];
 const format = (value?: string | null) => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
 const billDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: CLINIC_TIME_ZONE });
 const label = (value: string) => value.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
-const nowLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); };
+const nowLocal = () => clinicDateTimeInput(new Date());
 const addMinutes = (value: Date, minutes: number) => new Date(value.getTime() + minutes * 60_000);
 const overlaps = (first: { start: Date; end: Date }, second: { start: Date; end: Date }) => first.start < second.end && second.start < first.end;
 function usePdfActions(path: (id: string) => string, filename: (id: string) => string) {
@@ -469,13 +471,17 @@ function Row({ title, value }: { title: string; value?: React.ReactNode }) {
   );
 }
 
-type BillType = 'consultation' | 'video' | 'treatment' | 'mixed' | 'other';
+type BillType = 'consultation' | 'video' | 'followup' | 'advance' | 'treatment' | 'mixed' | 'other';
 
 function getBillType(invoice: Patient360['invoices'][number]): BillType {
   const kinds = new Set<BillType>();
   for (const item of invoice.items ?? []) {
-    if (/\bvideo[\s-]*consult/i.test(item.description)) kinds.add('video');
+    // A treatment typed on the bill has no catalogue service; the bill itself is marked as a treatment bill.
+    if (item.type === 'CUSTOM' && invoice.treatmentNonRefundable) kinds.add('treatment');
+    else if (/\bvideo[\s-]*consult/i.test(item.description)) kinds.add('video');
     else if (item.service?.resourceType === 'TREATMENT_ROOM') kinds.add('treatment');
+    else if (/^advance\b/i.test(item.description)) kinds.add('advance');
+    else if (/^follow-?up\b/i.test(item.description)) kinds.add('followup');
     else if (item.service?.resourceType === 'CONSULTATION' || /\bconsult(?:ation|ancy|ing)\b/i.test(item.description)) kinds.add('consultation');
     else kinds.add('other');
   }
@@ -483,12 +489,14 @@ function getBillType(invoice: Patient360['invoices'][number]): BillType {
 }
 
 const billTypeLabels: Record<BillType, string> = {
-  consultation: 'Consultation', video: 'Video consultation', treatment: 'Treatment', mixed: 'Mixed services', other: 'Other service',
+  consultation: 'Consultation', video: 'Video consultation', followup: 'Follow-up', advance: 'Advance', treatment: 'Treatment', mixed: 'Mixed services', other: 'Other service',
 };
 
 const billTypeAccent: Record<BillType, { edge: string; fill: string; marker: string }> = {
   consultation: { edge: 'border-l-chart-1', fill: 'bg-event-blue', marker: 'bg-chart-1' },
   video: { edge: 'border-l-chart-2', fill: 'bg-event-cyan', marker: 'bg-chart-2' },
+  followup: { edge: 'border-l-chart-2', fill: 'bg-event-cyan', marker: 'bg-chart-2' },
+  advance: { edge: 'border-l-chart-5', fill: 'bg-event-lime', marker: 'bg-chart-5' },
   treatment: { edge: 'border-l-chart-3', fill: 'bg-event-green', marker: 'bg-chart-3' },
   mixed: { edge: 'border-l-chart-4', fill: 'bg-event-violet', marker: 'bg-chart-4' },
   other: { edge: 'border-l-chart-5', fill: 'bg-event-lime', marker: 'bg-chart-5' },
@@ -541,7 +549,7 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
       {billNotice ? <p role="status" className="mt-3 rounded-control bg-success-soft px-3 py-2 text-sm text-success">{billNotice}</p> : null}
       {issueInvoice.isError ? <p role="alert" className="mt-3 text-sm text-danger">{issueInvoice.error.message}</p> : null}
       <div className="mt-5 flex gap-1 overflow-x-auto rounded-card border border-border bg-muted/40 p-1" role="group" aria-label="Bill categories">
-        {(['all', 'treatment', 'consultation', 'video', 'mixed', 'other'] as const).filter((type) => type === 'all' || ['treatment', 'consultation', 'video'].includes(type) || invoices.some((invoice) => getBillType(invoice) === type)).map((type) => <button key={type} type="button" aria-pressed={billType === type} onClick={() => { setBillType(type); setBillView('all'); pagedInvoices.setPage(1); }} className={cn('shrink-0 rounded-control px-4 py-2 text-sm font-medium transition-colors', billType === type ? cn('text-foreground shadow-card', type === 'all' ? 'bg-surface' : billTypeAccent[type].fill) : 'text-muted-foreground hover:text-foreground')}>{type === 'all' ? 'All types' : billTypeLabels[type]}</button>)}
+        {(['all', 'treatment', 'consultation', 'video', 'followup', 'advance', 'mixed', 'other'] as const).filter((type) => type === 'all' || ['treatment', 'consultation', 'video'].includes(type) || invoices.some((invoice) => getBillType(invoice) === type)).map((type) => <button key={type} type="button" aria-pressed={billType === type} onClick={() => { setBillType(type); setBillView('all'); pagedInvoices.setPage(1); }} className={cn('shrink-0 rounded-control px-4 py-2 text-sm font-medium transition-colors', billType === type ? cn('text-foreground shadow-card', type === 'all' ? 'bg-surface' : billTypeAccent[type].fill) : 'text-muted-foreground hover:text-foreground')}>{type === 'all' ? 'All types' : billTypeLabels[type]}</button>)}
       </div>
       <div className="mt-3 flex gap-2 overflow-x-auto" role="group" aria-label="Filter bills by payment status">
         {views.map((view) => <button key={view.id} type="button" aria-pressed={billView === view.id} className={cn('flex shrink-0 items-center gap-2 rounded-control border px-3 py-1.5 text-xs font-medium transition-colors', billView === view.id ? view.id === 'paid' ? 'border-success/30 bg-success-soft text-success' : view.id === 'outstanding' ? 'border-warning/30 bg-warning-soft text-warning' : 'border-primary bg-primary-soft text-primary' : 'border-border bg-surface text-muted-foreground hover:text-foreground')} onClick={() => { setBillView(view.id); pagedInvoices.setPage(1); }}>
@@ -564,7 +572,7 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2"><span className={cn('size-2 rounded-sm', billTypeAccent[type].marker)} aria-hidden /><h3 className="text-base font-semibold text-foreground">{billTypeLabels[type]} bill</h3><StatusBadge tone={statusTone}>{status}</StatusBadge></div>
                 <div className="mt-1 text-xs text-muted-foreground">{invoice.invoiceNo} <span aria-hidden>·</span> {billDate.format(new Date(invoice.invoiceDate))}</div>
-                {invoice.validUntil ? <div className="mt-1 text-xs font-medium text-foreground">Valid till {format(invoice.validUntil)}</div> : null}
+                {invoice.validUntil ? <div className="mt-1 text-xs font-medium text-foreground">Valid till {billDate.format(new Date(invoice.validUntil))}</div> : null}
                 {invoice.treatmentNonRefundable ? <div className="mt-1 text-xs text-muted-foreground">Treatment payments are non-refundable.</div> : null}
                 {(type === 'treatment' || type === 'mixed') && latestPayment ? <div className="mt-1 text-xs font-medium text-primary">Current bill · after payment {paymentVersions.length} <span className="text-muted-foreground">({rupees(Number(latestPayment.amount))} by {label(latestPayment.payment.mode)} on {format(latestPayment.payment.paidAt)})</span></div> : null}
                 {invoice.items?.length ? <div className="mt-3 space-y-1 text-sm text-foreground">{invoice.items.map((item) => <div key={item.id}>{item.description} · {Number(item.quantity)} × {rupees(Number(item.unitPrice))}</div>)}</div> : null}
@@ -578,6 +586,7 @@ function BillingPanel({ patient, canBill, invalidate }: { patient: Patient360; c
               <Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.preview.isPending} onClick={() => invoicePdf.preview.mutate(invoice.id)}>Preview</Button>
               <Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.download.isPending} onClick={() => invoicePdf.download.mutate(invoice.id)}><Download className="size-3.5" />Download</Button>
               <Button className="h-8 px-2 text-xs" variant="secondary" disabled={invoicePdf.print.isPending} onClick={() => invoicePdf.print.mutate(invoice.id)}><Printer className="size-3.5" />Print</Button>
+              {canBill && !inactive && invoice.status !== 'DRAFT' ? <DocumentSendActions sharePath={`/billing/invoices/${invoice.id}/share`} document={`bill ${invoice.invoiceNo}`} patient={patient} buttonClassName="h-8 px-2 text-xs" /> : null}
               {canBill && invoice.status === 'DRAFT' ? <Button className="h-8 px-3 text-xs" disabled={issueInvoice.isPending} onClick={() => issueInvoice.mutate(invoice.id)}>Issue bill</Button> : null}
               {canBill && !inactive && invoice.status !== 'DRAFT' && remainingAmount > 0 ? <Button className="h-8 px-3 text-xs" onClick={() => setPayingInvoice(invoice)}>Collect payment</Button> : null}
               <DeleteRecordButton kind="invoice" id={invoice.id} what="bill" name={invoice.invoiceNo} buttonLabel="Delete bill"
@@ -671,7 +680,9 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
   const [offsetY, setOffsetY] = useState('0');
   useEffect(() => { setOffsetX(localStorage.getItem('prescription-offset-x') ?? '0'); setOffsetY(localStorage.getItem('prescription-offset-y') ?? '0'); }, []);
   const params = `x=${encodeURIComponent(offsetX)}&y=${encodeURIComponent(offsetY)}`;
-  const pdf = usePdfActions((id) => `/clinical/prescriptions/${id}/pdf?${params}`, (id) => `prescription-${id}.pdf`);
+  const printPath = (id: string) => `/clinical/prescriptions/${id}/pdf?${params}`;
+  const pdf = usePdfActions(printPath, (id) => `prescription-${id}.pdf`);
+  const [preview, setPreview] = useState<ClinicalPrescription | null>(null);
   const [copied, setCopied] = useState(false);
   const copyPhone = async () => {
     await navigator.clipboard?.writeText(patient.mobile);
@@ -742,8 +753,9 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
               onClick={() => pdf.print.mutate(prescription.id)}>
               <Printer className="size-4" aria-hidden />Print
             </Button>
-            <Button type="button" variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}><Eye className="size-4" aria-hidden />Preview</Button>
+            <Button type="button" variant="secondary" onClick={() => setPreview(prescription)}><Eye className="size-4" aria-hidden />Preview</Button>
           </>}
+          sendActions={prescription.status === 'SIGNED' ? <DocumentSendActions sharePath={`/clinical/prescriptions/${prescription.id}/share`} document={`prescription ${prescription.prescriptionNo}`} patient={patient} /> : null}
           actions={<>
             <Button type="button" variant="secondary" disabled={pdf.download.isPending} onClick={() => pdf.download.mutate(prescription.id)}><Download className="size-4" aria-hidden />Download PDF</Button>
             {canCreate ? <Button type="button" variant="secondary" onClick={() => onRepeat(prescription)}><Copy className="size-4" aria-hidden />Repeat</Button> : null}
@@ -754,10 +766,14 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
     {pagination.totalPages > 1 ? <div className="border-t border-border px-4 py-3 sm:px-5">
       <ClientPagination {...pagination} onPageChange={setPage} className="!mt-0" />
     </div> : null}
+    {preview ? <PrescriptionPreviewDialog key={preview.id} title={`Prescription ${preview.prescriptionNo}`}
+      previewPath={`/clinical/prescriptions/${preview.id}/preview`} printPath={printPath(preview.id)}
+      onClose={() => setPreview(null)} onPrint={() => pdf.print.mutate(preview.id)}
+      printing={pdf.print.isPending} printFailed={pdf.print.isError && pdf.print.variables === preview.id} /> : null}
   </Card>;
 }
 
-function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, followUp, medicines, details = [], documentActions, actions, printFailed }: {
+function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, followUp, medicines, details = [], documentActions, sendActions, actions, printFailed }: {
   title: string;
   date: string;
   provider?: string | null;
@@ -767,6 +783,7 @@ function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, foll
   medicines: Array<{ id: string; name: string; directions: string; instructions?: string | null }>;
   details?: Array<{ title: string; value?: string | null }>;
   documentActions?: ReactNode;
+  sendActions?: ReactNode;
   actions?: ReactNode;
   printFailed?: boolean;
 }) {
@@ -798,6 +815,7 @@ function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, foll
         {documentActions}
       </div>
     </div>
+    {sendActions ? <div className="mt-3 flex flex-wrap items-center gap-2 lg:justify-end" role="group" aria-label={`Send ${title}`}>{sendActions}</div> : null}
     {printFailed ? <p role="alert" className="mt-2 text-sm text-danger">Could not prepare the prescription for printing. Try again.</p> : null}
     <div id={detailsId} hidden={!expanded}>
       {expanded ? <div className="mt-4 space-y-3 rounded-control border border-border bg-surface p-3 sm:p-4">

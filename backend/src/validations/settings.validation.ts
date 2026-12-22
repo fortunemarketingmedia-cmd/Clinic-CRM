@@ -12,6 +12,8 @@ export const settingsSchema = z.object({
   legalName: z.string().optional(),
   website: z.string().url().optional().or(z.literal('')),
   registrationNumber: z.string().optional(),
+  qualifications: z.string().trim().max(200).optional(),
+  defaultSacCode: z.string().trim().refine((value) => !value || /^[0-9]{4,8}$/.test(value), 'Enter a valid 4 to 8 digit SAC or HSN code').optional(),
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),

@@ -87,6 +87,19 @@ export const personRepository = {
     });
   },
 
+  /** Everyone reachable on this mobile or email, oldest first. */
+  findByContact(input: { normalizedMobile?: string; normalizedEmail?: string }, db: DbTransaction = prisma) {
+    const contacts: Prisma.PersonWhereInput[] = [
+      ...(input.normalizedMobile ? [{ normalizedMobile: input.normalizedMobile }, { normalizedAlternateMobile: input.normalizedMobile }] : []),
+      ...(input.normalizedEmail ? [{ normalizedEmail: input.normalizedEmail }] : []),
+    ];
+    return db.person.findMany({
+      where: { recordStatus: { not: 'MERGED' }, OR: contacts },
+      include: { patient: { select: { id: true, fullName: true, deletedAt: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  },
+
   create(data: PersonInput, db: DbTransaction = prisma) {
     return db.person.create({ data });
   },

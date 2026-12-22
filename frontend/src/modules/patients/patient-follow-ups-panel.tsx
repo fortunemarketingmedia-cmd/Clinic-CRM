@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { showReminderPopup } from '@/modules/notifications/use-reminder-notifications';
+import { clinicDateKey, clinicDateTime, formatClinicDateTime } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 import type { Patient360 } from '@/types/clinical';
@@ -37,11 +38,10 @@ const channelOptions = [
   { value: 'EMAIL', label: 'Email' },
 ];
 const closed = (item: FollowUp) => ['COMPLETED', 'CANCELLED'].includes(item.status);
-const formatWhen = (value?: string | null) => value ? new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-const toLocalInput = (value: Date) => { const date = new Date(value); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); };
-const defaultNextDate = (days = 30) => { const date = new Date(); date.setDate(date.getDate() + days); date.setHours(11, 0, 0, 0); return toLocalInput(date); };
+const formatWhen = (value?: string | null) => value ? formatClinicDateTime(value) : '—';
+const defaultNextDate = (days = 30) => `${clinicDateKey(new Date(Date.now() + days * 86_400_000))}T11:00`;
 /** Reminder time for a due date: N minutes before, never in the past. */
-const reminderFor = (dueAt: string, minutesBefore: string) => new Date(Math.max(Date.now(), new Date(dueAt).getTime() - Number(minutesBefore) * 60_000)).toISOString();
+const reminderFor = (dueAt: string, minutesBefore: string) => new Date(Math.max(Date.now(), clinicDateTime(dueAt).getTime() - Number(minutesBefore) * 60_000)).toISOString();
 const channelLabel = (value: string) => channelOptions.find((option) => option.value === value)?.label ?? value.replaceAll('_', ' ').toLowerCase();
 
 export function PatientFollowUpsPanel({ patient }: { patient: Patient360 }) {
@@ -143,7 +143,7 @@ function ScheduleFollowUpDialog({ patient, purpose, onClose, onSaved }: { patien
   const save = useMutation({
     mutationFn: () => apiRequest<{ data: FollowUp }>('/follow-ups', { method: 'POST', body: JSON.stringify({
       patientId: patient.id, branchId: patient.branchId, assignedUserId, activityType: form.activityType.trim(), channel: form.channel,
-      direction: 'OUTBOUND', dueAt: new Date(form.dueAt).toISOString(), reminderAt: reminderFor(form.dueAt, form.remind),
+      direction: 'OUTBOUND', dueAt: clinicDateTime(form.dueAt).toISOString(), reminderAt: reminderFor(form.dueAt, form.remind),
       priority: form.priority, notes: form.notes.trim() || undefined, source: 'PATIENT_FOLLOW_UP',
     }) }),
     onSuccess: ({ data }) => {
@@ -165,7 +165,7 @@ function ScheduleFollowUpDialog({ patient, purpose, onClose, onSaved }: { patien
   </>}>
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Purpose" required className="sm:col-span-2"><Input value={form.activityType} onChange={(event) => set('activityType', event.target.value)} placeholder="e.g. Check-up after HIFU sitting 2" /></Field>
-      <Field label="Follow-up date & time" required><Input type="datetime-local" value={form.dueAt} onChange={(event) => set('dueAt', event.target.value)} /></Field>
+      <Field label="Follow-up date & time (IST)" required><Input type="datetime-local" value={form.dueAt} onChange={(event) => set('dueAt', event.target.value)} /></Field>
       <Field label="Notify the team"><Select value={form.remind} onChange={(event) => set('remind', event.target.value)}>{reminderOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></Field>
       <Field label="How"><Select value={form.channel} onChange={(event) => set('channel', event.target.value)}>{channelOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></Field>
       <Field label="Priority"><Select value={form.priority} onChange={(event) => set('priority', event.target.value)}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></Select></Field>
@@ -184,7 +184,7 @@ function CompleteFollowUpDialog({ followUp, onClose, onSaved }: { followUp: Foll
   const missing = [!outcome.trim() && 'what happened', scheduleNext && !next.purpose.trim() && 'next purpose', scheduleNext && !next.dueAt && 'next date & time'].filter(Boolean) as string[];
   const save = useMutation({
     mutationFn: () => apiRequest(`/follow-ups/${followUp.id}/complete`, { method: 'POST', body: JSON.stringify(scheduleNext
-      ? { outcome: outcome.trim(), notes: outcome.trim(), resolution: 'NEXT_ACTION', nextAction: next.purpose.trim(), nextFollowUpAt: new Date(next.dueAt).toISOString(), nextReminderAt: reminderFor(next.dueAt, next.remind) }
+      ? { outcome: outcome.trim(), notes: outcome.trim(), resolution: 'NEXT_ACTION', nextAction: next.purpose.trim(), nextFollowUpAt: clinicDateTime(next.dueAt).toISOString(), nextReminderAt: reminderFor(next.dueAt, next.remind) }
       : { outcome: outcome.trim(), notes: outcome.trim(), resolution: 'CLOSED' }) }),
     onSuccess: () => { onSaved(); onClose(); },
   });
@@ -197,7 +197,7 @@ function CompleteFollowUpDialog({ followUp, onClose, onSaved }: { followUp: Foll
     <label className="mt-4 flex items-center gap-2 text-sm font-medium"><input type="checkbox" className="size-4 accent-[hsl(var(--primary))]" checked={scheduleNext} onChange={(event) => setScheduleNext(event.target.checked)} />Create the next follow-up</label>
     {scheduleNext ? <div className="mt-3 grid gap-4 rounded-card border bg-muted/30 p-4 sm:grid-cols-2">
       <Field label="Next purpose" required className="sm:col-span-2"><Input value={next.purpose} onChange={(event) => setNext((current) => ({ ...current, purpose: event.target.value }))} /></Field>
-      <Field label="Next date & time" required><Input type="datetime-local" value={next.dueAt} onChange={(event) => setNext((current) => ({ ...current, dueAt: event.target.value }))} /></Field>
+      <Field label="Next date & time (IST)" required><Input type="datetime-local" value={next.dueAt} onChange={(event) => setNext((current) => ({ ...current, dueAt: event.target.value }))} /></Field>
       <Field label="Notify the team"><Select value={next.remind} onChange={(event) => setNext((current) => ({ ...current, remind: event.target.value }))}>{reminderOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></Field>
       <p className="text-xs text-muted-foreground sm:col-span-2">Same person, channel and priority as this follow-up.</p>
     </div> : null}

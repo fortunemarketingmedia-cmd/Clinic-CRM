@@ -25,3 +25,9 @@ export function toClinicDate(value: unknown): unknown {
 export function clinicDate() {
   return z.preprocess(toClinicDate, z.coerce.date());
 }
+
+/** 11:00 AM clinic time on the clinic day of `value`. A day chosen without a time must not fall due at 5:30 AM IST. */
+export function clinicWorkingTime(value: Date) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: CLINIC_TIME_ZONE }).format(value);
+  return new Date(`${day}T11:00:00${CLINIC_UTC_OFFSET}`);
+}

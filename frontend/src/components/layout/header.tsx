@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { BrandMark } from '@/components/layout/brand-mark';
 import { BranchToggle } from '@/modules/dashboard/branch-toggle';
 import { REMINDER_POPUP_EVENT, useReminderNotifications, type ReminderAlert } from '@/modules/notifications/use-reminder-notifications';
+import { formatClinicDateTime } from '@/lib/clinic-time';
 import { apiRequest } from '@/services/api';
 import { useSessionStore } from '@/store/session-store';
 
@@ -96,7 +97,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         <div role="alertdialog" aria-label={`${popup.kind} notification`} className="fixed right-4 top-20 z-50 w-[calc(100%-2rem)] max-w-sm rounded-dialog border border-border bg-surface p-4 shadow-popover">
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">{popup.kind === 'Task' ? <CheckCircle2 className="size-5" /> : <Clock3 className="size-5" />}</span>
-            <div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-wider text-primary">{popup.kind} notification</p><h2 className="mt-1 font-semibold">{popup.title}</h2><p className="mt-1 text-sm text-muted-foreground">{popup.detail}</p><p className="mt-2 text-xs font-medium">Due {new Date(popup.dueAt).toLocaleString('en-IN')}</p></div>
+            <div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-wider text-primary">{popup.kind} notification</p><h2 className="mt-1 font-semibold">{popup.title}</h2><p className="mt-1 text-sm text-muted-foreground">{popup.detail}</p><p className="mt-2 text-xs font-medium">Due {formatClinicDateTime(popup.dueAt)}</p></div>
             <button type="button" aria-label="Dismiss notification" className="rounded-md p-1 text-muted-foreground hover:bg-muted" onClick={() => setPopup(null)}><X className="size-4" /></button>
           </div>
           <div className="mt-4 flex justify-end gap-2"><Button variant="secondary" onClick={() => setPopup(null)}>Dismiss</Button><Link href="/notifications" onClick={() => setPopup(null)} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-white">Open inbox</Link></div>

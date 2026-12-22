@@ -3,7 +3,7 @@ import type { ClientProfileValues } from '../shared/client-profile.js';
 import crypto from 'node:crypto';
 import type { z } from 'zod';
 import { prisma, type DbTransaction } from '../config/db.js';
-import { normalizeEmail, normalizeMobile } from '../utils/identity.js';
+import { isSameName, normalizeEmail, normalizeMobile } from '../utils/identity.js';
 import type { AuditContext } from './audit.service.js';
 import type { patientDetailsSchema, createPatientSchema } from '../validations/patient.validation.js';
 import { additionalRegistrationFields, registrationProfile, type RegistrationInput } from './patient-registration-fields.js';
@@ -73,16 +73,16 @@ type StandardIntake = { profile: ClientProfileValues; actor?: StaffActor };
 
 
 async function createDirectRegistration(tx: DbTransaction, input: RegistrationInput, branchId: string, request?: RegistrationRequest, standard?: { demographics: ReturnType<typeof profileDemographics>; medical: MedicalProfileData }) {
-  await patientRepository.assertUniqueContact(tx, input);
   const demographics = { ...registrationDemographics(input), ...standard?.demographics };
+  await patientRepository.assertUniqueContact(tx, demographics);
   const person = await personService.findOrCreate({
     fullName: demographics.fullName, primaryMobile: demographics.mobile, email: demographics.email,
     address: demographics.address ?? undefined, sex: demographics.sex ?? undefined,
     dateOfBirth: demographics.dateOfBirth, preferredBranchId: branchId,
-  }, tx);
+  }, tx, { withoutPatient: true });
   await tx.$executeRaw`SELECT id FROM "Person" WHERE id = ${person.id} FOR UPDATE`;
   if (await tx.patient.findUnique({ where: { personId: person.id }, select: { id: true } })) {
-    throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
+    throw new HttpError(409, 'A patient with this name already exists with the same mobile or email');
   }
   return patientRepository.createFromClinicQr({
     ...demographics, branchId, personId: person.id, patientNo: await patientRepository.nextPatientNo(tx),
@@ -150,9 +150,6 @@ export const patientService = {
     const existingPatient = await patientRepository.findByLeadId(input.leadId);
     if (existingPatient) throw new HttpError(409, 'Patient already exists for this lead');
 
-    const duplicates = await patientRepository.findDuplicates({ mobile: input.mobile ?? lead.mobile, email: input.email ?? lead.email ?? undefined });
-    if (duplicates.length) throw new HttpError(409, 'A patient profile already exists with the same mobile or email');
-
     const convertibleStatuses: LeadStatus[] = [LeadStatus.ARRIVED, LeadStatus.CONFIRMED, LeadStatus.BOOKED, LeadStatus.APPOINTMENT_BOOKED, LeadStatus.CONVERTED];
 
     if (!convertibleStatuses.includes(lead.status)) {
@@ -214,7 +211,7 @@ export const patientService = {
       } catch (error) {
         if (error instanceof HttpError && error.statusCode === 409) {
           skipped += 1;
-          errors.push({ row: index + 2, name: row.fullName, message: 'Duplicate mobile or email; existing patient retained' });
+          errors.push({ row: index + 2, name: row.fullName, message: 'This name is already registered with the same mobile or email; existing patient retained' });
           continue;
         }
         errors.push({ row: index + 2, name: row.fullName, message: error instanceof Error ? error.message : 'Import failed' });
@@ -244,10 +241,11 @@ export const patientService = {
           where: { userId_branchId: { userId: actor.userId, branchId } }, select: { userId: true },
         })) throw new HttpError(403, 'You cannot assign patients to this branch');
       }
-      if ((demographics.mobile !== undefined && normalizeMobile(demographics.mobile) !== normalizeMobile(existing.mobile)) ||
+      if ((demographics.fullName !== undefined && !isSameName(demographics.fullName, existing.fullName)) ||
+          (demographics.mobile !== undefined && normalizeMobile(demographics.mobile) !== normalizeMobile(existing.mobile)) ||
           (demographics.email !== undefined && normalizeEmail(demographics.email) !== normalizeEmail(existing.email))) {
         await patientRepository.assertUniqueContact(tx, {
-          mobile: demographics.mobile ?? existing.mobile, email: demographics.email === undefined ? existing.email : demographics.email,
+          fullName: demographics.fullName ?? existing.fullName, mobile: demographics.mobile ?? existing.mobile, email: demographics.email === undefined ? existing.email : demographics.email,
         }, id);
       }
       const previous: Record<string, unknown> = {};

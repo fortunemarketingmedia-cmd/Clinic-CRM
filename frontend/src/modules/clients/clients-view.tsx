@@ -110,18 +110,9 @@ export function ClientsView() {
   const searchIsSettling = search.trim() !== debouncedSearch;
   const patientSearchPending = searchIsSettling || patientsQuery.isPlaceholderData || patientsQuery.isFetching;
   const leadSearchPending = searchIsSettling || leadsQuery.isPlaceholderData || leadsQuery.isFetching;
-  const uniquePatients = useMemo(() => {
-    const seen = new Set<string>();
-    return (patientsQuery.data?.data ?? []).filter((patient) => {
-      const identity = patient.mobile.replace(/\D/g, '').slice(-10) || patient.id;
-      if (seen.has(identity)) return false;
-      seen.add(identity);
-      return true;
-    });
-  }, [patientsQuery.data]);
-  const visiblePatients = useMemo(() => uniquePatients.filter((patient) =>
+  const visiblePatients = useMemo(() => (patientsQuery.data?.data ?? []).filter((patient) =>
     (!status || patient.lead?.status === status) && (!source || patient.lead?.source === source),
-  ), [source, status, uniquePatients]);
+  ), [patientsQuery.data, source, status]);
 
   const totals = analyticsQuery.data?.data.totals;
 
@@ -140,7 +131,7 @@ export function ClientsView() {
         {isAdmin ? <Metric label="Revenue" value={money(totals?.revenue)} /> : null}
       </div>
 
-      <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 lg:flex-row lg:items-center lg:justify-between"><SegmentedTabs tabs={[{ label: 'Patient master', value: 'PATIENTS', count: patientsQuery.data?.meta.total ?? uniquePatients.length }, { label: 'Lead history', value: 'LEADS', count: leadsQuery.data?.meta.total ?? 0 }]} value={recordTab} onChange={setRecordTab} /><div className="flex flex-col gap-3 sm:flex-row sm:items-center"><p className="px-2 text-sm text-muted-foreground">Patient profiles are created only after the registration form is completed.</p>{recordTab === 'PATIENTS' ? <Button type="button" onClick={() => setShowCreatePatient(true)}><Plus className="size-4" />Create Patient</Button> : null}</div></div>
+      <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 lg:flex-row lg:items-center lg:justify-between"><SegmentedTabs tabs={[{ label: 'Patient master', value: 'PATIENTS', count: patientsQuery.data?.meta.total ?? visiblePatients.length }, { label: 'Lead history', value: 'LEADS', count: leadsQuery.data?.meta.total ?? 0 }]} value={recordTab} onChange={setRecordTab} /><div className="flex flex-col gap-3 sm:flex-row sm:items-center"><p className="px-2 text-sm text-muted-foreground">Patient profiles are created only after the registration form is completed.</p>{recordTab === 'PATIENTS' ? <Button type="button" onClick={() => setShowCreatePatient(true)}><Plus className="size-4" />Create Patient</Button> : null}</div></div>
 
       {showCreatePatient ? (
         <Dialog open title="Create patient" onClose={() => setShowCreatePatient(false)} className="w-[min(94vw,800px)]">

@@ -3747,6 +3747,8 @@ model ClinicSettings {
   legalName             String?
   website               String?
   registrationNumber    String?
+  qualifications        String?
+  defaultSacCode        String?
   city                  String?
   state                 String?
   postalCode            String?

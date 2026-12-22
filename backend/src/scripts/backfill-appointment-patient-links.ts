@@ -1,5 +1,5 @@
 import { prisma } from '../config/db.js';
-import { normalizeMobile } from '../utils/identity.js';
+import { isSameName, normalizeMobile } from '../utils/identity.js';
 
 const apply = process.argv.includes('--apply');
 
@@ -18,6 +18,7 @@ async function main() {
     },
     select: {
       id: true,
+      name: true,
       mobile: true,
       personId: true,
       person: { select: { id: true, patient: { select: { id: true } } } },
@@ -45,7 +46,7 @@ async function main() {
       continue;
     }
 
-    const matches = await prisma.person.findMany({
+    const people = await prisma.person.findMany({
       where: {
         recordStatus: { not: 'MERGED' },
         OR: [
@@ -54,9 +55,10 @@ async function main() {
         ],
         patient: { isNot: null },
       },
-      select: { id: true, patient: { select: { id: true } } },
-      take: 2,
+      select: { id: true, patient: { select: { id: true, fullName: true } } },
     });
+    // A shared family number is not enough: the name must match too.
+    const matches = people.filter((person) => person.patient && isSameName(person.patient.fullName, lead.name));
 
     if (matches.length !== 1 || !matches[0].patient) {
       if (matches.length > 1) ambiguous += 1;

@@ -30,6 +30,8 @@ const settingsSchema = z.object({
   legalName: z.string().optional(),
   website: z.string().url().optional().or(z.literal('')),
   registrationNumber: z.string().optional(),
+  qualifications: z.string().max(200, 'Use 200 characters or fewer').optional(),
+  defaultSacCode: z.string().refine((value) => !value.trim() || /^[0-9]{4,8}$/.test(value.trim()), 'Enter a 4 to 8 digit SAC or HSN code').optional(),
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),
@@ -142,6 +144,8 @@ export function SettingsView() {
       legalName: '',
       website: '',
       registrationNumber: '',
+      qualifications: '',
+      defaultSacCode: '',
       city: '',
       state: '',
       postalCode: '',
@@ -152,6 +156,7 @@ export function SettingsView() {
     },
   });
 
+  const { errors } = form.formState;
   const clinicQrUrl = typeof window !== 'undefined' ? `${window.location.origin}/qr/clinic` : '/qr/clinic';
   const clinicQrImage = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(clinicQrUrl)}`;
 
@@ -168,6 +173,8 @@ export function SettingsView() {
       legalName: settings.legalName ?? '',
       website: settings.website ?? '',
       registrationNumber: settings.registrationNumber ?? '',
+      qualifications: settings.qualifications ?? '',
+      defaultSacCode: settings.defaultSacCode ?? '',
       city: settings.city ?? '',
       state: settings.state ?? '',
       postalCode: settings.postalCode ?? '',
@@ -234,7 +241,7 @@ export function SettingsView() {
       </div>
 
       {activeSection === 'OVERVIEW' ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <SettingsTile icon={Building2} title="Clinic profile" description="Business details and invoice GSTIN" onClick={() => setActiveSection('CLINIC')} />
+        <SettingsTile icon={Building2} title="Clinic profile" description="Business details, registration number and GST for bills" onClick={() => setActiveSection('CLINIC')} />
         <SettingsTile icon={ClipboardList} title="Patient intake" description="QR registration and patient form visibility" onClick={() => setActiveSection('INTAKE')} />
         {isAdmin ? <SettingsTile icon={Printer} title="Prescription Print Settings" description="Align printing on this device" onClick={() => setActiveSection('PRESCRIPTION_PRINT')} /> : null}
         {isAdmin ? <SettingsTile icon={UserCog} title="Team & access" description="Users, roles and branch access" onClick={() => setActiveSection('TEAM')} /> : null}
@@ -243,17 +250,15 @@ export function SettingsView() {
 
       {activeSection !== 'OVERVIEW' && activeSection !== 'TEAM' && activeSection !== 'DATA' && activeSection !== 'PRESCRIPTION_PRINT' ? <form className="space-y-5" onSubmit={form.handleSubmit((values) => saveSettings.mutate(values))}>
         {activeSection === 'CLINIC' ? (
+        <>
         <Card>
           <h2 className="text-base font-semibold">Clinic Settings</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Field label="Clinic Name"><Input {...form.register('clinicName')} /></Field>
-            <Field label="Legal / Registered Name"><Input {...form.register('legalName')} /></Field>
+            <Field label="Clinic Name" error={errors.clinicName ? 'Enter the clinic name' : undefined}><Input {...form.register('clinicName')} /></Field>
             <Field label="Logo URL"><Input {...form.register('clinicLogoUrl')} /></Field>
-            <Field label="Email"><Input {...form.register('clinicEmail')} /></Field>
+            <Field label="Email" error={errors.clinicEmail ? 'Enter a valid email address' : undefined}><Input {...form.register('clinicEmail')} /></Field>
             <Field label="Mobile Number"><Input {...form.register('businessPhone')} /></Field>
-            <Field label="Website"><Input placeholder="https://" {...form.register('website')} /></Field>
-            <Field label="Clinic Registration Number"><Input {...form.register('registrationNumber')} /></Field>
-            {isAdmin ? <Field label="GSTIN for invoices"><Input placeholder="15-character GSTIN" maxLength={15} autoCapitalize="characters" {...form.register('gstNumber')} />{form.formState.errors.gstNumber ? <span className="text-xs text-danger">{form.formState.errors.gstNumber.message}</span> : <span className="text-xs text-muted-foreground">Required before issuing an invoice with GST.</span>}</Field> : null}
+            <Field label="Website" error={errors.website ? 'Enter the full address, starting with https://' : undefined}><Input placeholder="https://" {...form.register('website')} /></Field>
             <Field label="Clinic Address"><Input {...form.register('businessAddress')} /></Field>
             <Field label="City"><Input {...form.register('city')} /></Field>
             <Field label="State"><Input {...form.register('state')} /></Field>
@@ -262,6 +267,18 @@ export function SettingsView() {
             <Field label="Timezone"><Select {...form.register('timezone')}><option value="Asia/Kolkata">India Standard Time (IST)</option><option value="UTC">UTC</option></Select></Field>
           </div>
         </Card>
+        <Card>
+          <h2 className="text-base font-semibold">Bill & GST details</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Printed at the top of every bill. Save them once here; the bill popup does not ask for them.</p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <Field label="Doctor / registered name"><Input placeholder="Name to print at the top of bills" {...form.register('legalName')} /></Field>
+            <Field label="Qualifications" error={errors.qualifications?.message}><Input placeholder="Degrees to print under the name" {...form.register('qualifications')} /></Field>
+            <Field label="Registration number"><Input {...form.register('registrationNumber')} /></Field>
+            {isAdmin ? <Field label="GST number (GSTIN)" error={errors.gstNumber?.message} hint="Required for GST bills. State and CGST / SGST are set from it."><Input placeholder="15-character GSTIN" maxLength={15} autoCapitalize="characters" {...form.register('gstNumber')} /></Field> : null}
+            {isAdmin ? <Field label="SAC / HSN code (optional)" error={errors.defaultSacCode?.message} hint="Printed on GST items. Ask your accountant for the code."><Input inputMode="numeric" maxLength={8} {...form.register('defaultSacCode')} /></Field> : null}
+          </div>
+        </Card>
+        </>
         ) : null}
 
         {activeSection === 'INTAKE' ? <>
@@ -316,8 +333,11 @@ export function SettingsView() {
 
         <Button type="submit" disabled={saveSettings.isPending}>
           <Save className="size-4" />
-          Save Settings
+          {saveSettings.isPending ? 'Saving…' : 'Save Settings'}
         </Button>
+        {Object.keys(errors).length ? <p role="alert" className="text-sm text-danger">Not saved. Correct the highlighted fields and save again.</p>
+          : saveSettings.isError ? <p role="alert" className="text-sm text-danger">Not saved. {saveSettings.error.message}</p>
+          : saveSettings.isSuccess && !form.formState.isDirty ? <p role="status" className="text-sm text-success">Settings saved.</p> : null}
       </form> : null}
 
       {activeSection === 'PRESCRIPTION_PRINT' && isAdmin ? <PrescriptionPrintSettings /> : null}
@@ -328,7 +348,7 @@ export function SettingsView() {
       <div className="space-y-5">
         <Card>
           <h2 className="text-base font-semibold">Upload previous patient data</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Import past and ongoing patient records into the patient directory. Existing patients with the same mobile or email are safely skipped.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Import past and ongoing patient records into the patient directory. A patient is skipped only when the same name is already registered with that mobile or email, so family members can share a number.</p>
           <div className="mt-4 rounded-control border border-dashed border-border bg-muted/20 p-4">
             <label className="block text-sm font-medium">Patient CSV file<Input className="mt-2" type="file" accept=".csv,text/csv" onChange={async (event) => { const file = event.target.files?.[0]; setImportError(''); importPatients.reset(); if (!file) { setImportRows([]); setImportFileName(''); return; } try { const rows = patientRowsFromCsv(await file.text()); setImportRows(rows); setImportFileName(file.name); } catch (error) { setImportRows([]); setImportFileName(file.name); setImportError(error instanceof Error ? error.message : 'The CSV could not be read.'); } }} /></label>
             <p className="mt-2 text-xs text-muted-foreground">Required columns: Name, Mobile. Optional: Email, Age, Sex, Address, Occupation, Marital Status, Referred By, Medical History, Notes.</p>
@@ -358,11 +378,12 @@ function SettingsTile({ icon: Icon, title, description, onClick }: { icon: React
   return <button type="button" onClick={onClick} className="group flex self-start flex-col items-start rounded-dialog border border-border bg-surface p-5 text-left shadow-card transition-colors hover:border-primary/40"><div className="flex size-10 items-center justify-center rounded-control bg-primary-soft text-primary"><Icon className="size-5" /></div><h2 className="mt-4 font-semibold">{title}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p><span className="inline-flex items-center gap-1 pt-4 text-sm font-medium text-primary">Open settings<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden /></span></button>;
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block space-y-2">
       <span className="text-sm font-medium">{label}</span>
       {children}
+      {error ? <span className="block text-xs text-danger">{error}</span> : hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}
     </label>
   );
 }

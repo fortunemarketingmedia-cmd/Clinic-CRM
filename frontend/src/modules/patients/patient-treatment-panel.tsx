@@ -14,6 +14,7 @@ import { RecordDialog } from '@/components/ui/record-actions';
 import { SignaturePad } from '@/components/ui/signature-pad';
 import { formatClinicDateTime } from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
+import { whatsappNumber } from '@/lib/document-message';
 import { filterAndRankSearch } from '@/lib/search';
 import { consentKeysForTreatment, generalConsentKey, parseConsentText } from '@/lib/treatment-consents';
 import { apiRequest } from '@/services/api';
@@ -458,8 +459,6 @@ function ConsentShareLink({ patient, service, template, appointmentId }: { patie
     if (!share) throw new Error('Generate a consent link first');
     return apiRequest(`/consents/invitations/${encodeURIComponent(share.invitationId)}/revoke`, { method: 'POST', body: JSON.stringify({}) });
   }, onSuccess: () => setShare(null) });
-  const digits = patient.mobile.replace(/\D/g, '').replace(/^0+/, '');
-  const whatsappNumber = digits.length === 10 ? `91${digits}` : digits;
   const message = share ? `Hello ${patient.fullName}, Revive Clinic has shared the consent form for ${service.name}. Please review and sign it securely here: ${share.url}` : '';
   const copy = async () => { if (!share) return; await navigator.clipboard.writeText(share.url); setCopied(true); window.setTimeout(() => setCopied(false), 2_000); };
 
@@ -471,7 +470,7 @@ function ConsentShareLink({ patient, service, template, appointmentId }: { patie
     {share ? <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
       <Input readOnly value={share.url} aria-label="Patient consent link" className="bg-surface text-xs" />
       <Button type="button" variant="secondary" onClick={copy}><Clipboard className="size-4" />{copied ? 'Copied' : 'Copy'}</Button>
-      <a className="inline-flex h-10 items-center justify-center gap-2 rounded-control bg-[#25D366] px-4 text-sm font-medium text-white transition hover:bg-[#1fbd59]" href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />Send via WhatsApp</a>
+      <a className="inline-flex h-10 items-center justify-center gap-2 rounded-control bg-[#25D366] px-4 text-sm font-medium text-white transition hover:bg-[#1fbd59]" href={`https://wa.me/${whatsappNumber(patient.mobile)}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />Send via WhatsApp</a>
     </div> : null}
     {invitation.isError || revoke.isError ? <p role="alert" className="mt-2 text-sm text-danger">{invitation.error?.message ?? revoke.error?.message}</p> : null}
   </div>;

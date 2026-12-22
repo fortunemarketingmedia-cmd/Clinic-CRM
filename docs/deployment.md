@@ -57,7 +57,7 @@ The Hostinger script applies the tracked prescription migrations, including `202
 
 On a staging patient, issue a prescription with height and weight. Open a new prescription and confirm both measurements are filled in and editable. Save an updated weight, then confirm the new weight and the earlier height appear on the next prescription.
 
-Issue a multi-page Marathi prescription from the popup. Check that **Preview**, **Download PDF**, and **Print** all show the calibrated prescription overlay for preprinted A4 letterhead, with the boxed follow-up at the bottom of every page. Confirm the patient follow-up in the worklist.
+Issue a multi-page Marathi prescription from the popup. Check the letterhead in the on-screen **Preview**. Check that **Download PDF**, **Print**, and browser printing from the open preview use the calibrated prescription overlay on preprinted A4 paper. Confirm the boxed follow-up at the bottom of every page and the patient follow-up in the worklist.
 
 ## Backups, monitoring and restore
 

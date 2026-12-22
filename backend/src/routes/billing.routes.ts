@@ -1,6 +1,7 @@
 import { requireRole } from '../middleware/role.js';
 import { Router } from 'express';
 import { billingController } from '../controllers/billing.controller.js';
+import { documentShareController } from '../controllers/document-share.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 
 export const billingRoutes = Router();
@@ -16,6 +17,7 @@ billingRoutes.patch('/invoices/:id', (req, res, next) => { billingController.upd
 billingRoutes.post('/invoices/:id/issue', (req, res, next) => { billingController.issueInvoice(req, res).catch(next); });
 billingRoutes.post('/invoices/:id/cancel', requireRole('ADMIN'), (req, res, next) => { billingController.cancelInvoice(req, res).catch(next); });
 billingRoutes.get('/invoices/:id/pdf', (req, res, next) => { billingController.invoicePdf(req, res).catch(next); });
+billingRoutes.post('/invoices/:id/share', (req, res, next) => { documentShareController.share('bill', req, res).catch(next); });
 billingRoutes.get('/payments', (req, res, next) => { billingController.listPayments(req, res).catch(next); });
 billingRoutes.post('/payments', (req, res, next) => { billingController.addPayment(req, res).catch(next); });
 billingRoutes.post('/invoices/:id/payments', (req, res, next) => { billingController.addPayment(req, res).catch(next); });
