@@ -7,6 +7,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { analyticsController } from '../controllers/analytics.controller.js';
 import { billingController } from '../controllers/billing.controller.js';
 import { patient360Controller } from '../controllers/patient-360.controller.js';
+import { patient360Repository } from '../repositories/patient-360.repository.js';
+import { auditService } from '../services/audit.service.js';
 import { recordDeletionService, type DeletableRecord } from '../services/record-deletion.service.js';
 import { analyticsRoutes } from './analytics.routes.js';
 import { billingRoutes } from './billing.routes.js';
@@ -99,6 +101,43 @@ test('receptionist can view, create and sign prescriptions like an administrator
   assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/pdf')).status, 200);
   assert.equal((await request('RECEPTIONIST', '/api/clinical/patients/patient-1/prescriptions', 'POST')).status, 201);
   assert.equal((await request('RECEPTIONIST', '/api/clinical/prescriptions/prescription-1/sign', 'POST')).status, 200);
+});
+
+test('prescription PDF requests use the print overlay even with the legacy preview flag', async (t) => {
+  const medicine = { medicineName: 'Sample medicine', dosage: 'Apply as directed', frequency: 'Morning', duration: '7 days' };
+  const record = {
+    patientId: 'patient-1',
+    patient: { fullName: 'Sample Patient', age: 35, sex: 'FEMALE' },
+    ageAtIssue: 35,
+    prescriptionNo: 'RX-SAMPLE',
+    prescribedAt: new Date('2026-12-21T00:00:00Z'),
+    diagnoses: ['Sample diagnosis'],
+    treatments: [],
+    generalSuggestions: [],
+    investigations: [],
+    items: Array.from({ length: 40 }, () => medicine),
+  };
+  t.mock.method(patient360Repository, 'getPrescriptionDocument', async () => record);
+  t.mock.method(patient360Repository, 'findPatientAccess', async () => ({ id: record.patientId, branchId: 'branch-1', leadId: null, personId: null }));
+  t.mock.method(auditService, 'record', async () => undefined);
+
+  const path = '/api/clinical/prescriptions/prescription-1/pdf';
+  const [print, preview] = await Promise.all([
+    request('RECEPTIONIST', `${path}?x=2&y=-1`),
+    request('RECEPTIONIST', `${path}?x=2&y=-1&preview=1`),
+  ]);
+  for (const response of [print, preview]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  }
+  const [printPdf, previewPdf] = await Promise.all([print, preview].map(async (response) => Buffer.from(await response.arrayBuffer()).toString('latin1')));
+  assert.ok((previewPdf.match(/\/Type \/Page\b/g) ?? []).length > 1);
+  assert.doesNotMatch(printPdf, /\/Subtype \/Image/);
+  assert.doesNotMatch(previewPdf, /\/Subtype \/Image/);
+  // PDF IDs and creation timestamps can differ. The printed page streams must match.
+  const streams = (pdf: string) => [...pdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map((match) => match[1]);
+  assert.ok(streams(printPdf).length > 0);
+  assert.deepEqual(streams(previewPdf), streams(printPdf));
 });
 
 

@@ -229,14 +229,15 @@ export const patient360Service = {
     await audit(actor, { action: 'PRESCRIPTION_SIGNED', entity: 'Prescription', entityId: id, previousValue: { status: prescription.status }, newValue: { status: signed.status } });
     return signed;
   },
-  async getPrescriptionPdf(id: string, actor: Actor, options: PrintOptions = {}) {
+  async getPrescriptionPdf(id: string, actor: Actor, options: Omit<PrintOptions, 'preview'> = {}) {
     requireClinicalRole(actor);
     const prescription = await patient360Repository.getPrescriptionDocument(id);
     if (!prescription) throw new HttpError(404, 'Prescription not found');
     await requirePatient(prescription.patientId, actor);
     await audit(actor, { action: 'PRESCRIPTION_PDF_VIEWED', entity: 'Prescription', entityId: id });
     const age = prescription.ageAtIssue ?? patientAge(prescription.patient, prescription.prescribedAt);
-    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, patientHistory: null, consultationNotes: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: 165, weight: 65, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : { ...prescription, patient: { ...prescription.patient, age } }, options);
+    // The browser's PDF viewer can print any file it displays. Only send the calibrated overlay.
+    return renderPrescription(options.test ? { ...prescription, prescriptionNo: 'TEST PRINT', patient: { ...prescription.patient, fullName: 'Sample Patient', age: 35, sex: 'FEMALE' }, diagnoses: ['Sample diagnosis'], diagnosisSummary: null, patientHistory: null, consultationNotes: null, treatments: ['Sample treatment'], suggestedTreatments: ['Sample suggested treatment'], generalSuggestions: ['Sample suggestion'], investigations: ['Sample investigation'], instructions: null, precautions: null, height: 165, weight: 65, followUpDays: 30, items: [{ medicineName: 'Sample medicine', medicineType: null, dosage: 'Sample dose', frequency: 'Once daily', duration: '7 days', instructions: null }] } : { ...prescription, patient: { ...prescription.patient, age } }, { xMm: options.xMm, yMm: options.yMm });
   },
 
   listMedicines(search?: string) { return patient360Repository.listMedicines(search); },

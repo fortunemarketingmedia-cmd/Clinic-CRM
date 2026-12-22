@@ -59,8 +59,8 @@ const label = (value: string) => value.replaceAll('_', ' ').toLowerCase().replac
 const nowLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); };
 const addMinutes = (value: Date, minutes: number) => new Date(value.getTime() + minutes * 60_000);
 const overlaps = (first: { start: Date; end: Date }, second: { start: Date; end: Date }) => first.start < second.end && second.start < first.end;
-function usePdfActions(path: (id: string) => string, filename: (id: string) => string, previewPath = path) {
-  const preview = useMutation({ mutationFn: (id: string) => apiBlob(previewPath(id)), onSuccess: (blob) => { const url = URL.createObjectURL(blob); window.open(url, '_blank', 'noopener,noreferrer'); window.setTimeout(() => URL.revokeObjectURL(url), 60_000); } });
+function usePdfActions(path: (id: string) => string, filename: (id: string) => string) {
+  const preview = useMutation({ mutationFn: (id: string) => apiBlob(path(id)), onSuccess: (blob) => { const url = URL.createObjectURL(blob); window.open(url, '_blank', 'noopener,noreferrer'); window.setTimeout(() => URL.revokeObjectURL(url), 60_000); } });
   const download = useMutation({ mutationFn: (id: string) => apiBlob(path(id)), onSuccess: (blob, id) => { const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename(id); link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1_000); } });
   const print = useMutation({ mutationFn: (id: string) => apiBlob(path(id)), onSuccess: (blob) => { const url = URL.createObjectURL(blob); const frame = document.createElement('iframe'); frame.style.display = 'none'; frame.src = url; frame.onload = () => { frame.contentWindow?.focus(); frame.contentWindow?.print(); window.setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 60_000); }; document.body.appendChild(frame); } });
   return { preview, download, print };
@@ -671,7 +671,7 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
   const [offsetY, setOffsetY] = useState('0');
   useEffect(() => { setOffsetX(localStorage.getItem('prescription-offset-x') ?? '0'); setOffsetY(localStorage.getItem('prescription-offset-y') ?? '0'); }, []);
   const params = `x=${encodeURIComponent(offsetX)}&y=${encodeURIComponent(offsetY)}`;
-  const pdf = usePdfActions((id) => `/clinical/prescriptions/${id}/pdf?${params}`, (id) => `prescription-${id}.pdf`, (id) => `/clinical/prescriptions/${id}/pdf?${params}&preview=1`);
+  const pdf = usePdfActions((id) => `/clinical/prescriptions/${id}/pdf?${params}`, (id) => `prescription-${id}.pdf`);
   const [copied, setCopied] = useState(false);
   const copyPhone = async () => {
     await navigator.clipboard?.writeText(patient.mobile);
@@ -693,6 +693,7 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
         <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {patient.fullName} · {pagination.total} {pagination.total === 1 ? 'prescription' : 'prescriptions'}{pagination.total > 1 ? ' · Newest first' : ''}
         </p>
+        {pagination.total > 0 ? <p className="mt-1 text-xs text-muted-foreground">Preprinted A4 letterhead · Portrait · Actual size (100%)</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="ghost" onClick={copyPhone}><Copy className="size-4" aria-hidden />{copied ? 'Copied' : 'Copy phone'}</Button>
@@ -733,10 +734,18 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
           title={prescription.prescriptionNo} date={prescription.prescribedAt} provider={prescription.doctor.name}
           status={prescription.status === 'SIGNED' ? <LockedBadge /> : <StatusBadge tone="neutral">{label(prescription.status)}</StatusBadge>}
           diagnosis={diagnosis} followUp={followUp} medicines={medicines} details={details}
-          preview={<Button type="button" variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}><Eye className="size-4" aria-hidden />Preview</Button>}
+          printFailed={pdf.print.isError && pdf.print.variables === prescription.id}
+          documentActions={<>
+            <Button type="button" variant="secondary" className="border-primary/30 text-primary"
+              disabled={pdf.print.isPending && pdf.print.variables !== prescription.id}
+              loading={pdf.print.isPending && pdf.print.variables === prescription.id}
+              onClick={() => pdf.print.mutate(prescription.id)}>
+              <Printer className="size-4" aria-hidden />Print
+            </Button>
+            <Button type="button" variant="secondary" disabled={pdf.preview.isPending} onClick={() => pdf.preview.mutate(prescription.id)}><Eye className="size-4" aria-hidden />Preview</Button>
+          </>}
           actions={<>
             <Button type="button" variant="secondary" disabled={pdf.download.isPending} onClick={() => pdf.download.mutate(prescription.id)}><Download className="size-4" aria-hidden />Download PDF</Button>
-            <Button type="button" variant="secondary" disabled={pdf.print.isPending} onClick={() => pdf.print.mutate(prescription.id)}><Printer className="size-4" aria-hidden />Print</Button>
             {canCreate ? <Button type="button" variant="secondary" onClick={() => onRepeat(prescription)}><Copy className="size-4" aria-hidden />Repeat</Button> : null}
           </>}
         />;
@@ -748,7 +757,7 @@ function Prescriptions({ patient, canCreate, onCreate, onRepeat }: { patient: Pa
   </Card>;
 }
 
-function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, followUp, medicines, details = [], preview, actions }: {
+function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, followUp, medicines, details = [], documentActions, actions, printFailed }: {
   title: string;
   date: string;
   provider?: string | null;
@@ -757,8 +766,9 @@ function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, foll
   followUp?: string;
   medicines: Array<{ id: string; name: string; directions: string; instructions?: string | null }>;
   details?: Array<{ title: string; value?: string | null }>;
-  preview?: ReactNode;
+  documentActions?: ReactNode;
   actions?: ReactNode;
+  printFailed?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -785,9 +795,10 @@ function PrescriptionHistoryRow({ title, date, provider, status, diagnosis, foll
           onClick={() => setExpanded((value) => !value)}>
           {medicineLabel}<ChevronDown className={cn('size-4 shrink-0', expanded && 'rotate-180')} aria-hidden />
         </Button>
-        {preview}
+        {documentActions}
       </div>
     </div>
+    {printFailed ? <p role="alert" className="mt-2 text-sm text-danger">Could not prepare the prescription for printing. Try again.</p> : null}
     <div id={detailsId} hidden={!expanded}>
       {expanded ? <div className="mt-4 space-y-3 rounded-control border border-border bg-surface p-3 sm:p-4">
         {actions ? <div className="flex flex-wrap gap-2 border-b border-border pb-3" role="group" aria-label="Prescription document actions">{actions}</div> : null}

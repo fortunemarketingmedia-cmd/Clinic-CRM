@@ -29,11 +29,17 @@ test('the English PDF translates previously saved Marathi medicine presets and p
   const text = pageTextPositions(await renderPrescription({ ...sample, items: [item], printLanguage: 'en' }))[0].map(({ value }) => value);
   for (const value of ['1 tablet', 'Morning', 'Afternoon', 'Night', instruction]) assert.ok(text.includes(value), value);
 });
-test('A4 print has continuation pages and preview alone contains the letterhead image', async () => {
+test('prescriptions use unrotated A4 portrait pages and request actual-size printing', async () => {
   const print = (await renderPrescription(sample)).toString('latin1');
   const preview = (await renderPrescription(sample, { preview: true })).toString('latin1');
-  assert.match(print, /\/MediaBox \[0 0 595 841\]/);
-  assert.ok((print.match(/\/Type \/Page\b/g) ?? []).length > 1);
+  for (const pdf of [print, preview]) {
+    const pageCount = (pdf.match(/\/Type \/Page\b/g) ?? []).length;
+    assert.ok(pageCount > 1);
+    assert.equal((pdf.match(/\/MediaBox \[0 0 595 841\]/g) ?? []).length, pageCount);
+    assert.doesNotMatch(pdf, /\/Rotate\s+(?:90|180|270)\b/);
+    assert.match(pdf, /\/ViewerPreferences \d+ 0 R/);
+    assert.match(pdf, /\/PrintScaling \/None/);
+  }
   assert.doesNotMatch(print, /\/Subtype \/Image/);
   assert.match(preview, /\/Subtype \/Image/);
 });

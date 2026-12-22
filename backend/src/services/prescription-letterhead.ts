@@ -110,7 +110,10 @@ export function renderPrescription(p: PrintPrescription, options: PrintOptions =
   const selectedDirections = (value?: string | null) => value?.split('\n').map(marathi ? marathiDirection : englishDirection).join('\n');
   const leading = marathi ? 13 : 11;
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: paper, margin: 0, autoFirstPage: false });
+    const doc = new PDFDocument({ size: paper, layout: 'portrait', margin: 0, autoFirstPage: false, pdfVersion: '1.6' });
+    // PDFKit has no option for PrintScaling. Set the viewer preference in its document catalog.
+    const catalog = (doc as PDFKit.PDFDocument & { _root: { data: { ViewerPreferences?: PDFKit.PDFKitReference } } })._root;
+    catalog.data.ViewerPreferences = doc.ref({ PrintScaling: 'None' });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
