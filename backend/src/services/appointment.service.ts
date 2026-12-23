@@ -142,9 +142,9 @@ export const appointmentService = {
     const service = input.serviceId ? await frontDeskRepository.findService(input.serviceId) : null;
     if (service?.branchId && service.branchId !== input.branchId) throw new HttpError(403, 'Service does not belong to the selected branch');
     if (input.serviceId && !service) throw new HttpError(404, 'Service not found');
-    const durationMinutes = input.durationMinutes ?? service?.durationMinutes ?? 30;
-    const bufferMinutes = input.bufferMinutes ?? service?.bufferMinutes ?? 0;
-    const endAt = addMinutes(input.appointmentAt, durationMinutes);
+    const durationMinutes = input.resourceType === 'TREATMENT_ROOM' ? 0 : input.durationMinutes ?? service?.durationMinutes ?? 30;
+    const bufferMinutes = input.resourceType === 'TREATMENT_ROOM' ? 0 : input.bufferMinutes ?? service?.bufferMinutes ?? 0;
+    const endAt = input.resourceType === 'TREATMENT_ROOM' ? input.appointmentAt : addMinutes(input.appointmentAt, durationMinutes);
     const availability = await frontDeskService.availability({ branchId: input.branchId, resourceType: input.resourceType, startsAt: input.appointmentAt, durationMinutes, bufferMinutes, doctorId: input.doctorId, therapistId: input.therapistId, resourceId: input.resourceId, equipmentId: input.equipmentId, roomNumber: input.roomNumber ?? undefined });
     if (!availability.available) throw new HttpError(409, 'The selected staff member or resource is not available for this interval');
 
@@ -278,15 +278,16 @@ export const appointmentService = {
       if (clinicDate(appointment.appointmentAt) !== clinicDate(now)) throw new HttpError(409, 'Treatment-room check-in is allowed only on the scheduled day');
     }
     const startsAt = isRoomCheckIn ? now : input.appointmentAt ?? appointment.appointmentAt;
-    const durationMinutes = input.durationMinutes ?? service?.durationMinutes ?? appointment.durationMinutes;
-    const bufferMinutes = input.bufferMinutes ?? service?.bufferMinutes ?? appointment.bufferMinutes;
+    const resourceType = input.resourceType ?? appointment.resourceType;
+    const durationMinutes = resourceType === 'TREATMENT_ROOM' ? 0 : input.durationMinutes ?? service?.durationMinutes ?? appointment.durationMinutes;
+    const bufferMinutes = resourceType === 'TREATMENT_ROOM' ? 0 : input.bufferMinutes ?? service?.bufferMinutes ?? appointment.bufferMinutes;
     const schedulingChanged = Boolean(isRoomCheckIn || input.appointmentAt || input.branchId || input.doctorId !== undefined || input.therapistId !== undefined || input.resourceId !== undefined || input.equipmentId !== undefined || input.roomNumber !== undefined || input.durationMinutes || input.bufferMinutes);
     if (schedulingChanged) {
       const availability = await frontDeskService.availability({ branchId: input.branchId ?? appointment.branchId, resourceType: input.resourceType ?? appointment.resourceType, startsAt, durationMinutes, bufferMinutes, doctorId: input.doctorId === null ? undefined : input.doctorId ?? appointment.doctorId ?? undefined, therapistId: input.therapistId === null ? undefined : input.therapistId ?? appointment.therapistId ?? undefined, resourceId: input.resourceId === null ? undefined : input.resourceId ?? appointment.resourceId ?? undefined, equipmentId: input.equipmentId === null ? undefined : input.equipmentId ?? appointment.equipmentId ?? undefined, roomNumber: input.roomNumber ?? appointment.roomNumber ?? undefined, excludeAppointmentId: id });
       if (!availability.available) throw new HttpError(409, 'The selected staff member or resource is not available for this interval');
     }
     const lifecycleData = input.status === 'CHECKED_IN' ? appointment.resourceType === 'TREATMENT_ROOM' ? { arrivalAt: now, checkInAt: now, treatmentStartedAt: now } : { arrivalAt: now } : input.status === 'WAITING' ? { checkInAt: now, waitingStartedAt: now } : input.status === 'IN_CONSULTATION' ? { consultationStartedAt: now } : input.status === 'TREATMENT_IN_PROGRESS' ? { consultationCompletedAt: now, treatmentStartedAt: now } : input.status === 'BILLING_PENDING' ? { treatmentCompletedAt: now } : input.status === 'COMPLETED' ? { checkoutAt: now, ...(appointment.resourceType === 'TREATMENT_ROOM' ? { treatmentCompletedAt: now } : {}) } : {};
-    const updatedRecord = await appointmentRepository.update(id, { ...input, ...lifecycleData, endAt: addMinutes(startsAt, durationMinutes), durationMinutes, bufferMinutes, rescheduleCount: input.appointmentAt && input.appointmentAt.getTime() !== appointment.appointmentAt.getTime() ? appointment.rescheduleCount + 1 : appointment.rescheduleCount });
+    const updatedRecord = await appointmentRepository.update(id, { ...input, ...lifecycleData, endAt: resourceType === 'TREATMENT_ROOM' ? startsAt : addMinutes(startsAt, durationMinutes), durationMinutes, bufferMinutes, rescheduleCount: input.appointmentAt && input.appointmentAt.getTime() !== appointment.appointmentAt.getTime() ? appointment.rescheduleCount + 1 : appointment.rescheduleCount });
     const updated = withResolvedAppointmentPatient(updatedRecord);
 
     if (input.status === AppointmentStatusEnum.CHECKED_IN) {

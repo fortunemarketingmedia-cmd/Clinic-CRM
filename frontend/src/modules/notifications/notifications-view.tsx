@@ -85,7 +85,7 @@ export function NotificationsView() {
       branch: item.branch.name, assignedTo: item.assignedUser.name, dueAt: item.dueAt,
       alertAt: item.reminderAt || item.dueAt, status: item.status, leadId: item.lead?.id, source: item,
     })),
-  ].sort((a, b) => new Date(a.alertAt).getTime() - new Date(b.alertAt).getTime()), [followUps.data, tasks.data]);
+  ].filter((row) => Boolean(row.leadId)).sort((a, b) => new Date(a.alertAt).getTime() - new Date(b.alertAt).getTime()), [followUps.data, tasks.data]);
 
   const visibleForTab = rows.filter((row) => {
     const completed = ['COMPLETED', 'CANCELLED'].includes(row.status);
@@ -115,7 +115,7 @@ export function NotificationsView() {
 
   const pagedVisible = usePagedList(visible, 8);
   return <section className="space-y-5">
-    <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Team work inbox</p><h1 className="mt-1 text-2xl font-semibold">Notifications & Followups</h1><p className="text-sm text-muted-foreground">One place for scheduled lead followups and assigned tasks. Alerts appear before their due time and refresh every 30 seconds.</p></div>
+    <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Lead work inbox</p><h1 className="mt-1 text-2xl font-semibold">Lead Notifications & Follow-ups</h1><p className="text-sm text-muted-foreground">Lead follow-ups and lead-linked tasks appear here. Alerts refresh every 30 seconds.</p></div>
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4"><Metric icon={Clock3} label="Due / pending" value={dueCount} urgent={dueCount > 0} /><Metric icon={AlertTriangle} label="Overdue" value={overdueCount} urgent={overdueCount > 0} /><Metric icon={CalendarClock} label="Upcoming" value={upcomingCount} /><Metric icon={CheckCircle2} label="Action taken" value={completedCount} /></div>
     <Card className="p-3"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><SegmentedTabs tabs={[{ label: 'Due & pending', value: 'DUE', count: dueCount }, { label: 'Upcoming', value: 'UPCOMING', count: upcomingCount }, { label: 'Action taken', value: 'COMPLETED', count: completedCount }]} value={tab} onChange={setTab} /><label className="relative w-full lg:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search notifications and followups" /></label></div></Card>
     {selected ? <Card className="border-primary/30 bg-primary/5"><h2 className="font-semibold">Record action taken: {selected.title}</h2><p className="mt-1 text-sm text-muted-foreground">This closes the reminder and preserves the outcome in the CRM history.</p><div className="mt-4 flex flex-col gap-2 sm:flex-row"><Input value={actionTaken} onChange={(event) => setActionTaken(event.target.value)} placeholder="Example: Called patient; appointment confirmed" /><Button disabled={!actionTaken.trim() || complete.isPending} onClick={() => complete.mutate({ row: selected, notes: actionTaken.trim() })}>{complete.isPending ? 'Saving...' : 'Save action & close'}</Button><Button variant="secondary" onClick={() => { setSelected(null); setActionTaken(''); }}>Cancel</Button></div>{complete.isError ? <p className="mt-2 text-sm text-danger">{complete.error.message}</p> : null}</Card> : null}

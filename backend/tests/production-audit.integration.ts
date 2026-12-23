@@ -403,7 +403,7 @@ await test('production audit HTTP integration', async (t) => {
     const cash = await newPayment('CASH');
     assert.equal((await send(callback(cash.paymentNo, 'FAILED'))).status, 409);
   });
-  await t.test('simultaneous room bookings accept one and reject the conflict', async () => {
+  await t.test('simultaneous room bookings are allowed without duration blocking', async () => {
     const body = {
       name: 'Audit Synthetic Booking',
       mobile: '8999999901',
@@ -419,7 +419,7 @@ await test('production audit HTTP integration', async (t) => {
       request('/appointments', adminToken, body),
       request('/appointments', adminToken, { ...body, mobile: '8999999902' }),
     ]);
-    assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [201, 201]);
   });
   await t.test(
     'public forms and downloads reject unauthenticated requests and website submissions need shared secret',

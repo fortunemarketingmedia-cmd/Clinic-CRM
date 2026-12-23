@@ -24,7 +24,7 @@ export type PrescriptionDraftItem = Omit<PrescriptionItem, 'id' | 'medicineId'> 
 
 const directionFields = [
   { field: 'dosage', type: 'DOSE', label: 'Dose / application', defaults: ['1 tablet', '1/2 tablet', '1 capsule', '5 ml', '10 ml', 'Apply a thin layer', 'Apply 2–3 drops', 'One fingertip unit', 'As directed'] },
-  { field: 'frequency', type: 'FREQUENCY', label: 'Frequency', defaults: ['Morning', 'Afternoon', 'Evening', 'Night', 'Morning and Afternoon', 'Morning and Night', 'Every 5–6 Hours', 'Every 6 Hours', 'Twice a Week', 'Before Breakfast', 'After Breakfast', 'Before Dinner', 'After Dinner'] },
+  { field: 'frequency', type: 'FREQUENCY', label: 'Frequency', defaults: ['Morning', 'Afternoon', 'Evening', 'Night', 'Morning and Afternoon', 'Morning, Afternoon and Night', 'Morning and Night', 'Every 5–6 Hours', 'Every 6 Hours', 'Twice a Week', 'Before Breakfast', 'After Breakfast', 'Before Dinner', 'After Dinner'] },
   { field: 'duration', type: 'DURATION', label: 'Duration', defaults: ['For Today', '3 days', '5 days', '7 days', '10 days', '15 days', '30 days', '40 days', '60 days', '90 days'] },
   { field: 'instructions', type: 'INSTRUCTION', label: 'Application instructions', defaults: [...applicationInstructionPresets, 'Use as face wash', 'Use as shampoo'] },
 ] as const;

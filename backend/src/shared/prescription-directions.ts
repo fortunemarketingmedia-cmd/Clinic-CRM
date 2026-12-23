@@ -12,6 +12,19 @@ const applicationInstructions = {
   'Apply to the rash or patches.': 'रॅशवर किंवा चट्ट्यांवर लावणे',
   'Without washing the face, apply to the spots for 1 hour.': 'चेहरा न धुता डागांवर १ तास लावणे',
   'Apply to the white patches and expose them to gentle sunlight for 2 minutes.': 'पांढऱ्या चट्ट्यांवर लावून २ मिनिटे कोवळे ऊन दाखवणे',
+  'Apply to pimples.': 'पिंपल्सवर लावणे',
+  'Apply around the eyes.': 'डोळ्यांभोवती लावणे',
+  'Apply to the face for 3 hours in the evening.': 'संध्याकाळी ३ तास चेहऱ्याला लावावे',
+  'Apply to the chest and back for 5 minutes, then wash off.': 'छाती आणि पाठीला ५ मिनिटे लावून धुणे',
+  'Apply to the chest and back.': 'छाती आणि पाठीला लावणे',
+  'Apply to the palms and soles.': 'हात आणि पायाच्या तळव्यांना लावणे',
+  'Soak the feet in warm water for 15 minutes.': 'पाय कोमट पाण्यात १५ मिनिटे भिजवून ठेवणे',
+  'Apply to the lips.': 'ओठांना लावणे',
+  'Apply to the neck.': 'मानेवर लावणे',
+  'Apply to the armpits.': 'खाकेत लावणे',
+  'Apply into the pits or depressions.': 'खड्ड्यांमध्ये जिरवणे',
+  'Apply to the armpits and groin.': 'खाकेत व जांघेत लावणे',
+  'Use as soap and for washing hands.': 'साबण म्हणून आणि हात धुण्यासाठी वापरणे',
 } as const;
 
 export const applicationInstructionPresets = Object.keys(applicationInstructions);

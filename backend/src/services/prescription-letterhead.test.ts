@@ -17,13 +17,15 @@ test('Marathi prescriptions embed the script and preserve English names and cust
 });
 
 test('the English PDF translates previously saved Marathi medicine presets and preserves custom wording', async () => {
-  assert.equal(applicationInstructionPresets.length, 13);
+  assert.equal(applicationInstructionPresets.length, 26);
   for (const instruction of applicationInstructionPresets) {
     assert.match(marathiDirection(instruction), /[\u0900-\u097f]/u);
     assert.equal(englishDirection(marathiDirection(instruction)), instruction);
   }
   assert.equal(englishDirection('७ दिवस'), '7 days');
   assert.equal(englishDirection('नमुना सूचना'), 'नमुना सूचना');
+  assert.equal(marathiDirection('Apply to pimples.'), 'पिंपल्सवर लावणे');
+  assert.equal(marathiDirection('Use as soap and for washing hands.'), 'साबण म्हणून आणि हात धुण्यासाठी वापरणे');
   const instruction = applicationInstructionPresets[0];
   const item = { ...medicine, dosage: '१ गोळी', frequency: 'सकाळी\nदुपारी\nरात्री', instructions: marathiDirection(instruction) };
   const text = pageTextPositions(await renderPrescription({ ...sample, items: [item], printLanguage: 'en' }))[0].map(({ value }) => value);

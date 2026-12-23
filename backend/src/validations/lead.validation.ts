@@ -14,7 +14,7 @@ export const createLeadSchema = z.object({
   followupNotes: z.string().optional(),
   interestedTreatment: z.string().optional(),
   branchId: z.string().min(1),
-  appointmentType: z.nativeEnum(AppointmentType).default(AppointmentType.CLINIC_VISIT),
+  appointmentType: z.enum([AppointmentType.CLINIC_VISIT, AppointmentType.VIDEO_CONSULTATION]).default(AppointmentType.CLINIC_VISIT),
   appointmentAt: clinicDate().optional(),
   ownerId: z.string().optional(),
   nextAction: z.string().min(1).optional(),

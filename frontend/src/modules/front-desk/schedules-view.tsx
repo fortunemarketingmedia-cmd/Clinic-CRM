@@ -8,7 +8,6 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Clock,
   DoorOpen,
   Plus,
   X,
@@ -30,7 +29,6 @@ import {
   clinicDateTime,
   clinicDateTimeInput,
   formatClinicDateTime,
-  formatClinicTime,
 } from '@/lib/clinic-time';
 import { cn } from '@/lib/utils';
 import { apiRequest } from '@/services/api';
@@ -49,10 +47,6 @@ function addDays(value: Date, days: number) {
   return date;
 }
 
-function addMinutes(value: Date, minutes: number) {
-  return new Date(value.getTime() + minutes * 60_000);
-}
-
 function formatDate(value: Date) {
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: 'UTC',
@@ -61,21 +55,6 @@ function formatDate(value: Date) {
     month: 'short',
     year: 'numeric',
   }).format(value);
-}
-
-function formatTimeRange(appointment: Appointment) {
-  const start = new Date(appointment.checkInAt ?? appointment.appointmentAt);
-  const treatmentEnd = appointment.endAt
-    ? new Date(appointment.endAt)
-    : addMinutes(start, appointment.durationMinutes);
-  const blockedEnd = addMinutes(treatmentEnd, appointment.bufferMinutes ?? 0);
-  return `${formatClinicTime(start)} - ${formatClinicTime(blockedEnd)}`;
-}
-
-function busyDurationLabel(appointment: Appointment) {
-  const total = appointment.durationMinutes + (appointment.bufferMinutes ?? 0);
-  if (!appointment.bufferMinutes) return `${appointment.durationMinutes} min`;
-  return `${total} min blocked (${appointment.durationMinutes} min + ${appointment.bufferMinutes} min buffer)`;
 }
 
 function appointmentResourceLabel(appointment: Appointment) {
@@ -221,7 +200,7 @@ export function SchedulesView() {
         <div>
           <h1 className="text-2xl font-semibold">Schedules & Rooms</h1>
           <p className="text-sm text-muted-foreground">
-            Daily treatment-room flow and upcoming bookings.
+            Daily consultation-room flow and upcoming bookings.
           </p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -256,7 +235,7 @@ export function SchedulesView() {
               <div className="flex items-start gap-2">
                 <DoorOpen className="mt-0.5 size-5 text-primary" />
                 <div>
-                  <h2 className="font-semibold">Daily room board</h2>
+                  <h2 className="font-semibold">Consultation room board</h2>
                   <p className="text-sm text-muted-foreground">
                     {formatDate(selectedDate)} - {selectedRoomBranch?.name ?? 'Nashik Road and Sharanpur Road'} rooms
                   </p>
@@ -346,7 +325,7 @@ export function SchedulesView() {
                 <Table className="w-full text-left text-sm">
                   <thead className="bg-muted/40">
                     <tr>
-                      <TableHead className="px-4 py-3">Busy time</TableHead>
+                      <TableHead className="px-4 py-3">Date</TableHead>
                       {allRoomBranches ? <TableHead className="px-4 py-3">Branch</TableHead> : null}
                       <TableHead className="px-4 py-3">Client/lead</TableHead>
                       <TableHead className="px-4 py-3">Practitioner</TableHead>
@@ -359,10 +338,7 @@ export function SchedulesView() {
                     {nextSevenRoomAppointments.map((appointment) => (
                       <tr key={appointment.id} className="border-t border-border">
                         <TableCell className="whitespace-nowrap px-4 py-3">
-                          <div className="font-medium">{formatTimeRange(appointment)}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {new Date(appointment.appointmentAt).toLocaleDateString('en-IN', { timeZone: CLINIC_TIME_ZONE })} - {busyDurationLabel(appointment)}
-                          </div>
+                          <div className="font-medium">{new Date(appointment.appointmentAt).toLocaleDateString('en-IN', { timeZone: CLINIC_TIME_ZONE })}</div>
                         </TableCell>
                         {allRoomBranches ? (
                           <TableCell className="px-4 py-3">{appointment.branch?.name ?? '-'}</TableCell>
@@ -467,55 +443,50 @@ function RoomBoard({
   ];
 
   return (
-    <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="overflow-x-auto bg-surface-raised p-4 sm:p-5">
+      <div className="grid min-w-[980px] grid-cols-4 gap-3">
       {slots.map((slot) => (
-        <div key={slot.id} className="overflow-hidden rounded-control border border-border bg-muted/20">
-          <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2">
+        <div key={slot.id} className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+          <div className="flex min-h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 py-3">
             <div>
-              <div className="flex items-center gap-2 font-semibold">
-                <DoorOpen className="size-4 text-primary" />
-                {slot.label}
+              <div className="flex items-center gap-2 font-semibold text-foreground">
+                <span className="grid size-8 shrink-0 place-items-center rounded-control bg-primary-soft text-primary"><DoorOpen className="size-4" aria-hidden /></span>
+                <span>Consultation Room {slot.roomNumber}</span>
               </div>
-              {'branch' in slot && allBranches && slot.branch ? (
-                <div className="mt-0.5 text-xs text-muted-foreground">{slot.branch}</div>
-              ) : null}
+              <div className="mt-1 pl-10 text-xs text-muted-foreground">
+                {allBranches && slot.branch ? slot.branch : slot.label}
+              </div>
             </div>
-            <span className="rounded-full bg-muted px-2 py-1 text-xs">{slot.appointments.length}</span>
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{slot.appointments.length}</span>
           </div>
-          <div className="min-h-32 space-y-2 p-3">
+          <div className="min-h-72 space-y-2 p-3">
             {slot.appointments.map((appointment) => (
               <div
                 key={appointment.id}
                 className={cn(
-                  'rounded-control border border-border bg-surface p-3',
+                  'rounded-control border border-border bg-surface-raised p-3 shadow-card',
                   ['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(appointment.status) && 'opacity-65',
                 )}
               >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Clock className="size-4 text-primary" />
-                  {formatTimeRange(appointment)}
-                </div>
-                <div className="mt-1 truncate text-sm">{appointment.lead?.name ?? 'Client'}</div>
+                <div className="mt-1 break-words text-sm font-medium">{appointment.lead?.name ?? 'Client'}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
                   {visitTypeLabel(appointment)}{appointment.service?.name ? ` · ${appointment.service.name}` : ''}
                 </div>
-                <div className="text-xs text-muted-foreground">
+                <div className="mt-1 text-xs text-muted-foreground">
                   {roomStatusLabel(appointment)}
-                </div>
-                <div className="mt-1 text-xs font-medium text-muted-foreground">
-                  Busy for {busyDurationLabel(appointment)}
                 </div>
                 <RoomWorkflowActions appointment={appointment} saving={savingId === appointment.id} onAction={(action) => onAction(appointment, action)} onReschedule={() => onReschedule(appointment)} />
               </div>
             ))}
             {!slot.appointments.length ? (
-              <div className="grid min-h-24 place-items-center rounded-control border border-dashed border-border px-3 text-center text-xs text-muted-foreground">
-                Available
+              <div className="grid min-h-48 place-items-center rounded-control border border-dashed border-border bg-surface px-3 text-center text-xs text-muted-foreground">
+                Room available
               </div>
             ) : null}
           </div>
         </div>
       ))}
+      </div>
     </div>
   );
 }
@@ -578,7 +549,7 @@ function RoomCalendar({ appointments, selectedDate, onSelectDate }: { appointmen
           const selected = key === calendarDateKey(selectedDate);
           return <button key={key} type="button" onClick={() => onSelectDate(day)} className={cn('min-h-28 border-b border-r border-border p-2 text-left hover:bg-muted/40', day.getUTCMonth() !== selectedDate.getUTCMonth() && 'bg-muted/20 text-muted-foreground', selected && 'bg-primary/10 ring-2 ring-inset ring-primary')}>
             <span className={cn('inline-grid size-7 place-items-center rounded-full text-xs font-semibold', selected && 'bg-primary text-white')}>{day.getUTCDate()}</span>
-            <div className="mt-2 space-y-1">{bookings.slice(0, 3).map((item) => <div key={item.id} className="truncate rounded bg-primary/10 px-1.5 py-1 text-xs text-primary">{formatClinicTime(item.appointmentAt)} · R{item.roomNumber} · {item.lead?.name ?? 'Client'} · {roomStatusLabel(item)}</div>)}{bookings.length > 3 ? <div className="text-xs text-muted-foreground">+{bookings.length - 3} more</div> : null}</div>
+            <div className="mt-2 space-y-1">{bookings.slice(0, 3).map((item) => <div key={item.id} className="truncate rounded bg-primary/10 px-1.5 py-1 text-xs text-primary">R{item.roomNumber} · {item.lead?.name ?? 'Client'} · {roomStatusLabel(item)}</div>)}{bookings.length > 3 ? <div className="text-xs text-muted-foreground">+{bookings.length - 3} more</div> : null}</div>
           </button>;
         })}
       </div>
@@ -597,7 +568,6 @@ export function RoomBookingDialog({ branches, resources, initialBranchId, initia
   const [notes, setNotes] = useState('');
   const services = useQuery({ queryKey: ['room-booking-services', branchId], queryFn: () => apiRequest<{ data: ClinicService[] }>(`/front-desk/services?branchId=${encodeURIComponent(branchId)}`), enabled: Boolean(branchId) });
   const roomServices = (services.data?.data ?? []).filter((service) => service.resourceType === 'TREATMENT_ROOM' && service.active);
-  const selectedService = roomServices.find((service) => service.id === serviceId);
   const selectedResource = resources.find((resource) => resource.branchId === branchId && roomNumberFromName(resource.name) === Number(roomNumber));
   const booking = useMutation({
     mutationFn: () => apiRequest('/appointments', {
@@ -613,8 +583,6 @@ export function RoomBookingDialog({ branches, resources, initialBranchId, initia
         roomNumber: Number(roomNumber),
         resourceId: selectedResource?.id,
         serviceId: serviceId || undefined,
-        durationMinutes: selectedService?.durationMinutes ?? 30,
-        bufferMinutes: selectedService?.bufferMinutes ?? 0,
         notes: notes.trim() || undefined,
         bookingSource: 'SCHEDULES_AND_ROOMS',
         bookingChannel: 'ROOM_BOARD',
@@ -635,7 +603,7 @@ export function RoomBookingDialog({ branches, resources, initialBranchId, initia
         <label className="space-y-2 text-sm font-medium">Mobile<Input value={mobile} onChange={(event) => setMobile(event.target.value)} placeholder="Mobile number" /></label>
         <label className="space-y-2 text-sm font-medium">Date and time (IST)<Input type="datetime-local" value={appointmentAt} onChange={(event) => setAppointmentAt(event.target.value)} /></label>
         <label className="space-y-2 text-sm font-medium">Source<Select value={source} onChange={(event) => setSource(event.target.value)}><option value="PHONE_CALL">Phone call</option><option value="WALK_IN">Walk-in</option><option value="WEBSITE">Website</option></Select></label>
-        <label className="space-y-2 text-sm font-medium sm:col-span-2">Treatment service<Select value={serviceId} onChange={(event) => setServiceId(event.target.value)}><option value="">General room treatment (30 min)</option>{roomServices.map((service) => <option key={service.id} value={service.id}>{service.name} · {service.durationMinutes} min</option>)}</Select></label>
+        <label className="space-y-2 text-sm font-medium sm:col-span-2">Treatment service<Select value={serviceId} onChange={(event) => setServiceId(event.target.value)}><option value="">General room treatment</option>{roomServices.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</Select></label>
         <label className="space-y-2 text-sm font-medium sm:col-span-2">Booking notes<Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Treatment or room preparation notes" /></label>
         {booking.isError ? <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm text-danger sm:col-span-2">{booking.error.message}</p> : null}
         <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={!valid || booking.isPending}>{booking.isPending ? 'Booking...' : 'Book room appointment'}</Button><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button></div>

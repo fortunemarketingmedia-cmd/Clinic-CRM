@@ -41,7 +41,7 @@ export function useReminderNotifications() {
       ]);
       const now = Date.now();
       const activeFollowUps = followUps.data.filter((item) => isOpen(item.status));
-      const activeTasks = tasks.data.filter((item) => isOpen(item.status));
+      const activeTasks = tasks.data.filter((item) => isOpen(item.status) && Boolean(item.lead?.id));
       const followUpsDueNow = activeFollowUps.filter((item) => new Date(item.dueAt).getTime() <= now);
       const followUpsReminderDue = activeFollowUps.filter((item) => {
         if (!item.reminderAt) return false;

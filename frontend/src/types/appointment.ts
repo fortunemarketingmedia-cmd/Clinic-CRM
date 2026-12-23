@@ -29,7 +29,7 @@ export type Appointment = {
   checkoutAt?: string | null;
   durationMinutes: number;
   bufferMinutes: number;
-  appointmentType: 'CLINIC_VISIT' | 'VIDEO_CONSULTATION';
+  appointmentType: 'CLINIC_VISIT' | 'VIDEO_CONSULTATION' | 'TREATMENT' | 'FOLLOW_UP';
   resourceType: 'CONSULTATION' | 'TREATMENT_ROOM';
   roomNumber?: number | null;
   serviceId?: string | null;

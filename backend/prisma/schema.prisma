@@ -182,6 +182,8 @@ enum LeadPriority {
 enum AppointmentType {
   CLINIC_VISIT
   VIDEO_CONSULTATION
+  TREATMENT
+  FOLLOW_UP
 }
 
 enum AppointmentResource {
@@ -2342,6 +2344,13 @@ model EstimateItem {
   packageMaster   PackageMaster?  @relation(fields: [packageMasterId], references: [id])
 
   @@index([estimateId, sortOrder])
+}
+
+model BillingTreatment {
+  id        String   @id @default(cuid())
+  name      String
+  nameKey   String   @unique
+  createdAt DateTime @default(now())
 }
 
 model Invoice {

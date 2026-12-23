@@ -17,6 +17,7 @@ import { useSearchParams } from 'next/navigation';
 import { useForm, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 import { DeleteRecordButton } from '@/components/ui/record-actions';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { consultationVisitTypes, visitTypeLabel } from '@/lib/appointment-visit';
 import {
   CLINIC_TIME_ZONE,
@@ -29,7 +30,6 @@ import {
   formatClinicTime as formatTime,
 } from '@/lib/clinic-time';
 import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { DetailField } from '@/components/ui/detail-field';
@@ -183,8 +183,8 @@ function appointmentActionPayload(action: AppointmentWorkflowAction) {
   if (action === 'COMPLETE') return { status: 'COMPLETED' as AppointmentStatus };
   if (action === 'ARRIVED') return { status: 'CHECKED_IN' as AppointmentStatus };
   if (action === 'CHECK_IN') return { status: 'WAITING' as AppointmentStatus };
-  if (action === 'NOT_ARRIVED') return { status: 'NO_SHOW' as AppointmentStatus, noShowReason: 'Marked not arrived from the consultancy appointment calendar' };
-  return { status: 'CANCELLED' as AppointmentStatus, cancellationReason: 'Cancelled from the consultancy appointment calendar' };
+  if (action === 'NOT_ARRIVED') return { status: 'NO_SHOW' as AppointmentStatus, noShowReason: 'Marked not arrived from the appointment list' };
+  return { status: 'CANCELLED' as AppointmentStatus, cancellationReason: 'Cancelled from the appointment list' };
 }
 
 const appointmentSchema = z
@@ -196,10 +196,11 @@ const appointmentSchema = z
     source: z.string().min(1, 'Source is required'),
     branchId: z.string().min(1, 'Branch is required'),
     appointmentAt: z.string().min(1, 'Appointment time is required'),
-    appointmentType: z.enum(['CLINIC_VISIT', 'VIDEO_CONSULTATION']),
+    appointmentType: z.enum(['CLINIC_VISIT', 'VIDEO_CONSULTATION', 'TREATMENT', 'FOLLOW_UP']),
     resourceType: z.enum(['CONSULTATION', 'TREATMENT_ROOM']),
     roomNumber: z.coerce.number().int().min(1).max(4).optional(),
     notes: z.string().optional(),
+    customTreatmentName: z.string().optional(),
     serviceId: z.string().optional(),
     durationMinutes: z.coerce.number().int().min(5).max(480).optional(),
     bufferMinutes: z.coerce.number().int().min(0).max(120).optional(),
@@ -249,10 +250,6 @@ function weekRange(date: Date) {
 
 function addMinutes(value: Date, minutes: number) {
   return new Date(value.getTime() + minutes * 60_000);
-}
-
-function intervalsOverlap(first: { start: Date; end: Date }, second: { start: Date; end: Date }) {
-  return first.start < second.end && second.start < first.end;
 }
 
 function buildMonthDays(monthDate: Date) {
@@ -306,15 +303,108 @@ function MiniAppointmentCalendar({ date, onNavigate, onSelect }: { date: Date; o
   </div>;
 }
 
-function AppointmentCalendarCard({ appointment, onSelect, compact = false }: { appointment: Appointment; onSelect: (appointment: Appointment) => void; compact?: boolean }) {
+function AppointmentCalendarCard({ appointment, onSelect, compact = false, hideTime = false, hideStatus = false }: { appointment: Appointment; onSelect: (appointment: Appointment) => void; compact?: boolean; hideTime?: boolean; hideStatus?: boolean }) {
   const type = visitTypeLabel(appointment);
-  const service = appointment.service?.name;
-  return <button type="button" title={`${appointment.lead?.name ?? 'Patient'} · ${type}${service ? ` · ${service}` : ''} · ${formatTime(appointment.appointmentAt)} · ${optionLabel(appointmentStatuses, appointment.status)}`} onClick={() => onSelect(appointment)} className={`flex w-full min-w-0 flex-col gap-2 rounded-control border border-l-4 p-3 text-left transition hover:brightness-[0.98] ${calendarCardClass(appointment)}`}>
-    <span className="flex flex-wrap items-center justify-between gap-1.5"><span className="rounded-control bg-surface/85 px-2 py-0.5 text-[11px] font-semibold text-foreground">{type}</span><span className="text-[11px] font-semibold tabular-nums text-foreground">{formatTime(appointment.appointmentAt)}</span></span>
+  const customTreatment = appointment.notes?.split('\n').find((line) => line.startsWith('Treatment:'))?.replace(/^Treatment:\s*/, '');
+  const service = appointment.service?.name ?? customTreatment;
+  const isTreatmentRoom = appointment.resourceType === 'TREATMENT_ROOM';
+  return <button type="button" title={`${appointment.lead?.name ?? 'Patient'} · ${type}${service ? ` · ${service}` : ''}${isTreatmentRoom ? '' : ` · ${formatTime(appointment.appointmentAt)}`} · ${optionLabel(appointmentStatuses, appointment.status)}`} onClick={() => onSelect(appointment)} className={`flex w-full min-w-0 flex-col gap-2 rounded-control border border-l-4 p-3 text-left transition hover:brightness-[0.98] ${calendarCardClass(appointment)}`}>
+    <span className="flex flex-wrap items-center justify-between gap-1.5"><span className="rounded-control bg-surface/85 px-2 py-0.5 text-[11px] font-semibold text-foreground">{type}</span>{!hideTime && !isTreatmentRoom ? <span className="text-[11px] font-semibold tabular-nums text-foreground">{formatTime(appointment.appointmentAt)}</span> : null}</span>
     <span className="min-w-0 break-words text-sm font-semibold leading-snug text-foreground">{appointment.lead?.name ?? 'Patient'}</span>
-    {!compact ? <span className="min-w-0 break-words text-xs leading-snug text-muted-foreground">{service ? `${service} · ` : ''}{appointment.durationMinutes} min</span> : null}
-    <span className="min-w-0 break-words text-xs leading-snug text-muted-foreground">{optionLabel(appointmentStatuses, appointment.status)}{appointment.doctor?.name && !compact ? ` · ${appointment.doctor.name}` : ''}</span>
+    {!compact ? <span className="min-w-0 break-words text-xs leading-snug text-muted-foreground">{service ?? (isTreatmentRoom ? 'Treatment' : '')}{!isTreatmentRoom ? ` · ${appointment.durationMinutes} min` : ''}</span> : null}
+    {!hideStatus ? <span className="min-w-0 break-words text-xs leading-snug text-muted-foreground">{optionLabel(appointmentStatuses, appointment.status)}{appointment.doctor?.name && !compact ? ` · ${appointment.doctor.name}` : ''}</span> : null}
   </button>;
+}
+
+function AppointmentRoomsBoard({ appointments, roomAppointments, onSelect }: {
+  appointments: Appointment[];
+  roomAppointments: Appointment[];
+  onSelect: (appointment: Appointment) => void;
+}) {
+  const columns = [
+    { label: 'Appointments', items: appointments },
+    ...[1, 2, 3, 4].map((roomNumber) => ({ label: `Room ${roomNumber}`, items: roomAppointments.filter((appointment) => appointment.roomNumber === roomNumber) })),
+  ];
+  const allBookings = columns.flatMap((column) => column.items);
+  const times = [...new Set(allBookings.map((appointment) => new Date(appointment.appointmentAt).getTime()))].sort((first, second) => first - second);
+  return <div className="max-h-[75vh] overflow-auto" aria-label="Appointment and consultation room schedule">
+    <div className="flex items-center justify-between border-b border-border bg-surface-raised px-5 py-3 sm:px-6">
+      <div><h3 className="text-sm font-semibold text-foreground">Appointment room board</h3><p className="text-xs text-muted-foreground">Consultations, video visits, and treatment-room bookings for the selected day</p></div>
+      <span className="rounded-control bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">{appointments.length + roomAppointments.length} bookings</span>
+    </div>
+    <div className="overflow-x-auto bg-surface-raised p-4 sm:p-5">
+      <div className="min-w-[1180px] overflow-hidden rounded-card border border-border bg-surface shadow-card">
+        <div className="grid grid-cols-[88px_repeat(5,minmax(180px,1fr))] border-b border-border bg-surface-raised">
+          <div className="flex items-center justify-center border-r border-border px-2 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Time</div>
+          {columns.map((column) => <div key={column.label} className="flex items-center justify-between gap-2 border-r border-border px-3 py-3 last:border-r-0"><h4 className="text-sm font-semibold text-foreground">{column.label}</h4><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{column.items.length}</span></div>)}
+        </div>
+        {times.length ? times.map((time) => <div key={time} className="grid min-h-32 grid-cols-[88px_repeat(5,minmax(180px,1fr))] border-b border-border last:border-b-0">
+          <div className="border-r border-border bg-surface-raised px-2 py-3 text-center text-xs font-semibold tabular-nums text-muted-foreground">{formatTime(new Date(time).toISOString())}</div>
+          {columns.map((column) => {
+            const items = column.items.filter((appointment) => new Date(appointment.appointmentAt).getTime() === time);
+            return <div key={`${column.label}-${time}`} className="space-y-2 border-r border-border p-2 last:border-r-0">
+              {items.map((appointment) => <AppointmentCalendarCard key={appointment.id} appointment={appointment} onSelect={onSelect} compact={column.label === 'Appointments'} hideTime hideStatus={column.label !== 'Appointments'} />)}
+            </div>;
+          })}
+        </div>) : <div className="grid min-h-56 place-items-center px-4 text-sm text-muted-foreground">No bookings in this range.</div>}
+      </div>
+    </div>
+  </div>;
+}
+
+function AppointmentList({ appointments, onSelect, onEdit, onAction, pendingId }: {
+  appointments: Appointment[];
+  pendingId?: string;
+  onSelect: (appointment: Appointment) => void;
+  onEdit: (appointment: Appointment) => void;
+  onAction: (appointment: Appointment, action: AppointmentWorkflowAction) => void;
+}) {
+  const days = Object.entries(appointments.reduce<Record<string, Appointment[]>>((groups, appointment) => {
+    const key = clinicDateKey(appointment.appointmentAt);
+    groups[key] = [...(groups[key] ?? []), appointment];
+    return groups;
+  }, {})).sort(([first], [second]) => first.localeCompare(second));
+  return <div className="space-y-5 px-4 py-5 sm:px-6" aria-label="Appointment list">
+    {days.map(([date, dayAppointments]) => <section key={date} aria-label={`${formatDate(date)} appointments`}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1"><h3 className="text-sm font-semibold text-foreground">{formatDate(date)}</h3><span className="text-xs tabular-nums text-muted-foreground">{dayAppointments.length} appointment{dayAppointments.length === 1 ? '' : 's'}</span></div>
+      <div className="overflow-hidden rounded-card border border-border bg-surface">
+        {dayAppointments.map((appointment, index) => <div key={appointment.id} className={`grid gap-3 p-4 transition-colors hover:bg-surface-raised lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center ${index > 0 ? 'border-t border-border' : ''}`}>
+          <button type="button" className="flex min-w-0 items-start gap-3 rounded-control text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={() => onSelect(appointment)} aria-label={`View appointment for ${appointment.lead?.name ?? 'Patient'}`}>
+            <span className="flex min-w-[88px] shrink-0 items-center justify-center gap-1.5 rounded-control bg-event-blue px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground"><Clock className="size-3.5 shrink-0 text-primary" aria-hidden />{formatTime(appointment.appointmentAt)}</span>
+            <span className="min-w-0">
+              <span className="block break-words text-[15px] font-semibold leading-5 text-foreground">{appointment.lead?.name ?? 'Patient'}</span>
+              <span className="mt-1 block break-words text-xs leading-5 text-foreground">{visitTypeLabel(appointment)}{appointment.service?.name ? ` · ${appointment.service.name}` : ''}{appointment.resourceType === 'TREATMENT_ROOM' ? '' : ` · ${appointment.durationMinutes} min`}</span>
+              <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground">
+                {appointment.lead?.mobile ? <span>{appointment.lead.mobile}</span> : null}
+                {appointment.branch?.name ? <span>{appointment.branch.name}</span> : null}
+                {appointment.doctor?.name ? <span>{appointment.doctor.name}</span> : null}
+              </span>
+              {appointment.notes ? <span className="mt-1 block break-words text-xs leading-5 text-muted-foreground">{appointment.notes}</span> : null}
+            </span>
+          </button>
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
+            <AppointmentWorkflowActions appointment={appointment} onReschedule={() => onEdit(appointment)} onAction={(action) => onAction(appointment, action)} showActionDropdown={false} pending={pendingId === appointment.id} />
+            <DeleteRecordButton kind="appointment" id={appointment.id} what="appointment" name={`${appointment.lead?.name ?? 'Patient'} · ${formatDate(date)} ${formatTime(appointment.appointmentAt)}`} />
+          </div>
+        </div>)}
+      </div>
+    </section>)}
+    {!days.length ? <div className="rounded-card border border-dashed border-border bg-surface-raised px-4 py-12 text-center text-sm text-muted-foreground">No appointments found in this range.</div> : null}
+  </div>;
+}
+
+function AppointmentWorkflowActions({ appointment, onReschedule, onAction, showActionDropdown = true, pending = false }: { appointment: Appointment; onReschedule: () => void; onAction: (action: AppointmentWorkflowAction) => void; showActionDropdown?: boolean; pending?: boolean }) {
+  const { session } = useSessionStore();
+  const isReceptionist = session?.user.role === 'RECEPTIONIST';
+  const canReschedule = (isReceptionist || session?.user.role === 'ADMIN') && ['SCHEDULED', 'CONFIRMATION_PENDING', 'CONFIRMED', 'RESCHEDULED'].includes(appointment.status);
+  const finished = ['CHECKED_IN', 'WAITING', 'IN_CONSULTATION', 'COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(appointment.status);
+  const canRecordArrival = isReceptionist && ['SCHEDULED', 'CONFIRMATION_PENDING', 'CONFIRMED'].includes(appointment.status);
+  return <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
+    {canReschedule ? <Button type="button" variant="secondary" onClick={onReschedule}><RotateCcw className="size-4" />Reschedule</Button> : null}
+    {canRecordArrival && showActionDropdown ? <Select aria-label="Appointment action" value="" onChange={(event) => { if (event.target.value) onAction(event.target.value as 'ARRIVED' | 'NOT_ARRIVED' | 'CANCELLED'); }}><option value="">Action</option><option value="ARRIVED">Arrived</option><option value="NOT_ARRIVED">Not arrived</option><option value="CANCELLED">Cancelled</option></Select> : <StatusBadge tone={['CHECKED_IN', 'COMPLETED'].includes(appointment.status) ? 'success' : ['NO_SHOW', 'CANCELLED'].includes(appointment.status) ? 'danger' : ['WAITING', 'IN_CONSULTATION'].includes(appointment.status) ? 'info' : 'neutral'} className="capitalize">{(appointment.status === 'CHECKED_IN' ? 'ARRIVED' : !showActionDropdown || finished ? appointment.status.replaceAll('_', ' ') : 'PENDING').toLowerCase()}</StatusBadge>}
+    {isReceptionist && appointment.status === 'CHECKED_IN' ? <Button type="button" onClick={() => onAction('CHECK_IN')}>Check in</Button> : null}
+    {!showActionDropdown && (session?.user.role === 'ADMIN' || isReceptionist) && ['WAITING', 'IN_CONSULTATION', 'TREATMENT_IN_PROGRESS', 'BILLING_PENDING'].includes(appointment.status) ? <Button type="button" variant="secondary" disabled={pending} onClick={() => onAction('COMPLETE')} aria-label={`Mark ${appointment.lead?.name ?? 'patient'} appointment complete`}>{pending ? 'Saving…' : 'Mark complete'}</Button> : null}
+  </div>;
 }
 
 export function AppointmentsView() {
@@ -325,7 +415,7 @@ export function AppointmentsView() {
   const isReceptionist = session?.user.role === 'RECEPTIONIST';
   const canBookAppointment = isAdmin || isReceptionist;
   const [calendarDate, setCalendarDate] = useState(() => new Date(clinicDateKey()));
-  const [calendarView, setCalendarView] = useState<'today' | 'week' | 'month' | 'custom'>('week');
+  const [calendarView, setCalendarView] = useState<'today' | 'week' | 'month' | 'custom'>('today');
   const [selectedDate, setSelectedDate] = useState(clinicDateKey);
   const [showDateAppointments, setShowDateAppointments] = useState(false);
   const [search, setSearch] = useState('');
@@ -335,7 +425,7 @@ export function AppointmentsView() {
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [showAppointmentForm, setShowAppointmentForm] = useState(false);
-  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [viewMode, setViewMode] = useState<'rooms' | 'calendar' | 'list'>('rooms');
   const [customFrom, setCustomFrom] = useState(clinicDateKey);
   const [customTo, setCustomTo] = useState(clinicDateKey);
 
@@ -414,14 +504,22 @@ export function AppointmentsView() {
   });
   const appointmentsUpdating = search.trim() !== debouncedSearch || appointmentsQuery.isFetching;
 
-  const appointments = useMemo(
-    () =>
-      [...(appointmentsQuery.data?.data ?? [])].sort(
+  const allAppointments = useMemo(
+    () => [...(appointmentsQuery.data?.data ?? [])].sort(
         (first, second) =>
           new Date(first.appointmentAt).getTime() - new Date(second.appointmentAt).getTime(),
-      ).filter((appointment) => appointment.resourceType === 'CONSULTATION'
+      ),
+    [appointmentsQuery.data],
+  );
+  const appointments = useMemo(
+    () => allAppointments.filter((appointment) => appointment.resourceType === 'CONSULTATION'
         && (!visitTypeFilter || appointment.appointmentType === visitTypeFilter)),
-    [appointmentsQuery.data, visitTypeFilter],
+    [allAppointments, visitTypeFilter],
+  );
+  const roomAppointments = useMemo(
+    () => allAppointments.filter((appointment) => appointment.resourceType === 'TREATMENT_ROOM'
+      && (!visitTypeFilter || appointment.appointmentType === visitTypeFilter)),
+    [allAppointments, visitTypeFilter],
   );
 
   const monthDays = useMemo(() => buildMonthDays(calendarDate), [calendarDate]);
@@ -467,6 +565,7 @@ export function AppointmentsView() {
       resourceType: 'CONSULTATION',
       roomNumber: undefined,
       notes: '',
+      customTreatmentName: '',
       serviceId: '',
       durationMinutes: STANDARD_CONSULTATION_MINUTES,
       bufferMinutes: STANDARD_CONSULTATION_BUFFER_MINUTES,
@@ -480,21 +579,17 @@ export function AppointmentsView() {
     },
   });
   const formBranchId = form.watch('branchId');
+  const formAppointmentType = form.watch('appointmentType');
   const formResourceType = form.watch('resourceType');
-  const formAppointmentAt = form.watch('appointmentAt');
   const formServiceId = form.watch('serviceId');
   const formPackageMasterId = form.watch('packageMasterId');
   const formBookingPlan = form.watch('bookingPlan');
   const formLeadId = form.watch('leadId');
   const formPatientName = form.watch('name');
-  const formDurationMinutes = form.watch('durationMinutes') ?? 30;
-  const formBufferMinutes = form.watch('bufferMinutes') ?? 0;
+  const customTreatmentName = form.watch('customTreatmentName');
+  const [treatmentSearch, setTreatmentSearch] = useState('');
   const selectedRoomNumber = form.watch('roomNumber');
   const formDataBranchId = formBranchId || activeBranchId;
-  const formAppointmentDate = useMemo(() => formAppointmentAt ? clinicDateTime(formAppointmentAt) : null, [formAppointmentAt]);
-  const roomAvailabilityRange = formAppointmentDate && !Number.isNaN(formAppointmentDate.getTime())
-    ? clinicDateRange(clinicDateKey(formAppointmentDate))
-    : null;
 
   const servicesQuery = useQuery({
     queryKey: ['appointment-services', formDataBranchId],
@@ -541,59 +636,17 @@ export function AppointmentsView() {
         const rate = moneyNumber(service.basePrice);
         const fallbackRate = matchedPackage ? Math.round(moneyNumber(matchedPackage.price) / Math.max(1, matchedPackage.totalSessions)) : 0;
         const displayRate = rate || fallbackRate;
-        return { kind: 'service' as const, id: service.id, label: `${service.category ? `${service.category} - ` : ''}${service.name}`, meta: `${service.durationMinutes} min${displayRate ? ` - ${formatCurrency(displayRate)}` : ''}`, rate: displayRate };
+        return { kind: 'service' as const, id: service.id, label: `${service.category ? `${service.category} - ` : ''}${service.name}`, meta: displayRate ? formatCurrency(displayRate) : '', rate: displayRate };
       });
     const packageOptions = availablePackageMasters.map((item) => ({ kind: 'package' as const, id: item.id, label: item.name, meta: `${item.totalSessions} sessions - ${formatCurrency(moneyNumber(item.price))}`, rate: moneyNumber(item.price) }));
     return { serviceOptions, packageOptions };
   }, [availablePackageMasters, servicesQuery.data?.data]);
   const selectedTreatmentBillingValue = formPackageMasterId ? `package:${formPackageMasterId}` : formServiceId ? `service:${formServiceId}` : '';
+  const treatmentSearchOptions = (servicesQuery.data?.data ?? [])
+    .filter((service) => service.active && service.resourceType === 'TREATMENT_ROOM')
+    .filter((service) => service.name.toLowerCase().includes(treatmentSearch.trim().toLowerCase()));
   const selectedLeadForBooking = formLeadId ? { name: formPatientName || 'this lead' } : undefined;
-  const roomAppointmentsQuery = useQuery({
-    queryKey: [
-      'appointment-room-availability',
-      formDataBranchId,
-      roomAvailabilityRange?.start.toISOString(),
-      roomAvailabilityRange?.end.toISOString(),
-    ],
-    queryFn: () => {
-      const params = new URLSearchParams({
-        branchId: formDataBranchId,
-        dateFrom: roomAvailabilityRange?.start.toISOString() ?? '',
-        dateTo: roomAvailabilityRange?.end.toISOString() ?? '',
-      });
-      return apiRequest<{ data: Appointment[] }>(`/appointments?${params.toString()}`);
-    },
-    enabled: Boolean(formDataBranchId && roomAvailabilityRange && formResourceType === 'TREATMENT_ROOM'),
-  });
-  const availableRoomNumbers = useMemo(() => {
-    const rooms = [1, 2, 3, 4];
-    if (!formAppointmentDate || Number.isNaN(formAppointmentDate.getTime())) return rooms;
-    const requestedInterval = {
-      start: formAppointmentDate,
-      end: addMinutes(formAppointmentDate, Number(formDurationMinutes) + Number(formBufferMinutes)),
-    };
-    return rooms.filter((room) => {
-      return !(roomAppointmentsQuery.data?.data ?? []).some((appointment) => {
-        if (appointment.id === editingAppointment?.id) return false;
-        if (appointment.branchId !== formDataBranchId) return false;
-        if (appointment.resourceType !== 'TREATMENT_ROOM' || appointment.roomNumber !== room) return false;
-        if (appointment.status === 'CANCELLED' || appointment.status === 'NO_SHOW') return false;
-        const existingStart = new Date(appointment.appointmentAt);
-        const existingEnd = addMinutes(
-          appointment.endAt ? new Date(appointment.endAt) : addMinutes(existingStart, appointment.durationMinutes),
-          appointment.bufferMinutes,
-        );
-        return intervalsOverlap(requestedInterval, { start: existingStart, end: existingEnd });
-      });
-    });
-  }, [
-    editingAppointment?.id,
-    formAppointmentDate,
-    formBufferMinutes,
-    formDataBranchId,
-    formDurationMinutes,
-    roomAppointmentsQuery.data,
-  ]);
+  const availableRoomNumbers = [1, 2, 3, 4];
 
   useEffect(() => {
     if (!editingAppointment && activeBranchId) form.setValue('branchId', activeBranchId);
@@ -621,7 +674,7 @@ export function AppointmentsView() {
       if (address) form.setValue('address', address);
       if (source) form.setValue('source', appointmentSourceFromLead(source as Lead['source']));
       if (branchId) form.setValue('branchId', branchId);
-      if (appointmentType === 'CLINIC_VISIT' || appointmentType === 'VIDEO_CONSULTATION') form.setValue('appointmentType', appointmentType);
+      if (appointmentType === 'CLINIC_VISIT' || appointmentType === 'VIDEO_CONSULTATION' || appointmentType === 'TREATMENT' || appointmentType === 'FOLLOW_UP') form.setValue('appointmentType', appointmentType);
     }
   }, [canBookAppointment, form, searchParams]);
 
@@ -658,6 +711,7 @@ export function AppointmentsView() {
       const bookingSummary = [
         `Booking plan: ${bookingPlanOptions.find((item) => item.value === values.bookingPlan)?.label ?? values.bookingPlan}`,
         packageMaster ? `Package: ${packageMaster.name}` : null,
+        values.appointmentType === 'TREATMENT' && values.customTreatmentName ? `Treatment: ${values.customTreatmentName}` : null,
       ].filter(Boolean).join('\n');
       return apiRequest<{ data: Appointment }>('/appointments', {
         method: 'POST',
@@ -666,7 +720,7 @@ export function AppointmentsView() {
           appointmentAt: clinicDateTime(values.appointmentAt).toISOString(),
           leadId: values.leadId || undefined,
           notes: [bookingSummary, values.notes].filter(Boolean).join('\n\n') || undefined,
-          serviceId: values.resourceType === 'CONSULTATION' ? undefined : values.serviceId || undefined,
+          serviceId: values.resourceType === 'CONSULTATION' || values.customTreatmentName ? undefined : values.serviceId || undefined,
           packageMasterId: values.resourceType === 'TREATMENT_ROOM' && values.bookingPlan === 'PACKAGE' ? values.packageMasterId || undefined : undefined,
           doctorId: undefined,
           resourceId: values.resourceId || undefined,
@@ -687,6 +741,7 @@ export function AppointmentsView() {
         resourceType: 'CONSULTATION',
         roomNumber: undefined,
         notes: '',
+        customTreatmentName: '',
         serviceId: '',
         durationMinutes: STANDARD_CONSULTATION_MINUTES,
         bufferMinutes: STANDARD_CONSULTATION_BUFFER_MINUTES,
@@ -759,6 +814,7 @@ export function AppointmentsView() {
       resourceType: appointment.resourceType ?? 'CONSULTATION',
       roomNumber: appointment.roomNumber ?? undefined,
       notes: appointment.notes ?? '',
+      customTreatmentName: appointment.resourceType === 'TREATMENT_ROOM' && !appointment.serviceId ? '' : '',
       serviceId: appointment.serviceId ?? '',
       durationMinutes: appointment.resourceType === 'CONSULTATION' ? STANDARD_CONSULTATION_MINUTES : appointment.durationMinutes ?? STANDARD_CONSULTATION_MINUTES,
       bufferMinutes: appointment.resourceType === 'CONSULTATION' ? STANDARD_CONSULTATION_BUFFER_MINUTES : appointment.bufferMinutes ?? 0,
@@ -806,7 +862,9 @@ export function AppointmentsView() {
       updateAppointment.mutate({ id: editingAppointment.id, values: changes });
       return;
     }
-    createAppointment.mutate(consultationValues);
+    createAppointment.mutate(values.appointmentType === 'TREATMENT'
+      ? { ...values, durationMinutes: undefined, bufferMinutes: undefined }
+      : consultationValues);
   }
 
   if (appointmentsQuery.isLoading) return <PageSkeleton />;
@@ -817,10 +875,10 @@ export function AppointmentsView() {
         title="Appointments"
         description="Consultation and video-consultation calendar. Treatment-room bookings stay in Schedules & Rooms."
         actions={<>
-          {viewMode === 'calendar' ? <div className="relative w-full sm:w-60 lg:w-64">
+          <div className="relative w-full sm:w-60 lg:w-64">
             <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden />
             <Input className="h-10 pl-9" placeholder="Search name or mobile" aria-label="Search appointments" value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div> : null}
+          </div>
           {canBookAppointment ? <Button type="button" onClick={() => setShowAppointmentForm(true)}><Plus className="size-4" />Add new appointment</Button> : null}
         </>}
       />
@@ -861,7 +919,8 @@ export function AppointmentsView() {
                   {(['today', 'week', 'month', 'custom'] as const).map((period) => <button key={period} type="button" aria-pressed={calendarView === period} onClick={() => { setCalendarView(period); if (period === 'today') { const now = new Date(clinicDateKey()); setCalendarDate(now); setSelectedDate(calendarDateKey(now)); } else if (period !== 'custom') setSelectedDate(calendarDateKey(calendarDate)); }} className={`min-h-8 rounded-control px-3 text-xs font-semibold transition-colors ${calendarView === period ? 'bg-foreground text-white shadow-card' : 'text-muted-foreground hover:bg-surface hover:text-foreground'}`}>{period === 'custom' ? 'Custom range' : period[0].toUpperCase() + period.slice(1)}</button>)}
                 </div>
                 <div role="tablist" aria-label="Appointment views" className="inline-flex rounded-control border border-border bg-surface p-1">
-                  <button type="button" role="tab" aria-selected={viewMode === 'calendar'} onClick={() => setViewMode('calendar')} className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${viewMode === 'calendar' ? 'bg-primary-soft text-primary shadow-card' : 'text-muted-foreground hover:text-foreground'}`}>Schedule</button>
+                  <button type="button" role="tab" aria-selected={viewMode === 'rooms'} onClick={() => setViewMode('rooms')} className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${viewMode === 'rooms' ? 'bg-primary-soft text-primary shadow-card' : 'text-muted-foreground hover:text-foreground'}`}>Room</button>
+                  <button type="button" role="tab" aria-selected={viewMode === 'calendar'} onClick={() => setViewMode('calendar')} className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${viewMode === 'calendar' ? 'bg-primary-soft text-primary shadow-card' : 'text-muted-foreground hover:text-foreground'}`}>Calendar</button>
                   <button type="button" role="tab" aria-selected={viewMode === 'list'} onClick={() => setViewMode('list')} className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${viewMode === 'list' ? 'bg-primary-soft text-primary shadow-card' : 'text-muted-foreground hover:text-foreground'}`}>List</button>
                 </div>
               </div>
@@ -879,8 +938,21 @@ export function AppointmentsView() {
               </div>
             ) : null}
 
-        {viewMode === 'list' ? <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-raised px-4 py-3 sm:px-6"><p className="text-xs text-muted-foreground" role="status">{appointmentsUpdating ? 'Updating appointments…' : `Showing ${appointments.length} appointment${appointments.length === 1 ? '' : 's'} · ${formatDate(calendarDateKey(activeRange.start))} – ${formatDate(calendarDateKey(activeRange.end))}`}</p><div className="relative w-full sm:w-64"><Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden /><Input className="h-10 pl-9" placeholder="Search name or mobile" aria-label="Search appointments" value={search} onChange={(event) => setSearch(event.target.value)} /></div></div> : null}
-        {viewMode === 'list' && updateAppointment.isError ? <p role="alert" className="mx-4 mt-3 rounded-control bg-danger-soft p-3 text-sm text-danger sm:mx-6">{updateAppointment.error.message}</p> : null}
+        {viewMode === 'rooms' ? (
+          <AppointmentRoomsBoard
+            appointments={appointments}
+            roomAppointments={roomAppointments}
+            onSelect={openAppointment}
+          />
+        ) : null}
+
+        {viewMode === 'list' ? <AppointmentList
+          appointments={allAppointments}
+          onSelect={openAppointment}
+          onEdit={startEdit}
+          pendingId={updateAppointment.isPending ? updateAppointment.variables?.id : undefined}
+          onAction={(appointment, action) => updateAppointment.mutate({ id: appointment.id, values: appointmentActionPayload(action) })}
+        /> : null}
 
         {viewMode === 'calendar' && calendarView === 'custom' ? (
           <div className="max-h-[75vh] overflow-y-auto px-5 py-5 sm:px-6">
@@ -1020,17 +1092,6 @@ export function AppointmentsView() {
           </div>
         ) : null}
 
-        {viewMode === 'list' ? (
-          <AppointmentList
-            appointments={appointments}
-            onSelect={openAppointment}
-            onEdit={startEdit}
-            pendingId={updateAppointment.isPending ? updateAppointment.variables?.id : undefined}
-            onAction={(appointment, action) =>
-              updateAppointment.mutate({ id: appointment.id, values: appointmentActionPayload(action) })
-            }
-          />
-        ) : null}
           </div>
         </div>
       </Card>
@@ -1208,16 +1269,8 @@ export function AppointmentsView() {
               {formResourceType === 'TREATMENT_ROOM' ? (
                 <label className="order-10 block space-y-2">
                   <span className="text-sm font-medium">Treatment room number</span>
-                  <Select {...form.register('roomNumber')} disabled={!formAppointmentAt || roomAppointmentsQuery.isLoading}>
-                    <option value="">
-                      {!formAppointmentAt
-                        ? 'Select date and time first'
-                        : roomAppointmentsQuery.isLoading
-                          ? 'Checking room availability...'
-                          : availableRoomNumbers.length
-                            ? 'Select available room'
-                            : 'No rooms available'}
-                    </option>
+                  <Select {...form.register('roomNumber')}>
+                    <option value="">Select room</option>
                     {availableRoomNumbers.map((room) => (
                       <option key={room} value={room}>
                         Room {room}
@@ -1231,7 +1284,7 @@ export function AppointmentsView() {
                   ) : null}
                 </label>
               ) : null}
-              {formResourceType === 'TREATMENT_ROOM' ? (
+              {formResourceType === 'TREATMENT_ROOM' && formAppointmentType !== 'TREATMENT' ? (
                 <label className="order-9 block space-y-2">
                   <span className="text-sm font-medium">Treatment service</span>
                   <Select
@@ -1345,7 +1398,19 @@ export function AppointmentsView() {
               </label>
               <label className="order-4 block space-y-2">
                 <span className="text-sm font-medium">Visit type</span>
-                <Select {...form.register('appointmentType')}>
+                <Select {...form.register('appointmentType')} onChange={(event) => {
+                  const type = event.target.value as AppointmentFormValues['appointmentType'];
+                  form.setValue('appointmentType', type, { shouldDirty: true, shouldValidate: true });
+                  if (type === 'TREATMENT') {
+                    form.setValue('resourceType', 'TREATMENT_ROOM', { shouldDirty: true, shouldValidate: true });
+                    form.setValue('bookingPlan', 'SINGLE_TREATMENT');
+                  } else if (formResourceType === 'TREATMENT_ROOM') {
+                    form.setValue('resourceType', 'CONSULTATION', { shouldDirty: true, shouldValidate: true });
+                    form.setValue('roomNumber', undefined);
+                    form.setValue('serviceId', '');
+                    form.setValue('packageMasterId', '');
+                  }
+                }}>
                   {Object.entries(consultationVisitTypes).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -1353,6 +1418,17 @@ export function AppointmentsView() {
                   ))}
                 </Select>
               </label>
+              {formAppointmentType === 'TREATMENT' ? <div className="order-[11] rounded-card border border-primary/20 bg-primary-soft/35 p-4 lg:col-span-3">
+                <label className="grid gap-2 text-sm font-medium">
+                  <span>Treatment catalogue</span>
+                  <Input value={treatmentSearch} onChange={(event) => setTreatmentSearch(event.target.value)} placeholder="Search treatment or add a one-off treatment" />
+                </label>
+                {treatmentSearch.trim() ? <div className="mt-2 overflow-hidden rounded-control border border-border bg-surface">
+                  {treatmentSearchOptions.length ? <div className="divide-y divide-border">{treatmentSearchOptions.slice(0, 8).map((service) => <button key={service.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-raised" onClick={() => { form.setValue('serviceId', service.id, { shouldDirty: true, shouldValidate: true }); form.setValue('customTreatmentName', '', { shouldDirty: true }); setTreatmentSearch(service.name); }}>{service.name}</button>)}</div> : null}
+                  {!treatmentSearchOptions.some((service) => service.name.toLowerCase() === treatmentSearch.trim().toLowerCase()) ? <button type="button" className="w-full border-t border-border px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary-soft" onClick={() => { form.setValue('serviceId', '', { shouldDirty: true, shouldValidate: true }); form.setValue('customTreatmentName', treatmentSearch.trim(), { shouldDirty: true, shouldValidate: true }); }}>{`Use “${treatmentSearch.trim()}” for this appointment only`}</button> : null}
+                </div> : null}
+                {customTreatmentName ? <p className="mt-2 text-xs text-primary">One-off treatment: {customTreatmentName}</p> : null}
+              </div> : null}
               <label className="order-3 block space-y-2">
                 <span className="text-sm font-medium">Date and time (IST)</span>
                 <Input type="datetime-local" {...form.register('appointmentAt')} />
@@ -1494,68 +1570,6 @@ export function AppointmentsView() {
   );
 }
 
-
-function AppointmentList({
-  appointments,
-  onSelect,
-  onEdit,
-  onAction,
-  pendingId,
-}: {
-  appointments: Appointment[];
-  pendingId?: string;
-  onSelect: (appointment: Appointment) => void;
-  onEdit: (appointment: Appointment) => void;
-  onAction: (appointment: Appointment, action: AppointmentWorkflowAction) => void;
-}) {
-  const days = Object.entries(appointments.reduce<Record<string, Appointment[]>>((groups, appointment) => {
-    const key = clinicDateKey(appointment.appointmentAt);
-    groups[key] = [...(groups[key] ?? []), appointment];
-    return groups;
-  }, {})).sort(([first], [second]) => first.localeCompare(second));
-  return (
-    <div className="space-y-5 px-4 py-5 sm:px-6">
-      {days.map(([date, dayAppointments]) => <section key={date} aria-label={`${formatDate(date)} appointments`}>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1"><h3 className="text-sm font-semibold text-foreground">{formatDate(date)}</h3><span className="text-xs tabular-nums text-muted-foreground">{dayAppointments.length} appointment{dayAppointments.length === 1 ? '' : 's'}</span></div>
-        <div className="overflow-hidden rounded-card border border-border bg-surface">
-          {dayAppointments.map((appointment, index) => <div key={appointment.id} className={`grid gap-3 p-4 transition-colors hover:bg-surface-raised lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center ${index > 0 ? 'border-t border-border' : ''}`}>
-            <button type="button" className="flex min-w-0 items-start gap-3 rounded-control text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={() => onSelect(appointment)} aria-label={`View appointment for ${appointment.lead?.name ?? 'Patient'}`}>
-              <span className="flex min-w-[88px] shrink-0 items-center justify-center gap-1.5 rounded-control bg-event-blue px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground"><Clock className="size-3.5 shrink-0 text-primary" aria-hidden />{formatTime(appointment.appointmentAt)}</span>
-              <span className="min-w-0">
-                <span className="block break-words text-[15px] font-semibold leading-5 text-foreground">{appointment.lead?.name ?? 'Patient'}</span>
-                <span className="mt-1 block break-words text-xs leading-5 text-foreground">{visitTypeLabel(appointment)}{appointment.service?.name ? ` · ${appointment.service.name}` : ''} · {appointment.durationMinutes} min</span>
-                <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground">
-                  {appointment.lead?.mobile ? <span>{appointment.lead.mobile}</span> : null}
-                  {appointment.branch?.name ? <span>{appointment.branch.name}</span> : null}
-                  {appointment.doctor?.name ? <span>{appointment.doctor.name}</span> : null}
-                </span>
-                {appointment.notes ? <span className="mt-1 block break-words text-xs leading-5 text-muted-foreground">{appointment.notes}</span> : null}
-              </span>
-            </button>
-            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 lg:justify-end lg:border-t-0 lg:pt-0">
-              <AppointmentWorkflowActions appointment={appointment} onReschedule={() => onEdit(appointment)} onAction={(action) => onAction(appointment, action)} showActionDropdown={false} pending={pendingId === appointment.id} />
-              <DeleteRecordButton kind="appointment" id={appointment.id} what="appointment" name={`${appointment.lead?.name ?? 'Patient'} · ${formatDate(date)} ${formatTime(appointment.appointmentAt)}`} />
-            </div>
-          </div>)}
-        </div>
-      </section>)}
-      {!days.length ? <div className="rounded-card border border-dashed border-border bg-surface-raised px-4 py-12 text-center text-sm text-muted-foreground">No appointments found in this range.</div> : null}
-    </div>
-  );
-}
-
-function AppointmentWorkflowActions({ appointment, onReschedule, onAction, showActionDropdown = true, pending = false }: { appointment: Appointment; onReschedule: () => void; onAction: (action: AppointmentWorkflowAction) => void; showActionDropdown?: boolean; pending?: boolean }) {
-  const { session } = useSessionStore();
-  const isReceptionist = session?.user.role === 'RECEPTIONIST';
-  const finished = ['CHECKED_IN', 'WAITING', 'IN_CONSULTATION', 'COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(appointment.status);
-  const canRecordArrival = isReceptionist && ['SCHEDULED', 'CONFIRMATION_PENDING', 'CONFIRMED'].includes(appointment.status);
-  return <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
-    {canRecordArrival ? <Button type="button" variant="secondary" onClick={onReschedule}><RotateCcw className="size-4" />Reschedule</Button> : null}
-    {canRecordArrival && showActionDropdown ? <Select aria-label="Appointment action" value="" onChange={(event) => { if (event.target.value) onAction(event.target.value as 'ARRIVED' | 'NOT_ARRIVED' | 'CANCELLED'); }}><option value="">Action</option><option value="ARRIVED">Arrived</option><option value="NOT_ARRIVED">Not arrived</option><option value="CANCELLED">Cancelled</option></Select> : <StatusBadge tone={['CHECKED_IN', 'COMPLETED'].includes(appointment.status) ? 'success' : ['NO_SHOW', 'CANCELLED'].includes(appointment.status) ? 'danger' : ['WAITING', 'IN_CONSULTATION'].includes(appointment.status) ? 'info' : 'neutral'} className="capitalize">{(appointment.status === 'CHECKED_IN' ? 'ARRIVED' : !showActionDropdown || finished ? appointment.status.replaceAll('_', ' ') : 'PENDING').toLowerCase()}</StatusBadge>}
-    {isReceptionist && appointment.status === 'CHECKED_IN' ? <Button type="button" onClick={() => onAction('CHECK_IN')}>Check in</Button> : null}
-    {!showActionDropdown && (session?.user.role === 'ADMIN' || isReceptionist) && ['WAITING', 'IN_CONSULTATION', 'TREATMENT_IN_PROGRESS', 'BILLING_PENDING'].includes(appointment.status) ? <Button type="button" variant="secondary" disabled={pending} onClick={() => onAction('COMPLETE')} aria-label={`Mark ${appointment.lead?.name ?? 'patient'} appointment complete`}>{pending ? 'Saving…' : 'Mark complete'}</Button> : null}
-  </div>;
-}
 
 function AppointmentDetail({ label, value }: { label: string; value: string | number }) {
   return <DetailField label={label} value={value} />;

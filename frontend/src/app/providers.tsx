@@ -17,6 +17,7 @@ const reminderQueries = [['follow-ups'], ['patient-follow-ups'], ['notification-
 function relatedQueries(path: string) {
   const resource = path.split('?')[0];
 
+  if (resource === '/billing/treatments') return [['billing-treatments']];
   if (resource.startsWith('/billing')) return [...patientQueries, ...dashboardQueries];
   if (resource === '/clinical/prescription-suggestions') return [['prescription-suggestions'], ['treatment-catalogue']];
   if (resource.startsWith('/records/')) return [['patient-follow-ups'], ...leadQueries, ...appointmentQueries, ...patientQueries, ...patientFileQueries, ...dashboardQueries, ['follow-ups'], ['tasks'], ['notification-follow-ups'], ['notification-tasks'], ['follow-up-worklist'], ['header-reminders']];

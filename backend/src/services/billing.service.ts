@@ -68,6 +68,16 @@ function replay<T extends { idempotencyHash: string | null }>(record: T, hash?: 
 }
 
 export const billingService = {
+  listBillingTreatments(actor: Actor) {
+    requireBilling(actor);
+    return billingRepository.listBillingTreatments();
+  },
+  async saveBillingTreatment(name: string, actor: Actor) {
+    requireBilling(actor);
+    const treatment = await billingRepository.saveBillingTreatment(name);
+    await audit(actor, { action: 'BILLING_TREATMENT_SAVED', entity: 'BillingTreatment', entityId: treatment.id, newValue: { name: treatment.name } });
+    return treatment;
+  },
   async listEstimates(query: z.infer<typeof estimateQuerySchema>, actor: Actor) { requireBilling(actor); await requirePatientScope(actor, query.patientId, query.branchId); await accessService.assertBranchAccess(actor.id, actor.role, query.branchId); return billingRepository.listEstimates(query); },
   async createEstimate(input: z.infer<typeof estimateSchema>, actor: Actor) { requireBilling(actor); const patient = await patientForBranch(input.patientId, input.branchId, actor); const totals = calculateDocument(input.items); const estimate = await billingRepository.createEstimate({ estimateNo: billingRepository.nextNumber('EST'), patientId: input.patientId, branchId: input.branchId, validUntil: input.validUntil, subtotal: totals.subtotal, discount: totals.discount, taxAmount: totals.taxAmount, totalAmount: totals.totalAmount, status: input.status, notes: input.notes, terms: input.terms, createdById: actor.id }, input.items.map((item, index) => ({ ...item, ...totals.items[index], sortOrder: item.sortOrder || (index + 1) * 10 }))); await timeline(patient, actor, 'ESTIMATE_CREATED', 'Estimate created', `${estimate.estimateNo} - Rs ${estimate.totalAmount}`); await audit(actor, { action: 'ESTIMATE_CREATED', entity: 'Estimate', entityId: estimate.id, newValue: { totalAmount: totals.totalAmount, status: estimate.status } }); return estimate; },
   async updateEstimateStatus(id: string, input: z.infer<typeof estimateStatusSchema>, actor: Actor) { requireBilling(actor); const estimate = await billingRepository.findEstimate(id); if (!estimate) throw new HttpError(404, 'Estimate not found'); await accessService.assertBranchAccess(actor.id, actor.role, estimate.branchId); const allowed: Record<string, string[]> = { DRAFT: ['SENT', 'CANCELLED'], SENT: ['ACCEPTED', 'REJECTED', 'EXPIRED', 'CANCELLED'], ACCEPTED: ['CONVERTED', 'CANCELLED'] }; if (!allowed[estimate.status]?.includes(input.status)) throw new HttpError(409, `Estimate cannot move from ${estimate.status} to ${input.status}`); const updated = await billingRepository.updateEstimateStatus(id, input.status); await audit(actor, { action: 'ESTIMATE_STATUS_CHANGED', entity: 'Estimate', entityId: id, previousValue: { status: estimate.status }, newValue: { status: input.status } }); return updated; },
@@ -84,7 +94,7 @@ export const billingService = {
 
     const patient = await patientForBranch(input.patientId, input.branchId, actor);
     const serviceIds = input.items?.flatMap((item) => item.serviceId ? [item.serviceId] : []) ?? [];
-    // A treatment typed on the bill is a custom item with a validity date. It never enters the catalogue.
+    // Billing-only treatments use custom invoice lines and retain the treatment validity date.
     let hasTreatment = Boolean(input.validUntil && input.items?.some((item) => item.type === 'CUSTOM' && !item.serviceId));
     if (serviceIds.length) {
       const available = new Map((await frontDeskRepository.listServices(input.branchId)).map((service) => [service.id, service]));

@@ -6,8 +6,18 @@ import { cashClosingDecisionSchema, cashClosingQuerySchema, cashClosingSchema, c
 
 function actor(req: Request) { if (!req.user) throw new HttpError(401, 'Authentication required'); return { id: req.user.id, role: req.user.role, userId: req.user.id, branchId: typeof req.query.branchId === 'string' ? req.query.branchId : undefined, ipAddress: req.ip, device: req.header('user-agent'), correlationId: req.correlationId }; }
 const branchQuery = z.object({ branchId: z.string().optional() });
+const billingTreatmentSchema = z.object({
+  name: z.string().trim().min(2).max(160).transform((name) => name.replace(/\s+/g, ' ')),
+});
 
 export const billingController = {
+  async listBillingTreatments(req: Request, res: Response) {
+    return res.json({ data: await billingService.listBillingTreatments(actor(req)) });
+  },
+  async saveBillingTreatment(req: Request, res: Response) {
+    const { name } = billingTreatmentSchema.parse(req.body);
+    return res.json({ data: await billingService.saveBillingTreatment(name, actor(req)) });
+  },
   async listEstimates(req: Request, res: Response) { return res.json({ data: await billingService.listEstimates(estimateQuerySchema.parse(req.query), actor(req)) }); },
   async createEstimate(req: Request, res: Response) { return res.status(201).json({ data: await billingService.createEstimate(estimateSchema.parse(req.body), actor(req)) }); },
   async updateEstimateStatus(req: Request, res: Response) { return res.json({ data: await billingService.updateEstimateStatus(req.params.id, estimateStatusSchema.parse(req.body), actor(req)) }); },

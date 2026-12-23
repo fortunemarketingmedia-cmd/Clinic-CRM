@@ -103,6 +103,19 @@ async function main() {
     ['INSTRUCTION', 'Apply on the full body below the neck.'],
     ['INSTRUCTION', 'Apply 1 ml on the scalp at night.'],
     ['INSTRUCTION', 'Apply 1 ml on the scalp in the morning.'],
+    ['INSTRUCTION', 'Apply to pimples.'],
+    ['INSTRUCTION', 'Apply around the eyes.'],
+    ['INSTRUCTION', 'Apply to the face for 3 hours in the evening.'],
+    ['INSTRUCTION', 'Apply to the chest and back for 5 minutes, then wash off.'],
+    ['INSTRUCTION', 'Apply to the chest and back.'],
+    ['INSTRUCTION', 'Apply to the palms and soles.'],
+    ['INSTRUCTION', 'Soak the feet in warm water for 15 minutes.'],
+    ['INSTRUCTION', 'Apply to the lips.'],
+    ['INSTRUCTION', 'Apply to the neck.'],
+    ['INSTRUCTION', 'Apply to the armpits.'],
+    ['INSTRUCTION', 'Apply into the pits or depressions.'],
+    ['INSTRUCTION', 'Apply to the armpits and groin.'],
+    ['INSTRUCTION', 'Use as soap and for washing hands.'],
   ] as const;
   for (const [type, value] of prescriptionSuggestions) {
     await prisma.prescriptionSuggestion.upsert({ where: { type_value: { type, value } }, update: { active: true }, create: { type, value, createdById: admin.id } });

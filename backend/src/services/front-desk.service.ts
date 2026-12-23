@@ -23,6 +23,9 @@ export const frontDeskService = {
   createException: frontDeskRepository.createException,
 
   async availability(input: Availability) {
+    if (input.resourceType === 'TREATMENT_ROOM') {
+      return { available: true, startsAt: input.startsAt, endsAt: input.startsAt, conflicts: [], exceptions: [], outsideSchedule: false };
+    }
     const end = addMinutes(input.startsAt, input.durationMinutes + input.bufferMinutes);
     const [appointments, exceptions, schedules] = await Promise.all([
       frontDeskRepository.findPotentialConflicts({ branchId: input.branchId, start: input.startsAt, end, excludeId: input.excludeAppointmentId }),

@@ -1,0 +1,2 @@
+ALTER TYPE "AppointmentType" ADD VALUE 'TREATMENT';
+ALTER TYPE "AppointmentType" ADD VALUE 'FOLLOW_UP';

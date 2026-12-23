@@ -9,6 +9,18 @@ const estimateInclude = { patient: true, branch: true, items: { orderBy: { sortO
 const packageInclude = { patient: true, branch: true, packageMaster: true, ledgerEntries: { orderBy: { effectiveAt: 'desc' as const } } };
 
 export const billingRepository = {
+  listBillingTreatments() {
+    return prisma.billingTreatment.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } });
+  },
+  saveBillingTreatment(name: string) {
+    const nameKey = name.toLowerCase();
+    return prisma.billingTreatment.upsert({
+      where: { nameKey },
+      create: { name, nameKey },
+      update: { nameKey },
+      select: { id: true, name: true },
+    });
+  },
   findInvoiceByRequest(idempotencyKey: string) { return prisma.invoice.findUnique({ where: { idempotencyKey }, include: invoiceInclude }); },
   findPaymentByRequest(idempotencyKey: string) { return prisma.payment.findUnique({ where: { idempotencyKey }, include: { allocations: true } }); },
   nextNumber(prefix: string) { return `${prefix}-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`; },

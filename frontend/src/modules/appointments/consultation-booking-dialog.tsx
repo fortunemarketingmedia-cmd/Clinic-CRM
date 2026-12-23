@@ -46,7 +46,7 @@ export function ConsultationBookingDialog({
 }) {
   const formId = useId();
   const [branchId, setBranchId] = useState(appointment?.branchId ?? initialBranchId);
-  const [appointmentType, setAppointmentType] = useState<'CLINIC_VISIT' | 'VIDEO_CONSULTATION'>(appointment?.appointmentType ?? 'CLINIC_VISIT');
+  const [appointmentType, setAppointmentType] = useState<'CLINIC_VISIT' | 'VIDEO_CONSULTATION'>(appointment?.appointmentType === 'VIDEO_CONSULTATION' ? 'VIDEO_CONSULTATION' : 'CLINIC_VISIT');
   const [appointmentAt, setAppointmentAt] = useState(() => clinicDateTimeInput(appointment?.appointmentAt ?? initialDate));
   const [notes, setNotes] = useState(appointment?.notes ?? '');
   const selectedTime = clinicDateTime(appointmentAt);
