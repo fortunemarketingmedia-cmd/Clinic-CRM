@@ -28,7 +28,7 @@ type DraftItem = {
   service?: ClinicService;
   customName?: string;
   rate: string;
-  discount: string;
+  discountPercent: string;
   units: string;
   taxType: 'GST' | 'NON_GST';
   gstRate: string;
@@ -37,7 +37,7 @@ type CreatedInvoice = { id: string };
 type BillingTreatment = { id: string; name: string };
 type TreatmentOption = BillingTreatment & { service?: ClinicService };
 
-const newItem = (): DraftItem => ({ id: crypto.randomUUID(), kind: 'CONSULTATION', rate: '', discount: '', units: '1', taxType: 'NON_GST', gstRate: '5' });
+const newItem = (): DraftItem => ({ id: crypto.randomUUID(), kind: 'CONSULTATION', rate: '', discountPercent: '', units: '1', taxType: 'NON_GST', gstRate: '5' });
 const billingTreatmentPath = '/billing/treatments';
 const billingTreatmentKey = ['billing-treatments'] as const;
 const treatmentNameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -92,21 +92,29 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
     ...catalogueTreatments.map((service) => ({ id: service.id, name: service.name, service })),
     ...(savedTreatments.data?.data ?? []).filter(({ name }) => !catalogueNames.has(treatmentNameKey(name))),
   ];
-  const lines = items.map((item, index) => ({
-    type: item.customName ? 'CUSTOM' : 'SERVICE',
-    description: item.kind === 'TREATMENT' ? item.service?.name ?? item.customName : itemNames[item.kind],
-    serviceId: item.service?.id,
-    quantity: Number(item.units),
-    unitPrice: Number(item.rate),
-    discount: Number(item.discount || 0),
-    taxPercent: item.taxType === 'GST' ? Number(item.gstRate) : 0,
-    sortOrder: (index + 1) * 10,
-  }));
+  const lines = items.map((item, index) => {
+    const quantity = Number(item.units);
+    const unitPrice = Number(item.rate);
+    const grossPaise = Math.round(unitPrice * 100) * quantity;
+    const discountPercent = Number(item.discountPercent || 0);
+    const discountPaise = Math.round(grossPaise * discountPercent / 100);
+    return {
+      type: item.customName ? 'CUSTOM' : 'SERVICE',
+      description: item.kind === 'TREATMENT' ? item.service?.name ?? item.customName : itemNames[item.kind],
+      serviceId: item.service?.id,
+      quantity,
+      unitPrice,
+      discount: discountPaise / 100,
+      taxPercent: item.taxType === 'GST' ? Number(item.gstRate) : 0,
+      sortOrder: (index + 1) * 10,
+    };
+  });
   const validRates = items.every(({ rate }) => /^\d+(?:\.\d{1,2})?$|^\.\d{1,2}$/.test(rate) && Number.isFinite(Number(rate)));
   const validUnits = items.every(({ units }) => /^\d+$/.test(units) && Number(units) > 0 && Number(units) <= maxUnits);
-  const validDiscounts = items.every(({ discount, rate, units }) => {
-    if (!/^\d*(?:\.\d{1,2})?$/.test(discount) || !Number.isFinite(Number(discount))) return false;
-    return Math.round(Number(discount) * 100) <= Math.round(Number(rate || 0) * 100) * Number(units);
+  const validDiscounts = items.every(({ discountPercent }) => {
+    if (discountPercent === '') return true;
+    if (!/^\d+(?:\.\d+)?$|^\.\d+$/.test(discountPercent) || !Number.isFinite(Number(discountPercent))) return false;
+    return Number(discountPercent) >= 0 && Number(discountPercent) <= 100;
   });
   const lineAmounts = lines.map(({ unitPrice, quantity, discount, taxPercent }) => {
     const subtotal = Math.round(unitPrice * 100) * quantity;
@@ -191,7 +199,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
               <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.65fr)_minmax(0,0.9fr)_minmax(0,0.85fr)]">
                 <InvoiceField label="Item">
                   <Select value={item.kind} onChange={(event) => updateItem(item.id, {
-                    kind: event.target.value as ItemKind, service: undefined, customName: undefined, rate: '', discount: '', units: '1',
+                    kind: event.target.value as ItemKind, service: undefined, customName: undefined, rate: '', discountPercent: '', units: '1',
                   })}>
                     {Object.entries(itemNames).map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
                   </Select>
@@ -199,8 +207,8 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
                 <InvoiceField label="Unit price (₹)">
                   <Input type="number" min="0" step="0.01" required value={item.rate} onChange={(event) => updateItem(item.id, { rate: event.target.value })} placeholder="0.00" />
                 </InvoiceField>
-                <InvoiceField label="Discount (₹)">
-                  <Input type="number" min="0" step="0.01" value={item.discount} onChange={(event) => updateItem(item.id, { discount: event.target.value })} placeholder="0.00" />
+                <InvoiceField label="Discount (%)">
+                  <Input type="number" min="0" max="100" step="0.01" value={item.discountPercent} onChange={(event) => updateItem(item.id, { discountPercent: event.target.value })} placeholder="0.00" />
                 </InvoiceField>
                 <InvoiceField label="Units">
                   <Input type="number" min="1" max={maxUnits} step="1" required value={item.units} onChange={(event) => updateItem(item.id, { units: event.target.value })} />
