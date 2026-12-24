@@ -222,9 +222,9 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
                   {item.service || item.customName ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-primary-soft px-3 py-1.5">
                     <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{item.service?.name ?? item.customName}</span>
                     <Button type="button" variant="ghost" className="min-h-8 px-3" onClick={() => updateItem(item.id, { service: undefined, customName: undefined })}>Change</Button>
-                  </div> : <TreatmentSearch treatments={treatments} loading={services.isPending || savedTreatments.isPending}
-                    failed={services.isError || savedTreatments.isError}
-                    onRetry={() => { void services.refetch(); void savedTreatments.refetch(); }}
+                  </div> : <TreatmentSearch treatments={treatments} loading={services.isPending}
+                    failed={services.isError}
+                    onRetry={() => { void services.refetch(); }}
                     onSelect={({ service, name }) => updateItem(item.id, { service, customName: service ? undefined : name })} />}
                 </div>
               ) : null}
