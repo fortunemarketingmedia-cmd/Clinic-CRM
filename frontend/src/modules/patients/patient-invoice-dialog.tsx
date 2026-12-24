@@ -134,7 +134,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
     Number.isSafeInteger(payingPaise) && payingPaise >= 0 && payingPaise <= totalPaise &&
     (payingPaise === 0 || billingPaymentMethods.some(([mode]) => mode === paymentMethod));
   const valid = Boolean(invoiceDate) && validRates && validUnits && validDiscounts && totalPaise > 0 && totalPaise <= maxTotalPaise &&
-    lines.every((line) => line.description) && (!hasTreatmentItem || Boolean(validUntil)) && (!hasGstItem || validGstin) && (!discountPaise || Boolean(discountReason.trim())) && validPayment;
+    lines.every((line) => line.description) && (!hasTreatmentItem || Boolean(validUntil)) && (!hasGstItem || validGstin) && validPayment;
   const updateItem = (id: string, changes: Partial<DraftItem>) =>
     setItems((current) => current.map((item) => item.id === id ? { ...item, ...changes } : item));
 
@@ -273,7 +273,7 @@ export function PatientInvoiceDialog({ patient, onClose, onSaved }: {
         </div>
         <fieldset disabled={locked} className="grid min-w-0 gap-4 rounded-card border border-border bg-surface-raised p-4 sm:grid-cols-2">
           <InvoiceField label="Notes"><Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional note for this bill" /></InvoiceField>
-          {discountPaise > 0 ? <InvoiceField label="Discount reason"><Input required value={discountReason} onChange={(event) => setDiscountReason(event.target.value)} placeholder="Why is this discount being given?" /></InvoiceField> : null}
+          {discountPaise > 0 ? <InvoiceField label="Discount reason (optional)"><Input value={discountReason} onChange={(event) => setDiscountReason(event.target.value)} placeholder="Why is this discount being given?" /></InvoiceField> : null}
           <InvoiceField label="Terms"><textarea className="min-h-24 w-full rounded-card border border-border bg-surface p-3 text-sm leading-5" value={terms} onChange={(event) => setTerms(event.target.value)} /></InvoiceField>
         </fieldset>
         {mutation.isError ? <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm text-danger">
