@@ -17,7 +17,6 @@ const muted = '#626A75';
 const rule = '#D7DDE4';
 const heading = '#66883C';
 const date = (value: Date) => value.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
-const paymentDate = (value: Date) => value.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const money = (value: unknown) => Number(value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const amount = (value: unknown) => money(value) + ' INR';
 const paymentMethods: Record<string, string> = { UPI: 'UPI', PAYMENT_GATEWAY: 'Online' };
@@ -167,9 +166,8 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   doc.font('Helvetica').fontSize(14).fillColor(heading).text(paid > 0 ? 'Payments' : 'Bill', LEFT, y, { lineBreak: false });
   let identityY = y + 2;
   if (latestAllocation) {
-    labelled('Date:', date(latestAllocation.payment.paidAt), identityY);
-    labelled('Receipt Number:', latestAllocation.payment.paymentNo, identityY + 12);
-    identityY += 32;
+    labelled('Receipt Number:', latestAllocation.payment.paymentNo, identityY);
+    identityY += 20;
   }
   labelled('Date:', date(invoice.invoiceDate), identityY);
   labelled('Invoice Number:', invoice.invoiceNo, identityY + 12);
@@ -227,8 +225,7 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
       y += 20;
       doc.rect(LEFT, y, WIDTH, 26).fill('#DEDEDE');
       doc.font('Helvetica-Bold').fontSize(8).fillColor(ink)
-        .text('Date and time', 56, y + 9, { width: 109 })
-        .text('Reference', 170, y + 9, { width: 160 })
+        .text('Reference', 56, y + 9, { width: 160 })
         .text('Method', 336, y + 9, { width: 86 })
         .text('Amount INR', 429, y + 9, { width: 111, align: 'right' });
       y += 26;
@@ -237,8 +234,7 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
     for (const entry of history) {
       if (ensureSpace(31)) historyHeading(true);
       doc.font('Helvetica').fontSize(8).fillColor(ink)
-        .text(paymentDate(entry.at), 56, y + 10, { width: 109, height: 14, ellipsis: true })
-        .text(entry.reference, 170, y + 10, { width: 160, height: 14, ellipsis: true })
+        .text(entry.reference, 56, y + 10, { width: 160, height: 14, ellipsis: true })
         .text(entry.kind === 'refund' ? 'Refund' : entry.method, 336, y + 10, { width: 86, height: 14, ellipsis: true })
         .text(money(entry.value), 429, y + 10, { width: 111, align: 'right' });
       y += 31;
@@ -251,17 +247,16 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   const taxRates = new Set(invoice.items.filter((item) => Number(item.taxAmount) > 0).map((item) => Number(item.taxPercent)));
   const taxRate = taxRates.size === 1 ? taxRates.values().next().value! : undefined;
   const taxLabel = (name: string, share: number) => name + (taxRate === undefined ? '' : ' (' + taxRate * share + '%)');
-  const statementDate = date(history.at(-1)?.at ?? invoice.invoiceDate);
   const splitPayment = latestAllocation && !refunds.length && previousPaid > 0.005;
   const totals: Array<{ label: string; value: number }> = [
     { label: 'Total Cost:', value: Number(invoice.subtotal) },
     ...(Number(invoice.discount) > 0 ? [{ label: 'Discount:', value: -Number(invoice.discount) }] : []),
     ...(!taxable ? [] : invoice.taxKind === 'CGST_SGST' ? [{ label: taxLabel('CGST', 0.5) + ':', value: halfTax }, { label: taxLabel('SGST', 0.5) + ':', value: taxAmount - halfTax }] : [{ label: taxLabel(invoice.taxKind === 'IGST' ? 'IGST' : 'GST', 1) + ':', value: taxAmount }]),
     { label: 'Grand Total:', value: Number(invoice.totalAmount) },
-    ...(splitPayment ? [{ label: 'Previously Received:', value: previousPaid }, { label: 'Amount Received on ' + date(latestAllocation.payment.paidAt) + ':', value: Number(latestAllocation.amount) }]
-      : paid > 0 ? [{ label: 'Amount Received on ' + statementDate + ':', value: paid }] : []),
+    ...(splitPayment ? [{ label: 'Previously Received:', value: previousPaid }, { label: 'Amount Received:', value: Number(latestAllocation.amount) }]
+      : paid > 0 ? [{ label: 'Amount Received:', value: paid }] : []),
     ...(adjustment > 0.005 ? [{ label: 'Adjustment:', value: adjustment }] : []),
-    { label: 'Balance Amount on ' + statementDate + ':', value: balance },
+    { label: 'Balance Amount:', value: balance },
   ];
   ensureSpace(totals.length * 21 + 8);
   for (const row of totals) {
@@ -300,7 +295,6 @@ export function renderInvoicePdf(doc: PDFKit.PDFDocument, invoice: Invoice, sett
   for (let index = 0; index < pages.count; index += 1) {
     doc.switchToPage(pages.start + index);
     doc.font('Helvetica').fontSize(7.5).fillColor(muted)
-      .text('Generated On: ' + date(new Date()), LEFT, 778, { width: 130, lineBreak: false })
       .text(settings.invoiceFooter || 'Computer Generated, No Signature Required', 180, 778, { width: 240, height: 10, align: 'center', ellipsis: true })
       .text(`Page ${index + 1} of ${pages.count}`, 468, 778, { width: 80, align: 'right' });
   }
